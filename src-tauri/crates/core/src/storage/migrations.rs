@@ -10,7 +10,28 @@
 
 use super::*;
 
+use rusqlite::OptionalExtension;
+
 impl Database {
+    /// `sqlite_master` 里这个关系是什么：`table` / `view` / 不存在。
+    ///
+    /// 迁移链每次启动都会从头重跑，其中一批语句不受 `version < N` 守卫。
+    /// 表一旦被兼容视图或新表替换，这些语句必须知道它已经不再是表，
+    /// 否则会在下一次启动报 `views may not be indexed` / `no such table`。
+    fn relation_kind(conn: &Connection, name: &str) -> Result<Option<String>> {
+        conn.query_row(
+            "SELECT type FROM sqlite_master WHERE name = ?1 AND type IN ('table', 'view')",
+            [name],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
+        Ok(Self::relation_kind(conn, name)?.as_deref() == Some("table"))
+    }
+
     pub(super) fn reject_newer_schema(conn: &Connection) -> Result<()> {
         let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version > CURRENT_SCHEMA_VERSION {
@@ -243,7 +264,7 @@ impl Database {
         // C9: ancient libraries can carry duplicate metric_samples that make
         // the historical unique-index CREATE below fail. Dedupe first; do not
         // rewrite that published DDL.
-        if version < 28 {
+        if version < 28 && Self::table_exists(&self.conn, "metric_samples")? {
             self.conn.execute_batch(
                 "DELETE FROM metric_samples
                  WHERE id NOT IN (
@@ -279,10 +300,15 @@ impl Database {
                  PRAGMA user_version = 4;",
             )?;
         } else {
+            // `metric_samples` 在 v56 之后是只读视图，不能再建索引。
+            if Self::table_exists(&self.conn, "metric_samples")? {
+                self.conn.execute_batch(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_metric_sample_key
+                         ON metric_samples(metric, timestamp, unit, source_scope, COALESCE(device_id, ''));",
+                )?;
+            }
             self.conn.execute_batch(
-                "CREATE UNIQUE INDEX IF NOT EXISTS uq_metric_sample_key
-                     ON metric_samples(metric, timestamp, unit, source_scope, COALESCE(device_id, ''));
-                 CREATE UNIQUE INDEX IF NOT EXISTS uq_daily_metric_key
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_daily_metric_key
                      ON daily_metrics(date, metric, unit, source_scope);
                  CREATE TABLE IF NOT EXISTS app_meta (
                      key TEXT PRIMARY KEY,
@@ -362,7 +388,9 @@ impl Database {
             "workouts",
             &[("zepp_source", "TEXT"), ("zepp_type", "INTEGER")],
         )?;
-        self.ensure_table_columns("workout_samples", &[("stride", "REAL")])?;
+        if Self::table_exists(&self.conn, "workout_samples")? {
+            self.ensure_table_columns("workout_samples", &[("stride", "REAL")])?;
+        }
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS workout_pauses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -372,12 +400,21 @@ impl Database {
                 kind TEXT NOT NULL,
                 FOREIGN KEY(workout_id) REFERENCES workouts(workout_id) ON DELETE CASCADE
             );
-            CREATE INDEX IF NOT EXISTS idx_workout_samples_workout
-                ON workout_samples(workout_id, timestamp);
-            CREATE INDEX IF NOT EXISTS idx_route_points_workout
-                ON route_points(workout_id, timestamp);
             PRAGMA user_version = 6;",
         )?;
+        // v57 之后逐秒序列和轨迹被 `workout_series` 取代，这两张表不在时不能再建索引。
+        if Self::table_exists(&self.conn, "workout_samples")? {
+            self.conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_workout_samples_workout
+                    ON workout_samples(workout_id, timestamp);",
+            )?;
+        }
+        if Self::table_exists(&self.conn, "route_points")? {
+            self.conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_route_points_workout
+                    ON route_points(workout_id, timestamp);",
+            )?;
+        }
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(6, ?1)",
             [Utc::now().to_rfc3339()],
@@ -439,16 +476,18 @@ impl Database {
         // Running power and form come from the same detail payload the samples
         // already carry, so the columns start empty and fill in on the replay
         // that the revision bump triggers.
-        self.ensure_table_columns(
-            "workout_samples",
-            &[
-                ("power_watts", "REAL"),
-                ("ground_contact_ms", "REAL"),
-                ("vertical_oscillation_mm", "REAL"),
-                ("vertical_ratio_pct", "REAL"),
-                ("equivalent_pace_s", "REAL"),
-            ],
-        )?;
+        if Self::table_exists(&self.conn, "workout_samples")? {
+            self.ensure_table_columns(
+                "workout_samples",
+                &[
+                    ("power_watts", "REAL"),
+                    ("ground_contact_ms", "REAL"),
+                    ("vertical_oscillation_mm", "REAL"),
+                    ("vertical_ratio_pct", "REAL"),
+                    ("equivalent_pace_s", "REAL"),
+                ],
+            )?;
+        }
         self.conn.execute_batch("PRAGMA user_version = 10;")?;
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(10, ?1)",
@@ -508,8 +547,6 @@ impl Database {
                 last_written_records INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS idx_metric_samples_raw
-                ON metric_samples(raw_record_id);
             CREATE INDEX IF NOT EXISTS idx_daily_metrics_raw
                 ON daily_metrics(raw_record_id);
             CREATE INDEX IF NOT EXISTS idx_sleep_sessions_raw
@@ -520,6 +557,13 @@ impl Database {
                 ON raw_records(stream);
             PRAGMA user_version = 12;",
         )?;
+        // `metric_samples` 在 v56 之后是视图；这条索引改由 `samples` 自己建。
+        if Self::table_exists(&self.conn, "metric_samples")? {
+            self.conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_metric_samples_raw
+                    ON metric_samples(raw_record_id);",
+            )?;
+        }
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(12, ?1)",
             [Utc::now().to_rfc3339()],
@@ -941,13 +985,15 @@ impl Database {
                 ("persisted_at", "TEXT"),
             ],
         )?;
-        self.ensure_table_columns(
-            "metric_samples",
-            &[
-                ("provider", "TEXT NOT NULL DEFAULT 'legacy'"),
-                ("account_id", "TEXT"),
-            ],
-        )?;
+        if Self::table_exists(&self.conn, "metric_samples")? {
+            self.ensure_table_columns(
+                "metric_samples",
+                &[
+                    ("provider", "TEXT NOT NULL DEFAULT 'legacy'"),
+                    ("account_id", "TEXT"),
+                ],
+            )?;
+        }
         self.ensure_table_columns(
             "daily_metrics",
             &[
@@ -1224,7 +1270,9 @@ impl Database {
         //   重放不动它。**故意不挂外键到 workouts**：摘要报文重放会删了再插
         //   运动行，挂了 CASCADE 修正会跟着没。`original_*` 是最近一次云端给的
         //   值，撤销修正时原样放回。
-        self.ensure_table_columns("workout_samples", &[("distance_m", "REAL")])?;
+        if Self::table_exists(&self.conn, "workout_samples")? {
+            self.ensure_table_columns("workout_samples", &[("distance_m", "REAL")])?;
+        }
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS workout_fit_overrides (
                 workout_id TEXT PRIMARY KEY,
@@ -1571,7 +1619,10 @@ impl Database {
         // 整批撤销按它删，保留期清理和「最新数据」都跳过它；批次另记补进来几条健康数据。
         // 按列是否存在来加（不按版本号）：v50 重建 import_batches 时会丢掉这一列，降版本重跑也要补回来。
         {
-            for table in ["metric_samples", "daily_metrics", "sleep_sessions"] {
+            if Self::table_exists(&self.conn, "metric_samples")? {
+                self.ensure_table_columns("metric_samples", &[("import_batch_id", "INTEGER")])?;
+            }
+            for table in ["daily_metrics", "sleep_sessions"] {
                 self.ensure_table_columns(table, &[("import_batch_id", "INTEGER")])?;
             }
             self.ensure_table_columns(
@@ -1579,13 +1630,17 @@ impl Database {
                 &[("health_added", "INTEGER NOT NULL DEFAULT 0")],
             )?;
             self.conn.execute_batch(
-                "CREATE INDEX IF NOT EXISTS idx_metric_samples_import
-                    ON metric_samples(import_batch_id) WHERE import_batch_id IS NOT NULL;
-                 CREATE INDEX IF NOT EXISTS idx_daily_metrics_import
+                "CREATE INDEX IF NOT EXISTS idx_daily_metrics_import
                     ON daily_metrics(import_batch_id) WHERE import_batch_id IS NOT NULL;
                  CREATE INDEX IF NOT EXISTS idx_sleep_sessions_import
                     ON sleep_sessions(import_batch_id) WHERE import_batch_id IS NOT NULL;",
             )?;
+            if Self::table_exists(&self.conn, "metric_samples")? {
+                self.conn.execute_batch(
+                    "CREATE INDEX IF NOT EXISTS idx_metric_samples_import
+                        ON metric_samples(import_batch_id) WHERE import_batch_id IS NOT NULL;",
+                )?;
+            }
         }
         self.conn.execute_batch("PRAGMA user_version = 51;")?;
         self.conn.execute(
@@ -1627,10 +1682,12 @@ impl Database {
             [Utc::now().to_rfc3339()],
         )?;
         self.ensure_table_columns("workout_fit_overrides", &[("original_series_json", "TEXT")])?;
-        self.ensure_table_columns(
-            "route_points",
-            &[("segment_start", "INTEGER NOT NULL DEFAULT 0")],
-        )?;
+        if Self::table_exists(&self.conn, "route_points")? {
+            self.ensure_table_columns(
+                "route_points",
+                &[("segment_start", "INTEGER NOT NULL DEFAULT 0")],
+            )?;
+        }
         self.conn.execute_batch("PRAGMA user_version = 53;")?;
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(53, ?1)",
