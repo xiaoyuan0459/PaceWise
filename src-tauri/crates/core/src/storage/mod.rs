@@ -222,6 +222,7 @@ pub mod training_context;
 pub(crate) mod training_coverage;
 pub mod training_plan;
 mod util;
+pub mod vacuum;
 pub(crate) mod workout_codec;
 pub mod workout_feedback;
 mod workout_row;
@@ -241,6 +242,7 @@ use payload::*;
 pub(crate) use queries::*;
 pub use replay::*;
 use util::*;
+pub use vacuum::{spawn_storage_vacuum_worker, StorageVacuumOutcome};
 pub(crate) use workout_row::*;
 
 pub struct Database {

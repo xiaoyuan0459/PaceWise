@@ -228,6 +228,17 @@ fn reprocess_rejects_flags_it_does_not_understand() {
 }
 
 #[test]
+fn maintenance_needs_an_action_and_rejects_flags_it_does_not_understand() {
+    // 不写 `--vacuum` 就没什么可做的；静默成功会让脚本以为整理过了。
+    assert_eq!(cmd_maintenance(&args(&["--json"])), EXIT_USAGE);
+    assert_eq!(cmd_maintenance(&args(&["--force", "--json"])), EXIT_USAGE);
+    assert_eq!(
+        cmd_maintenance(&args(&["--vacuum", "--vacuum", "--json"])),
+        EXIT_USAGE
+    );
+}
+
+#[test]
 fn sync_accepts_the_escape_hatch_that_skips_the_replay() {
     // 库大、cron 窗口小的人要有办法把重放挪到别的时间去做。开关拼错了
     // 必须报错，否则「我明明关掉了」和「它又跑了四分钟」会同时成立。
@@ -250,6 +261,7 @@ fn the_help_text_names_every_command_that_can_be_run() {
         "status",
         "sync",
         "reprocess",
+        "maintenance",
         "export",
         "contract",
         "shoes",

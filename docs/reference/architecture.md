@@ -204,6 +204,16 @@ this number".
 - The lock is held by the operating system (exclusive share-mode file open on
   Windows, `flock` on Unix-likes), so the kernel releases it when a process
   crashes and no lock file ever has to be deleted by hand.
+- A storage-format migration or a cleanup that actually deleted rows leaves free
+  pages inside the file. A background maintenance thread reclaims them: it
+  starts about 20 seconds after launch and checks hourly. Before VACUUM it
+  requires free space of "database file + WAL + at least 256 MiB or a quarter of
+  the file, whichever is larger"; when the disk is too full it keeps the request
+  instead of trying. Failed attempts back off 1 h, 6 h, 24 h, 48 h, … up to 7
+  days and are never retried on the thread that opened the database. It holds
+  the write lock and the sync lease, and skips a round when a sync, replay or
+  compaction is running. `zeppbridge-cli maintenance --vacuum` is the manual
+  entry point.
 - Read-only queries take no write lock. Read-only connections use
   `PRAGMA query_only`, so writes are refused at the SQLite layer.
 

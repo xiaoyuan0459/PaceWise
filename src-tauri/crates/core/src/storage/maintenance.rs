@@ -226,8 +226,16 @@ impl Database {
         // 退出中止时也跳过：VACUUM 在大库上是最久的一段，而此刻唯一的目标
         // 是让进程快点走完。
         if report.compacted > 0 && !background_write_abort_requested() {
-            if let Err(error) = self.conn.execute_batch("VACUUM") {
-                tracing::warn!("压缩后 VACUUM 失败，磁盘占用暂时不会下降: {error}");
+            match self.conn.execute_batch("VACUUM") {
+                Ok(()) => {
+                    let _ = self.clear_storage_vacuum_pending();
+                }
+                Err(error) => {
+                    tracing::warn!("压缩后 VACUUM 失败，磁盘占用暂时不会下降: {error}");
+                    // 数据已经压好了，只差文件没缩。留给后台 worker 按退避
+                    // 重试，不在这里当场再试一次——那正是启动路径最不该做的事。
+                    let _ = self.note_storage_vacuum_failure(Utc::now());
+                }
             }
             let _ = self.bump_payload_stats_generation();
             let _ = self.persist_raw_payload_stats();
@@ -412,6 +420,9 @@ impl Database {
                 self.conn.execute_batch("COMMIT;")?;
                 if self.conn.total_changes() != changes_before {
                     note_content_change();
+                    // 删掉的行留下的是文件里的空闲页；VACUUM 是整库重写，
+                    // 只在后台 worker 里按阈值做，不在这条命令里顺手做。
+                    self.mark_storage_vacuum_pending()?;
                 }
             }
             Err(error) => {

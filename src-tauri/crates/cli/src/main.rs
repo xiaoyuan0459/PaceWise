@@ -43,6 +43,7 @@ mod cmd_details;
 mod cmd_export;
 mod cmd_fit;
 mod cmd_logbook;
+mod cmd_maintenance;
 mod cmd_probe;
 mod cmd_reprocess;
 mod cmd_serve;
@@ -57,6 +58,7 @@ mod tests;
 use args::*;
 use cmd_export::*;
 use cmd_fit::*;
+use cmd_maintenance::*;
 use cmd_probe::*;
 use cmd_reprocess::*;
 use cmd_status::*;
@@ -123,6 +125,7 @@ Commands:
   workout-details     Show coverage or fetch a bounded batch of historical workout details
   probe               Check candidate health endpoints without importing data
   reprocess           Replay stored payloads with the current parser (no network)
+  maintenance         Rewrite and shrink the database file (no network)
   export              Export local data as JSON / CSV / GPX / FIT
   fit-override        Replace a workout with a corrected .fit on this machine, undo, or list
   set-type            Correct local workout types: --workout ID (repeatable) --type TYPE | --clear
@@ -155,6 +158,13 @@ sleep-history options:
 reprocess options:
   --all                     Replay every payload, not only what a parser upgrade owes
   --json                    Emit a machine-readable replay report
+
+maintenance options:
+  --vacuum                  Rewrite the database file and reclaim free pages
+  --json                    Emit a machine-readable maintenance report
+  VACUUM needs free space about the size of the current file, so it is skipped
+  with a clear message when the disk is too full. The desktop app runs the same
+  maintenance in the background with a retry backoff.
 
 workout-details options:
   --status                  Read coverage only (no network); optional --channel filter
@@ -272,6 +282,7 @@ fn run(args: &[String]) -> u8 {
         "workout-details" => cmd_details::cmd_details(rest),
         "probe" => cmd_probe(rest),
         "reprocess" => cmd_reprocess(rest),
+        "maintenance" => cmd_maintenance(rest),
         "export" => cmd_export(rest),
         "fit-override" => cmd_fit_override(rest),
         "set-type" | "hide" | "restore" => cmd_workout_edit::cmd_workout_edit(command, rest),

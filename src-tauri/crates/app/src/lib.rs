@@ -182,6 +182,9 @@ impl AppCore {
         let data_dir = data_dir.into();
         std::fs::create_dir_all(&data_dir)?;
         let db = Database::open_migrated(&data_dir.join("zepp.db"))?;
+        // 迁移或大批量删除腾出的空闲页要等 VACUUM 才真正释放；那件事在后台
+        // 线程里按阈值和退避做，不挡启动。
+        zeppbridge_core::storage::spawn_storage_vacuum_worker(data_dir.clone());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()?;

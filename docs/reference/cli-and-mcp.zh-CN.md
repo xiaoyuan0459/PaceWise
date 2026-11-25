@@ -53,6 +53,7 @@ ZEPPBRIDGE_DATA_DIR=~/.local/share/zeppbridge/data zeppbridge-cli status --json
 zeppbridge-cli status --json
 zeppbridge-cli sync --mode incremental --json
 zeppbridge-cli reprocess --json
+zeppbridge-cli maintenance --vacuum --json
 zeppbridge-cli export --from 2026-01-01 --to 2026-01-31 --format csv --out january.csv
 zeppbridge-cli fit-override --workout 1787901817 --fit corrected.fit
 zeppbridge-cli contract          # 单位、时区、来源与缺失值的定义
@@ -145,6 +146,21 @@ zeppbridge-cli set-type --undo EDIT_ID --json
 
 重放持有写锁、不联网、不改「上次云端同步」时间。不加 `--all` 时，库已是最新就什么都不做。
 `status` 报告 `normalizerRevision`、`normalizerRevisionExpected` 和 `normalizerReplayPending`。
+
+### 维护（VACUUM）
+
+```bash
+zeppbridge-cli maintenance --vacuum --json
+```
+
+删除旧数据或迁移换个存储格式之后，腾出来的是数据库**内部**的空闲页，文件在磁盘上一个字节
+都不会小。`maintenance --vacuum` 重写整个文件把它们收回去。这条命令不看退避时间：手动触发
+就是现在做。桌面应用自己也会在后台做同一件事：迁移或清理留下待办后，启动约 20 秒起每小时内
+检查一次。
+
+VACUUM 需要大约「当前文件大小」的额外空闲空间，不够时直接跳过并保留待办，不会写到一半失败。
+失败（磁盘满、文件被占用）按 1 小时、6 小时、24 小时、48 小时…… 退避，上限 7 天，且不在
+打开数据库的那条线程上重试。另一个 ZeppBridge 正在写库时以 `4` 退出，调度脚本稍后重试即可。
 
 ### 用修正过的 .fit 顶替运动
 

@@ -978,6 +978,10 @@ fn compacting_history_leaves_the_payload_readable() {
     assert_eq!(report.compacted, 1);
     assert_eq!(report.skipped, 0);
     assert!(report.bytes_after < report.bytes_before);
+    assert!(
+        !db.storage_vacuum_pending().unwrap(),
+        "压缩后的 VACUUM 已经把文件整理过，不该再挂一个待办"
+    );
 
     let (stored, zipped): (String, Option<Vec<u8>>) = db
         .conn

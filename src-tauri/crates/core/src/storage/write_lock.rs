@@ -48,6 +48,8 @@ pub enum WritePurpose {
     /// 进行（清理旧数据）」——压缩一个字节都没删，这句话是假的。用途会原样
     /// 显示给用户，所以它必须说的是实际在做的事。
     Compaction,
+    /// 整库 VACUUM：迁移或大批量删除之后回收文件空间。
+    Vacuum,
     /// 短写入：偏好、覆盖账本、同步元数据、完整性检查结果。
     Metadata,
     /// 安装更新：替换程序前拿着同步租约和写锁直到进程退出，退出时没有写到一半的库。
@@ -66,6 +68,7 @@ impl WritePurpose {
             WritePurpose::Reprocess => "reprocess",
             WritePurpose::Cleanup => "cleanup",
             WritePurpose::Compaction => "compaction",
+            WritePurpose::Vacuum => "vacuum",
             WritePurpose::Metadata => "metadata",
             WritePurpose::Update => "update",
         }
@@ -82,6 +85,7 @@ impl WritePurpose {
             WritePurpose::Reprocess => "重新解析本地报文",
             WritePurpose::Cleanup => "清理旧数据",
             WritePurpose::Compaction => "压缩历史报文",
+            WritePurpose::Vacuum => "整理数据库文件",
             WritePurpose::Metadata => "保存本机设置",
             WritePurpose::Update => "安装更新",
         }

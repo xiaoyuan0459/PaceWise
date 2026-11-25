@@ -121,6 +121,7 @@ mod schema;
 mod time_bridge;
 mod training_plan;
 mod unchanged_raw;
+mod vacuum;
 mod workout_codec;
 mod workout_edits;
 mod workout_feedback;

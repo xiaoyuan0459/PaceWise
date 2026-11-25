@@ -65,6 +65,7 @@ window. Signing in, granting access and deleting data are not here.
 zeppbridge-cli status --json
 zeppbridge-cli sync --mode incremental --json
 zeppbridge-cli reprocess --json
+zeppbridge-cli maintenance --vacuum --json
 zeppbridge-cli export --from 2026-01-01 --to 2026-01-31 --format csv --out january.csv
 zeppbridge-cli fit-override --workout 1787901817 --fit corrected.fit
 zeppbridge-cli contract          # units, time zone, source and missing-value definitions
@@ -181,6 +182,25 @@ A replay takes the write lock, never uses the network, and never changes the
 "last cloud sync" time. Without `--all` it does nothing once the library is
 current. `status` reports `normalizerRevision`, `normalizerRevisionExpected` and
 `normalizerReplayPending`.
+
+### Maintenance (VACUUM)
+
+```bash
+zeppbridge-cli maintenance --vacuum --json
+```
+
+Deleting old data or migrating to a new storage format frees pages **inside** the
+database; the file on disk does not shrink by itself. `maintenance --vacuum`
+rewrites the file and reclaims them. It ignores the retry clock: an explicit run
+does the work now. The desktop app performs the same maintenance in the
+background: once a migration or cleanup leaves a request, it checks every hour,
+starting about 20 seconds after launch.
+
+VACUUM needs roughly one extra copy of the current file as free space. When the
+disk is too full it is skipped with a message and the request stays queued
+instead of failing halfway. A failed attempt backs off 1 h, 6 h, 24 h, 48 h, …
+up to 7 days and is never retried on the thread that opened the database. While
+another ZeppBridge process is writing, the command exits `4`; rerun it later.
 
 ### Replacing a workout with a corrected .fit
 
