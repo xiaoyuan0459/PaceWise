@@ -208,7 +208,7 @@ fn replaying_twice_does_not_duplicate_derived_rows() {
         [
             "workout_laps",
             "workout_splits",
-            "workout_samples",
+            "workout_series",
             "workout_pauses",
             "workout_strength_sets",
         ]
@@ -565,8 +565,8 @@ fn batched_replay_covers_every_record_across_batch_boundaries() {
 
 /// 只重放 workouts 的那条升级路径，不能顺手把运动明细删掉。
 ///
-/// `workout_samples`、`route_points`、`workout_pauses`、`workout_splits`
-/// 四张表都以 `ON DELETE CASCADE` 挂在 `workouts` 上。重放 workouts 时若
+/// `workout_series`、`workout_pauses`、`workout_splits`
+/// 这几张表都以 `ON DELETE CASCADE` 挂在 `workouts` 上。重放 workouts 时若
 /// 先按 raw_record_id 删掉汇总行，级联会把这条运动的逐秒序列、GPS 轨迹和
 /// 分段一起带走——而这条升级路径并不重放 workout_detail，于是它们再也回
 /// 不来。用户看到的是「升级完，我以前那些运动的轨迹全没了」，而升级本身
@@ -607,7 +607,11 @@ fn replaying_workout_summaries_does_not_erase_the_detail_series() {
     let samples_before = db.normalized_stream_count("workout_detail").unwrap();
     let route_before: i64 = db
         .conn
-        .query_row("SELECT COUNT(*) FROM route_points", [], |row| row.get(0))
+        .query_row(
+            "SELECT COALESCE(SUM(route_count), 0) FROM workout_series",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert!(samples_before.unwrap_or(0) > 0 && route_before > 0);
 
@@ -621,7 +625,11 @@ fn replaying_workout_summaries_does_not_erase_the_detail_series() {
     );
     let route_after: i64 = db
         .conn
-        .query_row("SELECT COUNT(*) FROM route_points", [], |row| row.get(0))
+        .query_row(
+            "SELECT COALESCE(SUM(route_count), 0) FROM workout_series",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(route_after, route_before, "重放运动汇总不该带走 GPS 轨迹");
     // 汇总本身仍然要按新规则重算过。

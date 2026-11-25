@@ -91,7 +91,7 @@ pub enum AiTaskDetailLevel {
     Summary,
     #[default]
     Standard,
-    /// detailed 才附逐点序列（workout_samples / 轨迹）。
+    /// detailed 才附逐点序列（workout_series / 轨迹）。
     Detailed,
 }
 

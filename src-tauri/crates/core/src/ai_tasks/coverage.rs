@@ -124,15 +124,15 @@ impl Database {
         }
         let route_counts = self.count_by_workout(
             &format!(
-                "SELECT workout_id, COUNT(*) FROM route_points
-                 WHERE workout_id IN ({placeholders}) GROUP BY workout_id"
+                "SELECT workout_id, route_count FROM workout_series
+                 WHERE workout_id IN ({placeholders})"
             ),
             workout_ids,
         )?;
         let sample_counts = self.count_by_workout(
             &format!(
-                "SELECT workout_id, COUNT(*) FROM workout_samples
-                 WHERE workout_id IN ({placeholders}) GROUP BY workout_id"
+                "SELECT workout_id, sample_count FROM workout_series
+                 WHERE workout_id IN ({placeholders})"
             ),
             workout_ids,
         )?;
@@ -639,21 +639,30 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        // 直接写底层行，让批量分支的 COUNT(route_points)/COUNT(workout_samples)
-        // 真正算到东西——它们折算进 gps_available 与 sample_count。
-        db.conn
-            .execute(
-                "INSERT INTO route_points (workout_id, timestamp, latitude, longitude, altitude)
-                 VALUES ('w-b', '2026-09-12T06:01:00+00:00', 31.0, 121.0, NULL)",
-                [],
-            )
-            .unwrap();
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples (workout_id, timestamp) VALUES ('w-b', '2026-09-12T06:01:00+00:00')",
-                [],
-            )
-            .unwrap();
+        // 直接替换底层序列，让批量分支的 sample_count / route_count 真正算到
+        // 东西——它们折算进 gps_available 与 sample_count。
+        db.replace_workout_series(
+            "w-b",
+            &crate::decoder::DecodedWorkout {
+                samples: vec![crate::decoder::WorkoutSample {
+                    timestamp: DateTime::parse_from_rfc3339("2026-09-12T06:01:00+00:00")
+                        .unwrap()
+                        .with_timezone(&Utc),
+                    ..Default::default()
+                }],
+                route: vec![crate::decoder::RoutePoint {
+                    segment_start: false,
+                    timestamp: DateTime::parse_from_rfc3339("2026-09-12T06:01:00+00:00")
+                        .unwrap()
+                        .with_timezone(&Utc),
+                    latitude: 31.0,
+                    longitude: 121.0,
+                    altitude_m: None,
+                }],
+                ..Default::default()
+            },
+        )
+        .unwrap();
 
         // 顺序故意与入库相反，并混入一个不存在的 id。
         let (anchors, missing) = db

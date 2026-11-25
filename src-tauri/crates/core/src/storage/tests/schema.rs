@@ -831,6 +831,392 @@ fn v56_migrates_an_empty_legacy_table() {
     assert_eq!(view_rows, 0);
 }
 
+/// 把已迁移的库退回到 v56 的形态：`workout_series` 换回两张行表。
+fn downgrade_workout_series_to_legacy(db: &Database) {
+    db.conn
+        .execute_batch(
+            "DROP TABLE workout_series;
+             CREATE TABLE workout_samples (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 workout_id TEXT NOT NULL,
+                 timestamp TEXT NOT NULL,
+                 heart_rate INTEGER,
+                 pace REAL,
+                 speed REAL,
+                 cadence REAL,
+                 altitude REAL,
+                 stride REAL,
+                 power_watts REAL,
+                 ground_contact_ms REAL,
+                 vertical_oscillation_mm REAL,
+                 vertical_ratio_pct REAL,
+                 equivalent_pace_s REAL,
+                 distance_m REAL,
+                 FOREIGN KEY(workout_id) REFERENCES workouts(workout_id) ON DELETE CASCADE
+             );
+             CREATE INDEX idx_workout_samples_workout ON workout_samples(workout_id, timestamp);
+             CREATE TABLE route_points (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 workout_id TEXT NOT NULL,
+                 timestamp TEXT NOT NULL,
+                 latitude REAL NOT NULL,
+                 longitude REAL NOT NULL,
+                 altitude REAL,
+                 segment_start INTEGER NOT NULL DEFAULT 0,
+                 FOREIGN KEY(workout_id) REFERENCES workouts(workout_id) ON DELETE CASCADE
+             );
+             CREATE INDEX idx_route_points_workout ON route_points(workout_id, timestamp);
+             PRAGMA user_version = 56;",
+        )
+        .unwrap();
+}
+
+fn seed_workout(db: &Database, workout_id: &str) {
+    db.conn
+        .execute(
+            "INSERT INTO workouts(workout_id, workout_type, start_time, end_time, source_scope)
+             VALUES(?1, 'run', '2026-01-01T00:00:00+00:00', '2026-01-01T01:00:00+00:00', 'device')",
+            [workout_id],
+        )
+        .unwrap();
+}
+
+/// 旧 `workout_samples` 一行：时刻 + 心率 + 11 个浮点列。
+type LegacySampleRow = (
+    i64,
+    Option<i64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+);
+
+/// v57 的核心承诺：旧行表的每一个字段都原样进 blob，再逐位解出来；
+/// 不存在的运动留下的悬空行不算进校验，旧表迁移后消失。
+#[test]
+fn v57_moves_series_into_one_lossless_blob_per_workout() {
+    let db = Database::in_memory().unwrap();
+    downgrade_workout_series_to_legacy(&db);
+    seed_workout(&db, "w");
+    let rows: [LegacySampleRow; 3] = [
+        (
+            1770000000,
+            Some(140),
+            Some(0.33),
+            Some(3.03),
+            Some(170.0),
+            Some(12.5),
+            Some(110.0),
+            Some(250.0),
+            Some(260.0),
+            Some(85.0),
+            Some(8.5),
+            Some(300.0),
+            Some(0.0),
+        ),
+        (
+            1770000001,
+            None,
+            None,
+            Some(0.0),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ),
+        (
+            1770000002,
+            Some(142),
+            None,
+            Some(3.0),
+            Some(171.0),
+            Some(13.0),
+            Some(111.0),
+            Some(251.0),
+            Some(261.0),
+            Some(86.0),
+            Some(8.6),
+            Some(301.0),
+            Some(6.06),
+        ),
+    ];
+    for (
+        epoch,
+        heart_rate,
+        pace,
+        speed,
+        cadence,
+        altitude,
+        stride,
+        power,
+        gct,
+        vo,
+        vr,
+        equiv,
+        distance,
+    ) in rows
+    {
+        db.conn
+            .execute(
+                "INSERT INTO workout_samples
+                    (workout_id, timestamp, heart_rate, pace, speed, cadence, altitude, stride,
+                     power_watts, ground_contact_ms, vertical_oscillation_mm, vertical_ratio_pct,
+                     equivalent_pace_s, distance_m)
+                 VALUES('w', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    DateTime::from_timestamp(epoch, 0).unwrap().to_rfc3339(),
+                    heart_rate,
+                    pace,
+                    speed,
+                    cadence,
+                    altitude,
+                    stride,
+                    power,
+                    gct,
+                    vo,
+                    vr,
+                    equiv,
+                    distance
+                ],
+            )
+            .unwrap();
+    }
+    db.conn
+        .execute(
+            "INSERT INTO route_points(workout_id, timestamp, latitude, longitude, altitude, segment_start)
+             VALUES('w', '2026-02-02T02:00:01+00:00', 31.0, 121.0, NULL, 0),
+                   ('w', '2026-02-02T02:00:00+00:00', 31.000001, 121.000001, 12.0, 1)",
+            [],
+        )
+        .unwrap();
+    // 悬空行：属于一个不存在的运动，迁移时跳过。外键平时是开的，
+    // 这里临时关掉来模拟老库里已经存在的悬空数据。
+    db.conn.execute_batch("PRAGMA foreign_keys = OFF;").unwrap();
+    db.conn
+        .execute(
+            "INSERT INTO workout_samples(workout_id, timestamp, heart_rate)
+             VALUES('ghost', '2026-02-02T02:00:00+00:00', 99)",
+            [],
+        )
+        .unwrap();
+    db.conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    // v57 之前保存的「修正前序列」是逐行 JSON；迁移要把它换成同一编码。
+    db.conn
+        .execute(
+            "INSERT INTO workout_fit_overrides
+                (workout_id, sha256, byte_len, fit, imported_at, fit_start_time, fit_end_time,
+                 original_series_json)
+             VALUES('w', 'sha', 0, X'', '2026-01-01T00:00:00+00:00',
+                    '2026-01-01T00:00:00+00:00', '2026-01-01T01:00:00+00:00', ?1)",
+            [r#"{"gps_available":true,"sample_count":3,"rows":{"workout_samples":[[{"Text":"2026-01-01T00:00:01+00:00"},{"Integer":140},"Null","Null","Null","Null","Null","Null","Null","Null","Null","Null","Null"]],"route_points":[],"workout_pauses":[],"workout_splits":[],"workout_laps":[],"workout_strength_sets":[]}}"#],
+        )
+        .unwrap();
+
+    db.migrate().unwrap();
+    let version: i64 = db
+        .conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, CURRENT_SCHEMA_VERSION);
+    let legacy_tables: i64 = db
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+              WHERE type = 'table' AND name IN ('workout_samples', 'route_points')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy_tables, 0, "旧行表迁移后必须消失");
+
+    let snapshot: String = db
+        .conn
+        .query_row(
+            "SELECT original_series_json FROM workout_fit_overrides WHERE workout_id = 'w'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let snapshot: serde_json::Value = serde_json::from_str(&snapshot).unwrap();
+    assert_eq!(snapshot["version"], 2);
+    assert!(
+        snapshot["rows"].get("workout_samples").is_none()
+            && snapshot["rows"].get("route_points").is_none(),
+        "旧行数组要换成编码后的 blob"
+    );
+    assert_eq!(snapshot["series"]["sample_count"], 1);
+    assert!(
+        snapshot["series"]["samples_blob"]
+            .as_str()
+            .is_some_and(|blob| !blob.is_empty()),
+        "序列快照要留下可解码的 blob"
+    );
+
+    let stored = db.stored_workout_series("w").unwrap().unwrap();
+    assert_eq!((stored.sample_count, stored.route_count), (3, 2));
+    let samples =
+        crate::storage::workout_codec::decode_samples(&stored.samples_blob, stored.codec, 3)
+            .unwrap();
+    assert_eq!(samples.len(), rows.len());
+    for (sample, row) in samples.iter().zip(rows) {
+        assert_eq!(sample.timestamp.timestamp(), row.0);
+        assert_eq!(sample.heart_rate, row.1.map(|value| value as i32));
+        assert_eq!(sample.pace.map(f64::to_bits), row.2.map(f64::to_bits));
+        assert_eq!(sample.speed.map(f64::to_bits), row.3.map(f64::to_bits));
+        assert_eq!(sample.cadence.map(f64::to_bits), row.4.map(f64::to_bits));
+        assert_eq!(sample.altitude_m.map(f64::to_bits), row.5.map(f64::to_bits));
+        assert_eq!(sample.stride_cm.map(f64::to_bits), row.6.map(f64::to_bits));
+        assert_eq!(
+            sample.power_watts.map(f64::to_bits),
+            row.7.map(f64::to_bits)
+        );
+        assert_eq!(
+            sample.ground_contact_ms.map(f64::to_bits),
+            row.8.map(f64::to_bits)
+        );
+        assert_eq!(
+            sample.vertical_oscillation_mm.map(f64::to_bits),
+            row.9.map(f64::to_bits)
+        );
+        assert_eq!(
+            sample.vertical_ratio_pct.map(f64::to_bits),
+            row.10.map(f64::to_bits)
+        );
+        assert_eq!(
+            sample.equivalent_pace_s_per_km.map(f64::to_bits),
+            row.11.map(f64::to_bits)
+        );
+        assert_eq!(
+            sample.distance_m.map(f64::to_bits),
+            row.12.map(f64::to_bits)
+        );
+    }
+    let route =
+        crate::storage::workout_codec::decode_route(&stored.route_blob, stored.codec, 2).unwrap();
+    assert_eq!(route[0].timestamp.timestamp(), 1_769_997_600);
+    assert_eq!(route[1].timestamp.timestamp(), 1_769_997_601);
+    assert!(route[0].segment_start);
+    assert_eq!(route[0].altitude_m, Some(12.0));
+    assert!(!route[1].segment_start);
+    assert!(route[1].altitude_m.is_none());
+
+    // 读取走主键，不扫全表。
+    let mut stmt = db
+        .conn
+        .prepare(
+            "EXPLAIN QUERY PLAN SELECT sample_count FROM workout_series WHERE workout_id = 'w'",
+        )
+        .unwrap();
+    let plan = stmt
+        .query_map([], |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .unwrap()
+        .join("\n");
+    assert!(plan.contains("PRIMARY KEY"), "{plan}");
+    assert!(!plan.contains("SCAN"), "{plan}");
+}
+
+#[test]
+fn v57_migration_rolls_back_on_failure_and_retries_idempotently() {
+    let db = Database::in_memory().unwrap();
+    downgrade_workout_series_to_legacy(&db);
+    seed_workout(&db, "w");
+    db.conn
+        .execute(
+            "INSERT INTO workout_samples(workout_id, timestamp, heart_rate)
+             VALUES('w', '2026-01-01T00:00:01+00:00', 140)",
+            [],
+        )
+        .unwrap();
+    // 先占住 workout_series 并挂一个失败触发器：迁移建表是 IF NOT EXISTS，
+    // 第一次写入就会 ABORT。
+    db.conn
+        .execute_batch(
+            "CREATE TABLE workout_series (
+                 workout_id TEXT PRIMARY KEY,
+                 codec INTEGER NOT NULL,
+                 format INTEGER NOT NULL,
+                 sample_count INTEGER NOT NULL,
+                 route_count INTEGER NOT NULL,
+                 samples_blob BLOB NOT NULL DEFAULT X'',
+                 route_blob BLOB NOT NULL DEFAULT X'',
+                 encoded_at TEXT NOT NULL
+             ) WITHOUT ROWID;
+             CREATE TRIGGER inject_v57_failure BEFORE INSERT ON workout_series
+             BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;",
+        )
+        .unwrap();
+    assert!(db.migrate().is_err());
+    let version: i64 = db
+        .conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 56, "失败的迁移不能把版本号留下");
+    let legacy_kind: String = db
+        .conn
+        .query_row(
+            "SELECT type FROM sqlite_master WHERE name = 'workout_samples'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy_kind, "table", "旧行表必须还在");
+    let legacy_rows: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM workout_samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(legacy_rows, 1);
+
+    db.conn
+        .execute_batch("DROP TRIGGER inject_v57_failure; DELETE FROM workout_series;")
+        .unwrap();
+    db.migrate().unwrap();
+    let samples: i64 = db
+        .conn
+        .query_row(
+            "SELECT COALESCE(SUM(sample_count), 0) FROM workout_series",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(samples, 1);
+    db.migrate().unwrap();
+    let again: i64 = db
+        .conn
+        .query_row(
+            "SELECT COALESCE(SUM(sample_count), 0) FROM workout_series",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(again, 1);
+}
+
+#[test]
+fn v57_migrates_empty_legacy_tables() {
+    let db = Database::in_memory().unwrap();
+    downgrade_workout_series_to_legacy(&db);
+    db.migrate().unwrap();
+    let series: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM workout_series", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(series, 0);
+}
+
 #[test]
 fn v28_deletes_workout_hr_zones_with_the_parent_workout() {
     let db = Database::in_memory().unwrap();

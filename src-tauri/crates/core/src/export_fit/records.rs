@@ -241,7 +241,7 @@ pub(super) struct Point {
     pub(super) power_watts: Option<f64>,
     pub(super) ground_contact_ms: Option<f64>,
     pub(super) vertical_oscillation_mm: Option<f64>,
-    /// 步幅，单位厘米。`workout_samples.stride` 逐秒都有，而 FIT 文件里这
+    /// 步幅，单位厘米。`workout_series` 的逐点样本里逐秒都有，而 FIT 文件里这
     /// 一列一直是空的——对拍报告里「步幅只在 Zepp 那份里有」说的就是它。
     pub(super) stride_cm: Option<f64>,
     /// 手表的累计距离，米（#139）。只在有读数的那一秒有。

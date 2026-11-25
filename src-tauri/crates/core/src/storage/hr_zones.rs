@@ -493,27 +493,35 @@ impl Database {
         workout_id: Option<&str>,
     ) -> Result<BTreeMap<i32, i64>> {
         // start_time 的 UTC 宽限界让 v33 的 idx_workouts_start 先把运动切到
-        // 范围内再 JOIN；date() 仍是本地日的精修。
+        // 范围内再解码；date() 仍是本地日的精修。
         let (utc_lower, utc_upper) = utc_bounds_or_unbounded(start, end);
-        let mut stmt = self.conn.prepare(
-            "SELECT workout_samples.heart_rate, COUNT(*)
-             FROM workout_samples
-             JOIN workouts_visible AS workouts ON workouts.workout_id = workout_samples.workout_id
-             WHERE workout_samples.heart_rate IS NOT NULL
-               AND workout_samples.heart_rate > 0
-               AND workouts.start_time >= ?4 AND workouts.start_time < ?5
-               AND date(workouts.start_time, 'localtime') BETWEEN ?1 AND ?2
-               AND (?3 IS NULL OR workout_samples.workout_id = ?3)
-             GROUP BY workout_samples.heart_rate",
-        )?;
-        let rows = stmt.query_map(
-            params![start, end, workout_id, utc_lower, utc_upper],
-            |row| Ok((row.get::<_, i32>(0)?, row.get::<_, i64>(1)?)),
-        )?;
+        let workout_ids: Vec<String> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT w.workout_id
+                 FROM workouts_visible AS w
+                 WHERE w.start_time >= ?3 AND w.start_time < ?4
+                   AND date(w.start_time, 'localtime') BETWEEN ?1 AND ?2
+                   AND (?5 IS NULL OR w.workout_id = ?5)",
+            )?;
+            let rows = stmt.query_map(
+                params![start, end, utc_lower, utc_upper, workout_id],
+                |row| row.get::<_, String>(0),
+            )?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()?
+        };
         let mut histogram = BTreeMap::new();
-        for row in rows {
-            let (heart_rate, seconds) = row?;
-            *histogram.entry(heart_rate).or_default() += seconds;
+        for workout_id in &workout_ids {
+            // 只要心率列，其余列按长度跳过；一条坏 blob 只跳过这一条运动。
+            self.for_each_workout_sample_best_effort(
+                workout_id,
+                workout_codec::fields::HEART_RATE,
+                |sample| {
+                    if let Some(heart_rate) = sample.heart_rate.filter(|value| *value > 0) {
+                        *histogram.entry(heart_rate).or_default() += 1;
+                    }
+                    Ok(())
+                },
+            );
         }
         Ok(histogram)
     }

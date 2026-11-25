@@ -97,8 +97,9 @@ this number".
   Raw payloads carry a hash and source key, and canonical rows point back
   through `raw_record_id`. Rows record which channel (`provider`) they came from.
 - Runs (Zepp `type=1`) fetch `/v1/sport/run/detail.json` by `trackid` + `source`
-  after the history summary, then delta-decode into `workout_samples` /
-  `route_points` / `workout_pauses`. With no points, no track or curve is drawn.
+  after the history summary, then delta-decode into `workout_series` (one
+  columnar blob each for samples and route) and `workout_pauses`. With no
+  points, no track or curve is drawn.
 - The metric/daily unique indexes use `COALESCE` for empty device IDs, avoiding
   `NULL` duplicates.
 - Retention is user-selectable between 1 and 365 days, defaulting to 365.
@@ -112,7 +113,7 @@ this number".
   bytes), from which hourly steps are read (`storage/hourly_steps.rs`). No
   simulated curve or map is drawn where there is no real sample or route.
 - The live schema version is `PRAGMA user_version = CURRENT_SCHEMA_VERSION`
-  (`storage/mod.rs`, currently 56). Migration steps live in
+  (`storage/mod.rs`, currently 57). Migration steps live in
   `storage/migrations.rs`. Derived columns are backfilled by a local replay
   triggered by a `NORMALIZER_REVISION` change, with no network access needed.
   Notable steps:
@@ -128,6 +129,7 @@ this number".
   | v47–v49 | Hidden devices, nap stages, the ledger of MCP writes |
   | v52 | Per-set strength training detail |
   | v56 | Samples move to the compact `samples` table (dictionary ids, integer epoch seconds); `metric_samples` stays as a read-only view with the old column names |
+  | v57 | Per-point series and routes move from `workout_samples` / `route_points` into one columnar `workout_series` row per workout, decoded block by block |
 
 - A consistency backup is created automatically before every schema migration;
   the migration does not proceed if the backup or its integrity check fails. The
@@ -338,7 +340,7 @@ not yet been confirmed against an account that actually measures it.
 Run detail (`/v1/sport/run/detail.json`) carries many delta strings. A field is
 accepted only when its series **matches the summary fields of the same
 workout**: the summary carries Zepp's own averages and extremes, a ready-made
-control. Verified and stored in `workout_samples`:
+control. Verified and stored in `workout_series`:
 
 | Field | Meaning | Checked against |
 |---|---|---|

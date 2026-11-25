@@ -2109,7 +2109,354 @@ impl Database {
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(56, ?1)",
             [Utc::now().to_rfc3339()],
         )?;
+        // v57：逐点序列从 `workout_samples` / `route_points` 两张行表换成
+        // `workout_series`：每条运动一行，时间只存差值、浮点列能定点就定点，
+        // 整体 zlib。读取按块流式解码，聚合路径只解需要的列。
+        if version < 57 {
+            self.conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS workout_series (
+                    workout_id TEXT PRIMARY KEY
+                        REFERENCES workouts(workout_id) ON DELETE CASCADE,
+                    codec INTEGER NOT NULL,
+                    format INTEGER NOT NULL,
+                    sample_count INTEGER NOT NULL,
+                    route_count INTEGER NOT NULL,
+                    samples_blob BLOB NOT NULL DEFAULT X'',
+                    route_blob BLOB NOT NULL DEFAULT X'',
+                    encoded_at TEXT NOT NULL
+                 ) WITHOUT ROWID;",
+            )?;
+            if Self::table_exists(&self.conn, "workout_samples")?
+                || Self::table_exists(&self.conn, "route_points")?
+            {
+                self.migrate_workout_series_rows()?;
+            }
+            self.conn.execute(
+                "INSERT OR REPLACE INTO app_meta(key, value, updated_at)
+                 VALUES(?1, '1', ?2)",
+                params![STORAGE_VACUUM_PENDING_KEY, Utc::now().to_rfc3339()],
+            )?;
+        }
+        self.conn.execute_batch("PRAGMA user_version = 57;")?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(57, ?1)",
+            [Utc::now().to_rfc3339()],
+        )?;
         self.ensure_cloud_sync_metadata()?;
         Ok(())
+    }
+
+    fn legacy_workout_samples(
+        &self,
+        workout_id: &str,
+    ) -> Result<Vec<crate::decoder::WorkoutSample>> {
+        if !Self::table_exists(&self.conn, "workout_samples")? {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT timestamp, heart_rate, pace, speed, cadence, altitude, stride,
+                    power_watts, ground_contact_ms, vertical_oscillation_mm,
+                    vertical_ratio_pct, equivalent_pace_s, distance_m
+             FROM workout_samples WHERE workout_id = ?1 ORDER BY timestamp, id",
+        )?;
+        let rows = stmt.query_map([workout_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<i32>>(1)?,
+                row.get::<_, Option<f64>>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, Option<f64>>(4)?,
+                row.get::<_, Option<f64>>(5)?,
+                row.get::<_, Option<f64>>(6)?,
+                row.get::<_, Option<f64>>(7)?,
+                row.get::<_, Option<f64>>(8)?,
+                row.get::<_, Option<f64>>(9)?,
+                row.get::<_, Option<f64>>(10)?,
+                row.get::<_, Option<f64>>(11)?,
+                row.get::<_, Option<f64>>(12)?,
+            ))
+        })?;
+        let mut samples = Vec::new();
+        for row in rows {
+            let (
+                timestamp,
+                heart_rate,
+                pace,
+                speed,
+                cadence,
+                altitude_m,
+                stride_cm,
+                power_watts,
+                ground_contact_ms,
+                vertical_oscillation_mm,
+                vertical_ratio_pct,
+                equivalent_pace_s_per_km,
+                distance_m,
+            ) = row?;
+            samples.push(crate::decoder::WorkoutSample {
+                timestamp: parse_datetime(&timestamp, "workout_samples.timestamp")?,
+                heart_rate,
+                pace,
+                speed,
+                cadence,
+                stride_cm,
+                altitude_m,
+                power_watts,
+                ground_contact_ms,
+                vertical_oscillation_mm,
+                vertical_ratio_pct,
+                equivalent_pace_s_per_km,
+                distance_m,
+            });
+        }
+        Ok(samples)
+    }
+
+    fn legacy_workout_route(&self, workout_id: &str) -> Result<Vec<crate::decoder::RoutePoint>> {
+        if !Self::table_exists(&self.conn, "route_points")? {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT timestamp, latitude, longitude, altitude, segment_start
+             FROM route_points WHERE workout_id = ?1 ORDER BY timestamp, id",
+        )?;
+        let rows = stmt.query_map([workout_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, f64>(1)?,
+                row.get::<_, f64>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, i64>(4)?,
+            ))
+        })?;
+        let mut points = Vec::new();
+        for row in rows {
+            let (timestamp, latitude, longitude, altitude_m, segment_start) = row?;
+            points.push(crate::decoder::RoutePoint {
+                segment_start: segment_start != 0,
+                timestamp: parse_datetime(&timestamp, "route_points.timestamp")?,
+                latitude,
+                longitude,
+                altitude_m,
+            });
+        }
+        Ok(points)
+    }
+
+    /// 旧行表逐条运动编码进 `workout_series`，校验总点数与抽样逐位相等后删表。
+    fn migrate_workout_series_rows(&self) -> Result<()> {
+        let workout_ids: Vec<String> = {
+            let mut ids = Vec::new();
+            if Self::table_exists(&self.conn, "workout_samples")? {
+                let mut stmt = self
+                    .conn
+                    .prepare("SELECT DISTINCT workout_id FROM workout_samples")?;
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+                for row in rows {
+                    ids.push(row?);
+                }
+            }
+            if Self::table_exists(&self.conn, "route_points")? {
+                let mut stmt = self
+                    .conn
+                    .prepare("SELECT DISTINCT workout_id FROM route_points")?;
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+                for row in rows {
+                    ids.push(row?);
+                }
+            }
+            ids.sort();
+            ids.dedup();
+            ids
+        };
+        let mut encoded = Vec::with_capacity(workout_ids.len());
+        for workout_id in &workout_ids {
+            let exists: bool = self.conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM workouts WHERE workout_id = ?1)",
+                [workout_id],
+                |row| row.get(0),
+            )?;
+            if !exists {
+                // 历史悬空行没有汇总可挂，编码后也读不到；跳过并记下来。
+                tracing::warn!("v57 迁移跳过不属于任何运动的序列：{workout_id}");
+                continue;
+            }
+            let samples = self.legacy_workout_samples(workout_id)?;
+            let route = self.legacy_workout_route(workout_id)?;
+            let samples_payload = workout_codec::encode_samples(&samples)?;
+            let route_payload = workout_codec::encode_route(&route)?;
+            let (codec, samples_blob, route_blob) =
+                workout_codec::pack(samples_payload, route_payload)?;
+            self.conn.execute(
+                "INSERT INTO workout_series
+                    (workout_id, codec, format, sample_count, route_count,
+                     samples_blob, route_blob, encoded_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(workout_id) DO UPDATE SET
+                    codec = excluded.codec,
+                    format = excluded.format,
+                    sample_count = excluded.sample_count,
+                    route_count = excluded.route_count,
+                    samples_blob = excluded.samples_blob,
+                    route_blob = excluded.route_blob,
+                    encoded_at = excluded.encoded_at",
+                params![
+                    workout_id,
+                    codec,
+                    workout_codec::FORMAT_VERSION,
+                    samples.len() as i64,
+                    route.len() as i64,
+                    samples_blob,
+                    route_blob,
+                    Utc::now().to_rfc3339(),
+                ],
+            )?;
+            encoded.push((workout_id.clone(), samples, route));
+        }
+        let legacy_samples: i64 = if Self::table_exists(&self.conn, "workout_samples")? {
+            self.conn.query_row(
+                "SELECT COUNT(*) FROM workout_samples
+                  WHERE workout_id IN (SELECT workout_id FROM workouts)",
+                [],
+                |row| row.get(0),
+            )?
+        } else {
+            0
+        };
+        let legacy_route: i64 = if Self::table_exists(&self.conn, "route_points")? {
+            self.conn.query_row(
+                "SELECT COUNT(*) FROM route_points
+                  WHERE workout_id IN (SELECT workout_id FROM workouts)",
+                [],
+                |row| row.get(0),
+            )?
+        } else {
+            0
+        };
+        let (encoded_samples, encoded_route): (i64, i64) = self.conn.query_row(
+            "SELECT COALESCE(SUM(sample_count), 0), COALESCE(SUM(route_count), 0)
+             FROM workout_series",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        if legacy_samples != encoded_samples || legacy_route != encoded_route {
+            return Err(ZeppBridgeError::DataUnavailable(format!(
+                "v57 迁移校验失败：旧表 {legacy_samples} / {legacy_route} 行，\
+                 新表 {encoded_samples} / {encoded_route} 点"
+            )));
+        }
+        // 抽样解码，逐字段比位模式：定点模式只在能还原原始 f64 时才会被选中，
+        // 这里把这条承诺真的验一遍。
+        for (workout_id, samples, route) in encoded.iter().take(100) {
+            let stored = self.stored_workout_series(workout_id)?.ok_or_else(|| {
+                ZeppBridgeError::DataUnavailable(format!("v57 迁移缺少 {workout_id} 的序列"))
+            })?;
+            let decoded = workout_codec::decode_samples(
+                &stored.samples_blob,
+                stored.codec,
+                stored.sample_count,
+            )?;
+            if !same_samples(&decoded, samples) {
+                return Err(ZeppBridgeError::DataUnavailable(format!(
+                    "v57 迁移校验失败：{workout_id} 的逐点样本不一致"
+                )));
+            }
+            let decoded_route =
+                workout_codec::decode_route(&stored.route_blob, stored.codec, stored.route_count)?;
+            if !same_route(&decoded_route, route) {
+                return Err(ZeppBridgeError::DataUnavailable(format!(
+                    "v57 迁移校验失败：{workout_id} 的轨迹不一致"
+                )));
+            }
+        }
+        self.upgrade_fit_override_series_json()?;
+        self.conn.execute_batch(
+            "DROP TABLE IF EXISTS workout_samples;
+                 DROP TABLE IF EXISTS route_points;",
+        )?;
+        Ok(())
+    }
+
+    /// `workout_fit_overrides.original_series_json` 里保存的旧行数组换成同一编码。
+    /// 认不出的 JSON 保持原样，撤销时按只读旧格式处理。
+    fn upgrade_fit_override_series_json(&self) -> Result<()> {
+        if !Self::table_exists(&self.conn, "workout_fit_overrides")? {
+            return Ok(());
+        }
+        let rows: Vec<(String, String)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT workout_id, original_series_json FROM workout_fit_overrides
+                  WHERE original_series_json IS NOT NULL",
+            )?;
+            let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        for (workout_id, json) in rows {
+            let Ok(mut original) = serde_json::from_str::<super::fit_override::FitOriginal>(&json)
+            else {
+                tracing::warn!("跳过无法解析的修正前序列快照：{workout_id}");
+                continue;
+            };
+            if original.version >= 2 {
+                continue;
+            }
+            match original.upgrade_legacy_series() {
+                Ok(()) => {
+                    self.conn.execute(
+                        "UPDATE workout_fit_overrides SET original_series_json = ?2
+                         WHERE workout_id = ?1",
+                        params![workout_id, serde_json::to_string(&original)?],
+                    )?;
+                }
+                Err(error) => {
+                    tracing::warn!("修正前序列快照没能升级，保留旧格式：{workout_id}：{error}");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn same_samples(
+    left: &[crate::decoder::WorkoutSample],
+    right: &[crate::decoder::WorkoutSample],
+) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(left, right)| {
+            left.timestamp == right.timestamp
+                && left.heart_rate == right.heart_rate
+                && same_f64(left.speed, right.speed)
+                && same_f64(left.pace, right.pace)
+                && same_f64(left.cadence, right.cadence)
+                && same_f64(left.stride_cm, right.stride_cm)
+                && same_f64(left.altitude_m, right.altitude_m)
+                && same_f64(left.power_watts, right.power_watts)
+                && same_f64(left.ground_contact_ms, right.ground_contact_ms)
+                && same_f64(left.vertical_oscillation_mm, right.vertical_oscillation_mm)
+                && same_f64(left.vertical_ratio_pct, right.vertical_ratio_pct)
+                && same_f64(
+                    left.equivalent_pace_s_per_km,
+                    right.equivalent_pace_s_per_km,
+                )
+                && same_f64(left.distance_m, right.distance_m)
+        })
+}
+
+fn same_route(left: &[crate::decoder::RoutePoint], right: &[crate::decoder::RoutePoint]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(left, right)| {
+            left.timestamp == right.timestamp
+                && left.segment_start == right.segment_start
+                && left.latitude.to_bits() == right.latitude.to_bits()
+                && left.longitude.to_bits() == right.longitude.to_bits()
+                && same_f64(left.altitude_m, right.altitude_m)
+        })
+}
+
+fn same_f64(left: Option<f64>, right: Option<f64>) -> bool {
+    match (left, right) {
+        (None, None) => true,
+        (Some(left), Some(right)) => left.to_bits() == right.to_bits(),
+        _ => false,
     }
 }

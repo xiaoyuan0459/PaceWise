@@ -375,16 +375,16 @@ impl Database {
             return Ok(None);
         };
         let hr_zones = self.workout_hr_zones(&row.workout_id)?;
-        let route_points: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM route_points WHERE workout_id = ?1",
-            [&row.workout_id],
-            |row| row.get(0),
-        )?;
-        let stored_samples: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM workout_samples WHERE workout_id = ?1",
-            [&row.workout_id],
-            |row| row.get(0),
-        )?;
+        let (route_points, stored_samples): (i64, i64) = self
+            .conn
+            .query_row(
+                "SELECT COALESCE(route_count, 0), COALESCE(sample_count, 0)
+                 FROM workout_series WHERE workout_id = ?1",
+                [&row.workout_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .unwrap_or((0, 0));
         let custom_label = match row.zepp_type {
             Some(code) => self.workout_code_label_map()?.get(&code).cloned(),
             None => None,

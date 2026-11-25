@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::storage::workout_codec;
+
 impl Database {
     /// 单次运动的确定性洞察。
     pub fn workout_insight(&self, workout_id: &str) -> Result<WorkoutInsight> {
@@ -136,38 +138,35 @@ impl Database {
         &self,
         workout_id: &str,
     ) -> Result<std::result::Result<HeartRateDrift, String>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT timestamp, heart_rate, speed
-             FROM workout_samples
-             WHERE workout_id = ?1 AND heart_rate IS NOT NULL AND speed IS NOT NULL
-             ORDER BY timestamp",
-        )?;
-        let rows = stmt.query_map(rusqlite::params![workout_id], |row| {
-            let timestamp: String = row.get(0)?;
-            let heart_rate: f64 = row.get(1)?;
-            let speed: f64 = row.get(2)?;
-            Ok((timestamp, heart_rate, speed))
-        })?;
-
         let mut samples: Vec<DriftSample> = Vec::new();
-        for row in rows {
-            let (timestamp, heart_rate, speed) = row?;
-            // 贴合不良会把心率掉到个位数，停下来会把速度掉到 0。两种都不是
-            // 「这一秒的真实强度」，参与平均只会把两半程都拉偏。
-            if !(heart_rate.is_finite() && heart_rate >= drift::MIN_PLAUSIBLE_HR) {
-                continue;
-            }
-            if !(speed.is_finite() && speed >= drift::MIN_PLAUSIBLE_SPEED_MPS) {
-                continue;
-            }
-            let Ok(parsed) = DateTime::parse_from_rfc3339(&timestamp) else {
-                continue;
-            };
-            samples.push(DriftSample {
-                unix: parsed.timestamp(),
-                heart_rate,
-                speed_mps: speed,
-            });
+        let decoded = self.for_each_workout_sample(
+            workout_id,
+            workout_codec::fields::HEART_RATE | workout_codec::fields::SPEED,
+            |sample| {
+                let (Some(heart_rate), Some(speed)) = (sample.heart_rate, sample.speed) else {
+                    return Ok(());
+                };
+                let heart_rate = f64::from(heart_rate);
+                // 贴合不良会把心率掉到个位数，停下来会把速度掉到 0。两种都不是
+                // 「这一秒的真实强度」，参与平均只会把两半程都拉偏。
+                if !(heart_rate.is_finite() && heart_rate >= drift::MIN_PLAUSIBLE_HR) {
+                    return Ok(());
+                }
+                if !(speed.is_finite() && speed >= drift::MIN_PLAUSIBLE_SPEED_MPS) {
+                    return Ok(());
+                }
+                samples.push(DriftSample {
+                    unix: sample.timestamp.timestamp(),
+                    heart_rate,
+                    speed_mps: speed,
+                });
+                Ok(())
+            },
+        );
+        if let Err(error) = decoded {
+            // 坏 blob 按「可用样本不足」处理：不重试、不 panic，也不拿半条数据算。
+            tracing::warn!("运动 {workout_id} 的序列无法解码：{error}");
+            return Ok(Err("not_enough_samples".into()));
         }
 
         if samples.len() < drift::MIN_SAMPLES_PER_HALF * 2 {

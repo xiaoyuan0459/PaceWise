@@ -13,8 +13,13 @@ import { join, relative, sep } from 'node:path';
 
 const ROOTS = ['src-tauri/crates', 'app/rust'];
 
-// PR 1 只锁 metric_samples；v57 落地后把 workout_samples / route_points 放进来。
-const ENFORCED_TABLES = new Set(['metric_samples']);
+// PR 1 锁 metric_samples；v57 之后 workout_samples / route_points 也并入
+// workout_series，一起锁上。
+const ENFORCED_TABLES = new Set([
+  'metric_samples',
+  'workout_samples',
+  'route_points',
+]);
 
 const WRITE_PATTERN =
   /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+(metric_samples|workout_samples|route_points)\b/gi;
@@ -79,11 +84,13 @@ for (const root of ROOTS) {
 }
 
 if (violations.length > 0) {
-  console.error('发现写旧表的代码（v56 之后 metric_samples 是只读视图）：');
+  console.error(
+    '发现写旧表的代码（v56 之后 metric_samples 是只读视图，v57 之后运动序列在 workout_series）：',
+  );
   for (const violation of violations) console.error(`  ${violation}`);
   console.error(
-    '\n写样本请用 `samples`（storage/writes.rs 的 SampleDictionary），' +
-      '迁移与测试夹具例外。',
+    '\n写样本请用 `samples`、运动序列请用 `workout_series`（storage/writes.rs、' +
+      'storage/workout_series.rs），迁移与测试夹具例外。',
   );
   process.exit(1);
 }

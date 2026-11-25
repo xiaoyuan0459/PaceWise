@@ -564,7 +564,7 @@ fn workout_detail_persists_series_and_does_not_duplicate() {
     let sample_count: i64 = db
         .conn
         .query_row(
-            "SELECT COUNT(*) FROM workout_samples WHERE workout_id = '1700000000'",
+            "SELECT sample_count FROM workout_series WHERE workout_id = '1700000000'",
             [],
             |row| row.get(0),
         )

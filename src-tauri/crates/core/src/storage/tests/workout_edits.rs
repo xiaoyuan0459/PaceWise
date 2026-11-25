@@ -154,12 +154,18 @@ fn hidden_workouts_block_public_series_and_exports_but_keep_internal_detail_writ
     assert_eq!(db.workout_end_time("a").unwrap(), Some(workout.end_time));
     db.replace_workout_series("a", &crate::decoder::DecodedWorkout::default())
         .unwrap();
-    db.conn
-        .execute(
-            "INSERT INTO workout_samples(workout_id, timestamp, heart_rate) VALUES('a', ?1, 140)",
-            [ts().to_rfc3339()],
-        )
-        .unwrap();
+    db.replace_workout_series(
+        "a",
+        &crate::decoder::DecodedWorkout {
+            samples: vec![crate::decoder::WorkoutSample {
+                timestamp: ts(),
+                heart_rate: Some(140),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     db.undo_workout_edit(&edit.id).unwrap();
     assert_eq!(db.get_workout_series("a").unwrap().samples.len(), 1);
     assert_eq!(db.workout_hr_zones("a").unwrap().len(), 1);

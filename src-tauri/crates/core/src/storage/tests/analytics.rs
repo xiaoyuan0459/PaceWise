@@ -32,21 +32,17 @@ fn insert_run(db: &Database, workout_id: &str, days_ago: i64, with_hr: bool) {
     })
     .unwrap();
 
-    for offset in (0..=600).step_by(5) {
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples(workout_id, timestamp, heart_rate, speed, altitude)
-                 VALUES(?1, ?2, ?3, ?4, ?5)",
-                params![
-                    workout_id,
-                    (start + ChronoDuration::seconds(offset)).to_rfc3339(),
-                    with_hr.then_some(150.0),
-                    3.0,
-                    0.0
-                ],
-            )
-            .unwrap();
-    }
+    let samples = (0..=600)
+        .step_by(5)
+        .map(|offset| crate::decoder::WorkoutSample {
+            timestamp: start + ChronoDuration::seconds(offset),
+            heart_rate: with_hr.then_some(150),
+            speed: Some(3.0),
+            altitude_m: Some(0.0),
+            ..Default::default()
+        })
+        .collect();
+    replace_series(db, workout_id, samples, Vec::new());
 }
 
 fn seed_daily_context(db: &Database) {

@@ -328,7 +328,7 @@ class AiChunk {
 ```text
 Zepp 官方接口
    └─ 内核同步 → raw_records（压缩原始报文）
-        └─ 归一化 → workouts / sleep_sessions / samples / daily_metrics
+        └─ 归一化 → workouts / sleep_sessions / samples / workout_series / daily_metrics
              └─ 分析（新增）→ workout_analytics / daily_performance
                   └─ App 查询面 → Flutter 页面
 ```
@@ -474,7 +474,7 @@ CREATE TABLE IF NOT EXISTS daily_performance (
 
 不新增赛事表：内核已有 [`races`](../../src-tauri/crates/core/src/storage/logbook/races.rs)（名称、日期、项目、距离、目标成绩、优先级、结果、关联运动、备注），直接复用。目标配速由 `goal_seconds ÷ distance_m` 计算，不需要新字段。
 
-样本从 v56 起存在紧凑的 `samples` 表里（`metric_samples` 是同列名的只读视图）。本功能不修改 `raw_records`、`workouts`、`sleep_sessions` 的结构。
+样本从 v56 起存在紧凑的 `samples` 表里（`metric_samples` 是同列名的只读视图）；运动的逐点序列和轨迹从 v57 起存在 `workout_series`，每条运动一行。本功能不修改 `raw_records`、`workouts`、`sleep_sessions` 的结构。
 
 ### 3.5 计算时机与回放
 

@@ -410,7 +410,10 @@ impl Database {
             ),
             "sleep" => ("SELECT COUNT(*) FROM sleep_sessions", None),
             "workouts" => ("SELECT COUNT(*) FROM workouts", None),
-            "workout_detail" => ("SELECT COUNT(*) FROM workout_samples", None),
+            "workout_detail" => (
+                "SELECT COALESCE(SUM(sample_count), 0) FROM workout_series",
+                None,
+            ),
             // wellness 没有自己的表，它写进 daily_metrics 和 metric_samples。
             // 不数它的话，一次只重放 wellness 的升级会向用户报「0 条」，而
             // 那次升级的全部意义恰恰就是这条流。

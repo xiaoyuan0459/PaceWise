@@ -27,34 +27,40 @@ pub const MIGRATION_BACKUP_KEEP: usize = 5;
 
 /// manifest 里统计哪几张表（键 → SQL）。顺序固定，便于 diff。
 ///
-/// 键沿用用户认得的表名；v56 之后样本实际在 `samples` 里，统计走新表。
-/// 迁移前的快照仍是旧 schema，回退到同名旧表。
+/// 键沿用用户认得的表名；v56 之后样本实际在 `samples` 里，v57 之后逐点序列
+/// 在 `workout_series` 里，统计走新表；迁移前的快照仍是旧 schema，回退到旧表。
 const COUNTED_TABLES: [(&str, &str); 7] = [
     ("raw_records", "SELECT COUNT(*) FROM raw_records"),
     ("metric_samples", "SELECT COUNT(*) FROM samples"),
     ("daily_metrics", "SELECT COUNT(*) FROM daily_metrics"),
     ("sleep_sessions", "SELECT COUNT(*) FROM sleep_sessions"),
     ("workouts", "SELECT COUNT(*) FROM workouts"),
-    ("workout_samples", "SELECT COUNT(*) FROM workout_samples"),
+    (
+        "workout_samples",
+        "SELECT COALESCE(SUM(sample_count), 0) FROM workout_series",
+    ),
     ("life_events", "SELECT COUNT(*) FROM life_events"),
 ];
 
 /// 按库里实际的 schema 统计这几张表；缺表记 0，绝不因为统计失败而拒绝备份。
 fn counted_table_rows(conn: &rusqlite::Connection) -> BTreeMap<String, i64> {
-    let has_samples = conn
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'samples'",
-            [],
+    let has_table = |name: &str| {
+        conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [name],
             |row| row.get::<_, i64>(0),
         )
         .unwrap_or(0)
-        > 0;
+            > 0
+    };
+    let has_samples = has_table("samples");
+    let has_workout_series = has_table("workout_series");
     let mut counts = BTreeMap::new();
     for (key, sql) in COUNTED_TABLES {
-        let sql = if key == "metric_samples" && !has_samples {
-            "SELECT COUNT(*) FROM metric_samples"
-        } else {
-            sql
+        let sql = match key {
+            "metric_samples" if !has_samples => "SELECT COUNT(*) FROM metric_samples",
+            "workout_samples" if !has_workout_series => "SELECT COUNT(*) FROM workout_samples",
+            _ => sql,
         };
         let count: i64 = conn.query_row(sql, [], |row| row.get(0)).unwrap_or(0);
         counts.insert(key.to_string(), count);

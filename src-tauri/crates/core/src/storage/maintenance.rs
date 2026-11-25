@@ -359,14 +359,8 @@ impl Database {
                 "DELETE FROM workouts WHERE start_time < ?1 AND workout_id NOT IN (SELECT workout_id FROM workout_imports)",
                 [&cutoff_timestamp],
             )?;
-            self.conn.execute(
-                "DELETE FROM workout_samples WHERE timestamp < ?1 AND workout_id NOT IN (SELECT workout_id FROM workout_imports)",
-                [&cutoff_timestamp],
-            )?;
-            self.conn.execute(
-                "DELETE FROM route_points WHERE timestamp < ?1 AND workout_id NOT IN (SELECT workout_id FROM workout_imports)",
-                [&cutoff_timestamp],
-            )?;
+            // 逐点序列随 workouts 的 `ON DELETE CASCADE` 一起删；
+            // `workout_series` 每次写入就是一行，没有单独的按时间删除。
             self.conn.execute(
                 "DELETE FROM workout_pauses WHERE start_time < ?1 AND workout_id NOT IN (SELECT workout_id FROM workout_imports)",
                 [&cutoff_timestamp],

@@ -41,12 +41,12 @@ Zepp 官方授权 ──► 中转站（zeppbridge.com）──► api-open.zepp
 ### SQLite 与数据语义
 
 - SQLite 开启迁移、WAL、外键和 30 秒 busy timeout。原始报文带哈希和来源键，规范行经 `raw_record_id` 指回原始报文；每行记着来自哪条通道（`provider`）。
-- 跑步（Zepp `type=1`）在历史摘要之后按 `trackid` + `source` 拉 `/v1/sport/run/detail.json`，差分解码进 `workout_samples` / `route_points` / `workout_pauses`。没有点就不画轨迹和曲线。
+- 跑步（Zepp `type=1`）在历史摘要之后按 `trackid` + `source` 拉 `/v1/sport/run/detail.json`，差分解码进 `workout_series`（逐点样本与轨迹各一段列式 blob）和 `workout_pauses`。没有点就不画轨迹和曲线。
 - 指标 / 日值唯一索引对空设备 ID 用 `COALESCE`，避免 `NULL` 重复。
 - 保留期可选 1–365 天，默认 365。清理按健康记录自己的时间戳，并回收不再被引用的原始行。新建的库默认开启长期归档，不自动清理。
 - 保留 `user_fused`、`device`、`unknown` 来源；来源不明时不静默融合。
 - 编码未验证的报文只存原始数据。`band_data` 里唯一解码的是核对过的逐分钟格式（1440 分钟 × 8 字节），从中读出每小时步数（`storage/hourly_steps.rs`）。没有真实样本或路线的地方不画模拟曲线或地图。
-- 当前 schema 版本是 `PRAGMA user_version = CURRENT_SCHEMA_VERSION`（`storage/mod.rs`，目前是 56），迁移步骤在 `storage/migrations.rs`。派生列由 `NORMALIZER_REVISION` 变更触发的本地重放回填，不需要重新联网。主要节点：
+- 当前 schema 版本是 `PRAGMA user_version = CURRENT_SCHEMA_VERSION`（`storage/mod.rs`，目前是 57），迁移步骤在 `storage/migrations.rs`。派生列由 `NORMALIZER_REVISION` 变更触发的本地重放回填，不需要重新联网。主要节点：
 
   | 版本 | 改动 |
   | --- | --- |
@@ -59,6 +59,7 @@ Zepp 官方授权 ──► 中转站（zeppbridge.com）──► api-open.zepp
   | v47–v49 | 隐藏设备、小睡阶段、MCP 改动账本 |
   | v52 | 力量训练逐组明细 |
   | v56 | 样本改存紧凑的 `samples` 表（字典 id、整数 epoch 秒），`metric_samples` 保留为同列名的只读视图 |
+  | v57 | 逐点序列与轨迹从 `workout_samples` / `route_points` 换成每条运动一行、列式编码的 `workout_series`；读取按块流式解码 |
 
 - 每次 schema 迁移前自动做一份一致性备份；备份或它的完整性检查失败，迁移就不进行。迁移本身拿到跨进程写锁后才开始。
 - 重放进行中 `storage::replay_in_progress()` 为真，这时发起的云端同步会以 `deferred` 结果让开、一分钟后自动重试，不和重放抢 SQLite 写锁。
@@ -156,7 +157,7 @@ file:  second_heart_rate/real_data
 
 ### 运动明细字段：已验证与未接入
 
-跑步明细（`/v1/sport/run/detail.json`）带着很多差分串。一个字段只有当它的序列**和同一次运动的汇总字段对得上**才被采用：汇总里有 Zepp 自己算的均值和极值，是现成的对照组。已验证并存进 `workout_samples` 的：
+跑步明细（`/v1/sport/run/detail.json`）带着很多差分串。一个字段只有当它的序列**和同一次运动的汇总字段对得上**才被采用：汇总里有 Zepp 自己算的均值和极值，是现成的对照组。已验证并存进 `workout_series` 的：
 
 | 字段 | 含义 | 对照的汇总字段 |
 |---|---|---|

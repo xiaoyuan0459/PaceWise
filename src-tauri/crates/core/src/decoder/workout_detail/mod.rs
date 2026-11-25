@@ -50,7 +50,7 @@ pub struct RoutePoint {
     pub altitude_m: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct WorkoutSample {
     pub timestamp: DateTime<Utc>,
     pub heart_rate: Option<i32>,

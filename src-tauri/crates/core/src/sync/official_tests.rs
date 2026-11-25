@@ -233,7 +233,7 @@ async fn detail_without_hr_or_gps_is_persisted_and_never_requested_again() {
             .all(|sample| sample.heart_rate.is_none()));
         // The queue must remain terminal even when no sensor samples are retained.
         db.conn
-            .execute("DELETE FROM workout_samples WHERE workout_id = ?1", [&id])
+            .execute("DELETE FROM workout_series WHERE workout_id = ?1", [&id])
             .unwrap();
         db.conn
             .execute(

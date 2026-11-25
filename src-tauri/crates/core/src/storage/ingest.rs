@@ -429,8 +429,8 @@ impl Database {
 
     /// 删掉这条报文以前产出、而这一次归一化不再产出的运动汇总行。
     ///
-    /// 为什么不能像别的流那样「先全删再插」：`workout_samples`、`route_points`、
-    /// `workout_pauses`、`workout_splits` 四张表都以 `ON DELETE CASCADE` 挂在
+    /// 为什么不能像别的流那样「先全删再插」：`workout_series`、
+    /// `workout_pauses`、`workout_splits` 都以 `ON DELETE CASCADE` 挂在
     /// `workouts` 上。删掉一条马上就要插回来的汇总行，级联会把这条运动的逐秒
     /// 序列和 GPS 轨迹一起带走——而它们来自 `workout_detail`，那条流在一次
     /// 局部重放里根本不会被重放（v17→v18 就只重放 workouts 和 sleep）。结果是

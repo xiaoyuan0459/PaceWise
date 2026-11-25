@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// `workout_series` 的一行：两段自描述 blob 和各自点数。
+pub(crate) struct StoredSeries {
+    pub format: i64,
+    pub codec: i64,
+    pub sample_count: i64,
+    pub route_count: i64,
+    pub samples_blob: Vec<u8>,
+    pub route_blob: Vec<u8>,
+}
+
 /// 有步频的采样点：(时刻, 步/分)。和 `workout_series_summary` 用同一个合理范围。
 pub(super) fn cadence_points(samples: &[WorkoutSeriesSample]) -> Vec<(DateTime<Utc>, f64)> {
     samples
@@ -148,6 +158,104 @@ impl Database {
         Ok(count > 0)
     }
 
+    /// `workout_series` 里的原始一行。没有序列（室内运动、明细还没拉）就是 `None`。
+    pub(crate) fn stored_workout_series(&self, workout_id: &str) -> Result<Option<StoredSeries>> {
+        self.conn
+            .query_row(
+                "SELECT format, codec, sample_count, route_count, samples_blob, route_blob
+                 FROM workout_series WHERE workout_id = ?1",
+                [workout_id],
+                |row| {
+                    Ok(StoredSeries {
+                        format: row.get(0)?,
+                        codec: row.get(1)?,
+                        sample_count: row.get(2)?,
+                        route_count: row.get(3)?,
+                        samples_blob: row.get(4)?,
+                        route_blob: row.get(5)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    /// 逐条样本回调。只解 `wanted` 里的列，其余列按长度跳过。
+    pub(crate) fn for_each_workout_sample<F>(
+        &self,
+        workout_id: &str,
+        wanted: u32,
+        visit: F,
+    ) -> Result<()>
+    where
+        F: FnMut(crate::decoder::WorkoutSample) -> Result<()>,
+    {
+        // 只取样本 blob：聚合路径不需要把轨迹也读进内存。
+        let stored = self
+            .conn
+            .query_row(
+                "SELECT format, codec, sample_count, samples_blob
+                 FROM workout_series WHERE workout_id = ?1",
+                [workout_id],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, i64>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, Vec<u8>>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((format, codec, sample_count, samples_blob)) = stored else {
+            return Ok(());
+        };
+        if format != workout_codec::FORMAT_VERSION {
+            return Err(ZeppBridgeError::DataUnavailable(format!(
+                "运动 {workout_id} 的序列格式 {format} 暂不支持"
+            )));
+        }
+        workout_codec::for_each_sample(&samples_blob, codec, sample_count, wanted, visit)
+    }
+
+    pub(crate) fn decode_stored_samples<F>(
+        stored: &StoredSeries,
+        workout_id: &str,
+        wanted: u32,
+        visit: F,
+    ) -> Result<()>
+    where
+        F: FnMut(crate::decoder::WorkoutSample) -> Result<()>,
+    {
+        if stored.format != workout_codec::FORMAT_VERSION {
+            return Err(ZeppBridgeError::DataUnavailable(format!(
+                "运动 {workout_id} 的序列格式 {} 暂不支持",
+                stored.format
+            )));
+        }
+        workout_codec::for_each_sample(
+            &stored.samples_blob,
+            stored.codec,
+            stored.sample_count,
+            wanted,
+            visit,
+        )
+    }
+
+    /// 聚合路径用的容错读取：坏 blob 记一条 warn 后跳过，不把整轮聚合打断。
+    pub(crate) fn for_each_workout_sample_best_effort<F>(
+        &self,
+        workout_id: &str,
+        wanted: u32,
+        visit: F,
+    ) where
+        F: FnMut(crate::decoder::WorkoutSample) -> Result<()>,
+    {
+        if let Err(error) = self.for_each_workout_sample(workout_id, wanted, visit) {
+            tracing::warn!("跳过运动 {workout_id} 的损坏序列：{error}");
+        }
+    }
+
     /// 这条运动的总距离。
     ///
     /// 明细解码走 `kilo_pace` 兜底时要它：那份数据只给整公里，最后那截零头的
@@ -284,14 +392,9 @@ impl Database {
                 decoded.route_dropped_points
             );
         }
-        self.conn.execute(
-            "DELETE FROM workout_samples WHERE workout_id = ?1",
-            [workout_id],
-        )?;
-        self.conn.execute(
-            "DELETE FROM route_points WHERE workout_id = ?1",
-            [workout_id],
-        )?;
+        let samples_blob = workout_codec::encode_samples(&decoded.samples)?;
+        let route_blob = workout_codec::encode_route(&decoded.route)?;
+        let (codec, samples_blob, route_blob) = workout_codec::pack(samples_blob, route_blob)?;
         self.conn.execute(
             "DELETE FROM workout_pauses WHERE workout_id = ?1",
             [workout_id],
@@ -314,51 +417,30 @@ impl Database {
             "DELETE FROM workout_strength_sets WHERE workout_id = ?1",
             [workout_id],
         )?;
-
-        {
-            let mut insert = self.conn.prepare(
-                "INSERT INTO workout_samples
-                    (workout_id, timestamp, heart_rate, pace, speed, cadence, altitude, stride,
-                     power_watts, ground_contact_ms, vertical_oscillation_mm, vertical_ratio_pct,
-                     equivalent_pace_s, distance_m)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-            )?;
-            for sample in &decoded.samples {
-                insert.execute(params![
-                    workout_id,
-                    sample.timestamp.to_rfc3339(),
-                    sample.heart_rate,
-                    sample.pace,
-                    sample.speed,
-                    sample.cadence,
-                    sample.altitude_m,
-                    sample.stride_cm,
-                    sample.power_watts,
-                    sample.ground_contact_ms,
-                    sample.vertical_oscillation_mm,
-                    sample.vertical_ratio_pct,
-                    sample.equivalent_pace_s_per_km,
-                    sample.distance_m,
-                ])?;
-            }
-        }
-        {
-            let mut insert = self.conn.prepare(
-                "INSERT INTO route_points
-                    (workout_id, timestamp, latitude, longitude, altitude, segment_start)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            )?;
-            for point in &decoded.route {
-                insert.execute(params![
-                    workout_id,
-                    point.timestamp.to_rfc3339(),
-                    point.latitude,
-                    point.longitude,
-                    point.altitude_m,
-                    point.segment_start,
-                ])?;
-            }
-        }
+        self.conn.execute(
+            "INSERT INTO workout_series
+                (workout_id, codec, format, sample_count, route_count,
+                 samples_blob, route_blob, encoded_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(workout_id) DO UPDATE SET
+                codec = excluded.codec,
+                format = excluded.format,
+                sample_count = excluded.sample_count,
+                route_count = excluded.route_count,
+                samples_blob = excluded.samples_blob,
+                route_blob = excluded.route_blob,
+                encoded_at = excluded.encoded_at",
+            params![
+                workout_id,
+                codec,
+                workout_codec::FORMAT_VERSION,
+                decoded.samples.len() as i64,
+                decoded.route.len() as i64,
+                samples_blob,
+                route_blob,
+                Utc::now().to_rfc3339(),
+            ],
+        )?;
         {
             let mut insert = self.conn.prepare(
                 "INSERT INTO workout_pauses
@@ -469,54 +551,49 @@ impl Database {
         if hidden {
             return Err(ZeppBridgeError::DataUnavailable("运动记录不存在".into()));
         }
-        let mut samples = {
-            let mut stmt = self.conn.prepare(
-                "SELECT timestamp, heart_rate, pace, speed, cadence, altitude, stride,
-                        power_watts, ground_contact_ms, vertical_oscillation_mm,
-                        vertical_ratio_pct, equivalent_pace_s, distance_m
-                 FROM workout_samples WHERE workout_id = ?1 ORDER BY timestamp",
+        let mut samples = Vec::new();
+        let mut route = Vec::new();
+        if let Some(stored) = self.stored_workout_series(workout_id)? {
+            Self::decode_stored_samples(
+                &stored,
+                workout_id,
+                workout_codec::fields::ALL,
+                |sample| {
+                    samples.push(WorkoutSeriesSample {
+                        timestamp: sample.timestamp.to_rfc3339(),
+                        heart_rate: sample.heart_rate,
+                        speed: sample.speed,
+                        pace: sample.pace,
+                        cadence: sample.cadence,
+                        stride_cm: sample.stride_cm,
+                        altitude_m: sample.altitude_m,
+                        power_watts: sample.power_watts,
+                        ground_contact_ms: sample.ground_contact_ms,
+                        vertical_oscillation_mm: sample.vertical_oscillation_mm,
+                        vertical_ratio_pct: sample.vertical_ratio_pct,
+                        equivalent_pace_s_per_km: sample.equivalent_pace_s_per_km,
+                        distance_m: sample.distance_m,
+                    });
+                    Ok(())
+                },
             )?;
-            let rows = stmt.query_map([workout_id], |row| {
-                Ok(WorkoutSeriesSample {
-                    timestamp: row.get(0)?,
-                    heart_rate: row.get(1)?,
-                    pace: row.get(2)?,
-                    speed: row.get(3)?,
-                    cadence: row.get(4)?,
-                    altitude_m: row.get(5)?,
-                    stride_cm: row.get(6)?,
-                    power_watts: row.get(7)?,
-                    ground_contact_ms: row.get(8)?,
-                    vertical_oscillation_mm: row.get(9)?,
-                    vertical_ratio_pct: row.get(10)?,
-                    equivalent_pace_s_per_km: row.get(11)?,
-                    distance_m: row.get(12)?,
-                })
-            })?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()?
-        };
+            route =
+                workout_codec::decode_route(&stored.route_blob, stored.codec, stored.route_count)?
+                    .into_iter()
+                    .map(|point| WorkoutRoutePoint {
+                        segment_start: point.segment_start,
+                        timestamp: point.timestamp.to_rfc3339(),
+                        latitude: point.latitude,
+                        longitude: point.longitude,
+                        altitude_m: point.altitude_m,
+                    })
+                    .collect();
+        }
         for sample in &mut samples {
             sample.pace = pace_minutes_per_kilometre(sample.pace, sample.speed);
             sample.equivalent_pace_s_per_km =
                 plausible_equivalent_pace(sample.equivalent_pace_s_per_km);
         }
-
-        let route = {
-            let mut stmt = self.conn.prepare(
-                "SELECT timestamp, latitude, longitude, altitude, segment_start
-                 FROM route_points WHERE workout_id = ?1 ORDER BY timestamp",
-            )?;
-            let rows = stmt.query_map([workout_id], |row| {
-                Ok(WorkoutRoutePoint {
-                    segment_start: row.get(4)?,
-                    timestamp: row.get(0)?,
-                    latitude: row.get(1)?,
-                    longitude: row.get(2)?,
-                    altitude_m: row.get(3)?,
-                })
-            })?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()?
-        };
 
         let pauses = {
             let mut stmt = self.conn.prepare(

@@ -501,29 +501,40 @@ impl Database {
     }
 
     fn analytics_samples(&self, workout_id: &str, start_time: &str) -> Result<Vec<TrainingSample>> {
-        let mut statement = self.conn.prepare(
-            "SELECT CAST(strftime('%s', timestamp) AS INTEGER) - CAST(strftime('%s', ?2) AS INTEGER),
-                    COALESCE(speed, CASE WHEN pace > 0 THEN 1.0 / pace END),
-                    heart_rate,
-                    altitude
-             FROM workout_samples WHERE workout_id = ?1 ORDER BY timestamp",
-        )?;
-        let rows = statement.query_map(params![workout_id, start_time], |row| {
-            let offset: Option<i64> = row.get(0)?;
-            let speed: Option<f64> = row.get(1)?;
-            let heart_rate: Option<f64> = row.get(2)?;
-            let altitude: Option<f64> = row.get(3)?;
-            Ok(offset.map(|offset| TrainingSample {
-                offset_seconds: offset,
-                speed_mps: speed.filter(|value| value.is_finite() && *value > 0.0),
-                heart_rate: heart_rate.filter(|value| value.is_finite() && *value > 0.0),
-                altitude_m: altitude.filter(|value| value.is_finite()),
-            }))
-        })?;
-        let values = rows.collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(values
+        let start = parse_datetime(start_time, "workouts.start_time")?.timestamp();
+        let mut samples = Vec::new();
+        let decoded = self.for_each_workout_sample(
+            workout_id,
+            workout_codec::fields::SPEED
+                | workout_codec::fields::PACE
+                | workout_codec::fields::HEART_RATE
+                | workout_codec::fields::ALTITUDE,
+            |sample| {
+                let speed = sample.speed.or_else(|| {
+                    sample
+                        .pace
+                        .filter(|pace| *pace > 0.0)
+                        .map(|pace| 1.0 / pace)
+                });
+                samples.push(TrainingSample {
+                    offset_seconds: sample.timestamp.timestamp() - start,
+                    speed_mps: speed.filter(|value| value.is_finite() && *value > 0.0),
+                    heart_rate: sample
+                        .heart_rate
+                        .map(f64::from)
+                        .filter(|value| value.is_finite() && *value > 0.0),
+                    altitude_m: sample.altitude_m.filter(|value| value.is_finite()),
+                });
+                Ok(())
+            },
+        );
+        if let Err(error) = decoded {
+            // 一条运动的 blob 坏了只影响它自己的强度估算，不能把整轮回填打断。
+            tracing::warn!("运动 {workout_id} 的序列无法解码，跳过：{error}");
+            return Ok(Vec::new());
+        }
+        Ok(samples
             .into_iter()
-            .flatten()
             .filter(|sample| sample.offset_seconds >= 0)
             .collect())
     }

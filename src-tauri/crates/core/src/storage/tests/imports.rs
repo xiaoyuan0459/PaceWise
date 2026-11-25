@@ -67,7 +67,7 @@ fn import_skips_workouts_already_here_and_undo_removes_the_whole_batch() {
     let route: i64 = db
         .conn
         .query_row(
-            "SELECT COUNT(*) FROM route_points WHERE workout_id = ?1",
+            "SELECT COALESCE(SUM(route_count), 0) FROM workout_series WHERE workout_id = ?1",
             [&id],
             |r| r.get(0),
         )
@@ -96,7 +96,7 @@ fn retention_cleanup_keeps_imported_workouts() {
     let samples: i64 = db
         .conn
         .query_row(
-            "SELECT COUNT(*) FROM workout_samples WHERE workout_id = ?1",
+            "SELECT COALESCE(SUM(sample_count), 0) FROM workout_series WHERE workout_id = ?1",
             [&id],
             |r| r.get(0),
         )

@@ -25,21 +25,22 @@ fn drift_workout(db: &Database, workout_id: &str, seconds: i64, speed: f64, hr: 
             ],
         )
         .unwrap();
-    for second in 0..=seconds {
-        let progress = second as f64 / seconds as f64;
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples (workout_id, timestamp, heart_rate, speed)
-                     VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![
-                    workout_id,
-                    (start + Duration::seconds(second)).to_rfc3339(),
-                    hr(progress),
-                    speed
-                ],
-            )
-            .unwrap();
-    }
+    let samples = (0..=seconds)
+        .map(|second| crate::decoder::WorkoutSample {
+            timestamp: start + Duration::seconds(second),
+            heart_rate: Some(hr(second as f64 / seconds as f64).round() as i32),
+            speed: Some(speed),
+            ..Default::default()
+        })
+        .collect();
+    db.replace_workout_series(
+        workout_id,
+        &crate::decoder::DecodedWorkout {
+            samples,
+            ..Default::default()
+        },
+    )
+    .unwrap();
 }
 
 /// 速度不变而心率一路上抬 —— 这正是心率漂移的定义：同样的速度要花更多心跳。
@@ -114,17 +115,23 @@ fn a_variable_pace_refuses_to_produce_a_percentage() {
             ],
         )
         .unwrap();
-    for second in 0..=2400 {
-        // 每 30 秒在 1.5 和 4.5 m/s 之间切换：典型的间歇。
-        let speed = if (second / 30) % 2 == 0 { 1.5 } else { 4.5 };
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples (workout_id, timestamp, heart_rate, speed)
-                     VALUES ('w1', ?1, 150, ?2)",
-                rusqlite::params![(start + Duration::seconds(second)).to_rfc3339(), speed],
-            )
-            .unwrap();
-    }
+    let samples = (0..=2400)
+        .map(|second| crate::decoder::WorkoutSample {
+            timestamp: start + Duration::seconds(second),
+            heart_rate: Some(150),
+            // 每 30 秒在 1.5 和 4.5 m/s 之间切换：典型的间歇。
+            speed: Some(if (second / 30) % 2 == 0 { 1.5 } else { 4.5 }),
+            ..Default::default()
+        })
+        .collect();
+    db.replace_workout_series(
+        "w1",
+        &crate::decoder::DecodedWorkout {
+            samples,
+            ..Default::default()
+        },
+    )
+    .unwrap();
 
     assert_eq!(
         db.heart_rate_drift("w1").unwrap().unwrap_err(),
@@ -171,21 +178,30 @@ fn implausible_readings_are_dropped_before_the_halves_are_compared() {
             ],
         )
         .unwrap();
-    for second in 0..=2400 {
-        // 每 100 秒插一个贴合不良的读数：心率 5、速度 0。
-        let (hr, speed) = if second % 100 == 0 {
-            (5.0, 0.0)
-        } else {
-            (150.0, 3.0)
-        };
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples (workout_id, timestamp, heart_rate, speed)
-                     VALUES ('w1', ?1, ?2, ?3)",
-                rusqlite::params![(start + Duration::seconds(second)).to_rfc3339(), hr, speed],
-            )
-            .unwrap();
-    }
+    let samples = (0..=2400)
+        .map(|second| {
+            // 每 100 秒插一个贴合不良的读数：心率 5、速度 0。
+            let (heart_rate, speed) = if second % 100 == 0 {
+                (5, 0.0)
+            } else {
+                (150, 3.0)
+            };
+            crate::decoder::WorkoutSample {
+                timestamp: start + Duration::seconds(second),
+                heart_rate: Some(heart_rate),
+                speed: Some(speed),
+                ..Default::default()
+            }
+        })
+        .collect();
+    db.replace_workout_series(
+        "w1",
+        &crate::decoder::DecodedWorkout {
+            samples,
+            ..Default::default()
+        },
+    )
+    .unwrap();
 
     let drift = db
         .heart_rate_drift("w1")

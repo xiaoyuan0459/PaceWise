@@ -178,8 +178,7 @@ impl Database {
             };
             for id in &ids {
                 for table in [
-                    "workout_samples",
-                    "route_points",
+                    "workout_series",
                     "workout_pauses",
                     "workout_splits",
                     "workout_laps",

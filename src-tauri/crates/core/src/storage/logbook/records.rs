@@ -12,6 +12,7 @@
 //! 快得不可能的（配速快于 2:30/km，比世界纪录还快）当作 GPS 漂移，丢掉，不进墙。
 use super::RUN_TYPES;
 use crate::models::error::Result;
+use crate::storage::workout_codec;
 use crate::storage::Database;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -136,20 +137,27 @@ impl Database {
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         let mut efforts: HashMap<&'static str, Vec<Effort>> = HashMap::new();
-        let mut samples = self.conn.prepare(
-            "SELECT CAST(strftime('%s', timestamp) AS INTEGER), distance_m FROM workout_samples
-              WHERE workout_id = ?1 AND distance_m IS NOT NULL ORDER BY timestamp",
-        )?;
         let mut splits = self.conn.prepare(
             "SELECT split_index, distance_m, duration_seconds, partial FROM workout_splits
               WHERE workout_id = ?1 ORDER BY split_index",
         )?;
         for (workout_id, date, distance, elapsed) in &runs {
-            let points = samples
-                .query_map([workout_id], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
-                })?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
+            // 只解时间与累计距离两列，功率、触地时间等列按长度跳过。
+            let mut points = Vec::new();
+            let decoded = self.for_each_workout_sample(
+                workout_id,
+                workout_codec::fields::DISTANCE,
+                |sample| {
+                    if let Some(distance) = sample.distance_m {
+                        points.push((sample.timestamp.timestamp(), distance));
+                    }
+                    Ok(())
+                },
+            );
+            if let Err(error) = decoded {
+                tracing::warn!("运动 {workout_id} 的序列无法解码，个人纪录跳过它：{error}");
+                points.clear();
+            }
             let km_splits = if points.len() < 2 {
                 splits
                     .query_map([workout_id], |row| {

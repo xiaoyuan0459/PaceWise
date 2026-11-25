@@ -393,7 +393,7 @@ fn a_local_import_survives_two_corrections_and_undo() {
 
     db.conn
         .execute_batch(
-            "CREATE TRIGGER fail_sample BEFORE INSERT ON workout_samples
+            "CREATE TRIGGER fail_sample BEFORE UPDATE ON workout_series
                            BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
         )
         .unwrap();

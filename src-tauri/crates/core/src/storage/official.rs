@@ -188,8 +188,10 @@ impl Database {
              LEFT JOIN workout_detail_fetch_attempts a
                ON a.workout_id = w.workout_id AND a.source = ?2
              WHERE w.provider = 'official'
-               AND NOT EXISTS (SELECT 1 FROM workout_samples s WHERE s.workout_id = w.workout_id)
-               AND NOT EXISTS (SELECT 1 FROM route_points r WHERE r.workout_id = w.workout_id)
+               AND NOT EXISTS (
+                   SELECT 1 FROM workout_series s
+                    WHERE s.workout_id = w.workout_id
+                      AND s.sample_count + s.route_count > 0)
                AND NOT EXISTS (
                    SELECT 1 FROM raw_records r
                    WHERE r.stream = 'workout_detail' AND r.source_key = 'official:sport_detail:' || w.workout_id)

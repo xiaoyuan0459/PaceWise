@@ -700,25 +700,30 @@ fn anchor_workouts_carry_the_comparison_and_climbs_and_hide_heart_rate_on_reques
     })
     .unwrap();
     // 3 m/s 匀速、心率一路上抬；前 1000 秒爬 200 m（3 km，约 6.7%），再 1000 秒下来，之后平路。
-    for second in 0..=seconds {
-        let up = if second <= 1000 {
-            second
-        } else {
-            (2000 - second).max(0)
-        };
-        let altitude = 50.0 + up as f64 * 0.2;
-        db.conn
-            .execute(
-                "INSERT INTO workout_samples (workout_id, timestamp, heart_rate, speed, altitude)
-                 VALUES ('w1', ?1, ?2, 3.0, ?3)",
-                rusqlite::params![
-                    (start + Duration::seconds(second)).to_rfc3339(),
-                    (140.0 + 20.0 * second as f64 / seconds as f64).round() as i64,
-                    altitude
-                ],
-            )
-            .unwrap();
-    }
+    let samples = (0..=seconds)
+        .map(|second| {
+            let up = if second <= 1000 {
+                second
+            } else {
+                (2000 - second).max(0)
+            };
+            crate::decoder::WorkoutSample {
+                timestamp: start + Duration::seconds(second),
+                heart_rate: Some((140.0 + 20.0 * second as f64 / seconds as f64).round() as i32),
+                speed: Some(3.0),
+                altitude_m: Some(50.0 + up as f64 * 0.2),
+                ..Default::default()
+            }
+        })
+        .collect();
+    db.replace_workout_series(
+        "w1",
+        &crate::decoder::DecodedWorkout {
+            samples,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let export = |t: &AiTask| {
         let dir = temp_dir("extras");
         let result = db.ai_task_prepare(t, "", &dir).unwrap();

@@ -281,20 +281,14 @@ fn personal_records_prefer_race_results_and_drop_impossible_paces() {
     workout(&db, "gps-glitch", "run", (2026, 4, 2), 6.0, None);
     workout(&db, "race-day", "run", (2026, 4, 12), 10.1, None);
     let insert = |id: &str, pace: f64| {
-        let mut statement = db
-            .conn
-            .prepare(
-                "INSERT INTO workout_samples(workout_id, timestamp, distance_m) VALUES(?1, ?2, ?3)",
-            )
-            .unwrap();
-        for t in 0..2000_i64 {
-            let at = DateTime::from_timestamp(1_775_000_000 + t, 0)
-                .unwrap()
-                .to_rfc3339();
-            statement
-                .execute(params![id, at, t as f64 * 1000.0 / pace])
-                .unwrap();
-        }
+        let samples = (0..2000_i64)
+            .map(|t| crate::decoder::WorkoutSample {
+                timestamp: DateTime::from_timestamp(1_775_000_000 + t, 0).unwrap(),
+                distance_m: Some(t as f64 * 1000.0 / pace),
+                ..Default::default()
+            })
+            .collect();
+        replace_series(&db, id, samples, Vec::new());
     };
     insert("tempo", 270.0); // 4:30/km → 5K 1350 秒
     insert("gps-glitch", 100.0); // 1:40/km，不可能

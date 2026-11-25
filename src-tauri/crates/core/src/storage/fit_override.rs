@@ -10,6 +10,7 @@
 //!
 //! 所以界面、CLI、MCP、导出读到的都是修正版，不需要每个出口各认一遍。
 
+use base64::Engine as _;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, params_from_iter, types::Value as SqlValue, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -17,11 +18,15 @@ use sha2::{Digest, Sha256};
 
 use super::payload::decode_raw_payload;
 use super::util::{parse_datetime, workout_id_from_detail_key};
+use super::workout_codec;
 use super::Database;
-use crate::decoder::{decode_workout_detail, DecodedWorkout};
+use crate::decoder::{decode_workout_detail, DecodedWorkout, RoutePoint, WorkoutSample};
 use crate::export_fit::{decode_fit_file, ImportedFit};
 use crate::models::error::{Result, ZeppBridgeError};
 use crate::normalizer::Normalizer;
+
+const B64: base64::engine::general_purpose::GeneralPurpose =
+    base64::engine::general_purpose::STANDARD;
 
 /// 修正文件和原记录的起点最多能差多少秒。用户说修正时保留原来的起点；
 /// 留 5 分钟余量给不同工具对「开始」的不同取法，再多就不是同一次运动了。
@@ -196,7 +201,7 @@ impl Database {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
         let mut rows = std::collections::BTreeMap::new();
-        for (table, columns) in SERIES_COLUMNS {
+        for (table, columns) in ROW_TABLES {
             let mut statement = self.conn.prepare(&format!(
                 "SELECT {columns} FROM {table} WHERE workout_id = ?1 ORDER BY rowid"
             ))?;
@@ -210,15 +215,58 @@ impl Database {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             rows.insert(table.to_owned(), values);
         }
+        // 序列本身按 v57 的编码整段复制，不展开成逐行 JSON。没有明细时保持 None。
+        let series = self
+            .stored_workout_series(workout_id)?
+            .map(|stored| FitSeries {
+                codec: stored.codec,
+                format: stored.format,
+                sample_count: stored.sample_count,
+                route_count: stored.route_count,
+                samples_blob: B64.encode(&stored.samples_blob),
+                route_blob: B64.encode(&stored.route_blob),
+            });
         Ok(FitOriginal {
+            version: 2,
             gps_available,
             sample_count,
             rows,
+            series,
         })
     }
 
     fn restore_fit_original(&self, workout_id: &str, original: FitOriginal) -> Result<()> {
-        for (table, columns) in SERIES_COLUMNS {
+        let mut original = original;
+        original.upgrade_legacy_series()?;
+        self.conn.execute(
+            "DELETE FROM workout_series WHERE workout_id = ?1",
+            [workout_id],
+        )?;
+        if let Some(series) = &original.series {
+            let samples_blob = B64
+                .decode(series.samples_blob.as_bytes())
+                .map_err(|error| invalid_snapshot(format!("样本 blob 的 base64 无效：{error}")))?;
+            let route_blob = B64
+                .decode(series.route_blob.as_bytes())
+                .map_err(|error| invalid_snapshot(format!("轨迹 blob 的 base64 无效：{error}")))?;
+            self.conn.execute(
+                "INSERT INTO workout_series
+                    (workout_id, codec, format, sample_count, route_count,
+                     samples_blob, route_blob, encoded_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    workout_id,
+                    series.codec,
+                    series.format,
+                    series.sample_count,
+                    series.route_count,
+                    samples_blob,
+                    route_blob,
+                    Utc::now().to_rfc3339(),
+                ],
+            )?;
+        }
+        for (table, columns) in ROW_TABLES {
             let rows = original
                 .rows
                 .get(table)
@@ -396,10 +444,135 @@ fn with_cloud_strength_sets(
 }
 
 #[derive(Serialize, Deserialize)]
-struct FitOriginal {
+pub(super) struct FitOriginal {
+    /// 1 = 逐行 JSON（v57 之前），2 = `series` 里放编码后的 blob。
+    #[serde(default = "fit_original_version")]
+    pub(super) version: u8,
     gps_available: bool,
     sample_count: i64,
+    #[serde(default)]
     rows: std::collections::BTreeMap<String, Vec<Vec<FitOriginalValue>>>,
+    #[serde(default)]
+    series: Option<FitSeries>,
+}
+
+fn fit_original_version() -> u8 {
+    1
+}
+
+#[derive(Serialize, Deserialize)]
+struct FitSeries {
+    codec: i64,
+    format: i64,
+    sample_count: i64,
+    route_count: i64,
+    samples_blob: String,
+    route_blob: String,
+}
+
+impl FitOriginal {
+    /// 旧 JSON 里的 `workout_samples` / `route_points` 行数组换成 v57 编码。
+    /// 重复调用无副作用；认不出的行保持原样由调用方兜底。
+    pub(super) fn upgrade_legacy_series(&mut self) -> Result<()> {
+        if self.version >= 2 {
+            return Ok(());
+        }
+        let samples = self
+            .rows
+            .remove("workout_samples")
+            .map(|rows| legacy_samples_from_rows(&rows))
+            .transpose()?
+            .unwrap_or_default();
+        let route = self
+            .rows
+            .remove("route_points")
+            .map(|rows| legacy_route_from_rows(&rows))
+            .transpose()?
+            .unwrap_or_default();
+        let samples_payload = workout_codec::encode_samples(&samples)?;
+        let route_payload = workout_codec::encode_route(&route)?;
+        let (codec, samples_blob, route_blob) =
+            workout_codec::pack(samples_payload, route_payload)?;
+        self.series = Some(FitSeries {
+            codec,
+            format: workout_codec::FORMAT_VERSION,
+            sample_count: samples.len() as i64,
+            route_count: route.len() as i64,
+            samples_blob: B64.encode(samples_blob),
+            route_blob: B64.encode(route_blob),
+        });
+        self.version = 2;
+        Ok(())
+    }
+}
+
+fn invalid_snapshot(detail: impl Into<String>) -> ZeppBridgeError {
+    ZeppBridgeError::DataUnavailable(format!("修正前的序列快照无法恢复：{}", detail.into()))
+}
+
+fn row_text(row: &[FitOriginalValue], index: usize) -> Result<&str> {
+    match row.get(index) {
+        Some(FitOriginalValue::Text(value)) => Ok(value),
+        _ => Err(invalid_snapshot("时间列不是文本")),
+    }
+}
+
+fn row_optional_i64(row: &[FitOriginalValue], index: usize) -> Option<i64> {
+    match row.get(index) {
+        Some(FitOriginalValue::Integer(value)) => Some(*value),
+        Some(FitOriginalValue::Real(bits)) => Some(f64::from_bits(*bits) as i64),
+        _ => None,
+    }
+}
+
+fn row_f64(row: &[FitOriginalValue], index: usize) -> Option<f64> {
+    match row.get(index) {
+        Some(FitOriginalValue::Integer(value)) => Some(*value as f64),
+        Some(FitOriginalValue::Real(bits)) => Some(f64::from_bits(*bits)),
+        _ => None,
+    }
+}
+
+fn legacy_samples_from_rows(rows: &[Vec<FitOriginalValue>]) -> Result<Vec<WorkoutSample>> {
+    rows.iter()
+        .map(|row| {
+            if row.len() < 13 {
+                return Err(invalid_snapshot("样本行的列数不足"));
+            }
+            Ok(WorkoutSample {
+                timestamp: parse_datetime(row_text(row, 0)?, "workout_samples.timestamp")?,
+                heart_rate: row_optional_i64(row, 1).map(|value| value as i32),
+                pace: row_f64(row, 2),
+                speed: row_f64(row, 3),
+                cadence: row_f64(row, 4),
+                altitude_m: row_f64(row, 5),
+                stride_cm: row_f64(row, 6),
+                power_watts: row_f64(row, 7),
+                ground_contact_ms: row_f64(row, 8),
+                vertical_oscillation_mm: row_f64(row, 9),
+                vertical_ratio_pct: row_f64(row, 10),
+                equivalent_pace_s_per_km: row_f64(row, 11),
+                distance_m: row_f64(row, 12),
+            })
+        })
+        .collect()
+}
+
+fn legacy_route_from_rows(rows: &[Vec<FitOriginalValue>]) -> Result<Vec<RoutePoint>> {
+    rows.iter()
+        .map(|row| {
+            if row.len() < 5 {
+                return Err(invalid_snapshot("轨迹行的列数不足"));
+            }
+            Ok(RoutePoint {
+                timestamp: parse_datetime(row_text(row, 0)?, "route_points.timestamp")?,
+                latitude: row_f64(row, 1).ok_or_else(|| invalid_snapshot("轨迹缺少纬度"))?,
+                longitude: row_f64(row, 2).ok_or_else(|| invalid_snapshot("轨迹缺少经度"))?,
+                altitude_m: row_f64(row, 3),
+                segment_start: row_optional_i64(row, 4).unwrap_or(0) != 0,
+            })
+        })
+        .collect()
 }
 
 // Preserve SQLite REAL bits when they pass through the serialized backup.
@@ -436,10 +609,8 @@ impl From<FitOriginalValue> for SqlValue {
     }
 }
 
-// Preserve raw stored values so restoring the samples does not convert pace twice.
-const SERIES_COLUMNS: [(&str, &str); 6] = [
-    ("workout_samples", "timestamp, heart_rate, pace, speed, cadence, altitude, stride, power_watts, ground_contact_ms, vertical_oscillation_mm, vertical_ratio_pct, equivalent_pace_s, distance_m"),
-    ("route_points", "timestamp, latitude, longitude, altitude, segment_start"),
+// 逐行保存的表。序列本身走 `FitSeries`，这里只留每条运动几行到几十行的明细。
+const ROW_TABLES: [(&str, &str); 4] = [
     ("workout_pauses", "start_time, end_time, kind"),
     ("workout_splits", "split_index, start_time, end_time, distance_m, duration_seconds, pace_min_per_km, avg_hr, max_hr, elevation_gain_m, elevation_loss_m, partial"),
     ("workout_laps", "lap_index, start_time, end_time, distance_m, duration_seconds, avg_hr, max_hr"),

@@ -3,10 +3,48 @@
 use super::workout_series::{mean_cadence, workout_series_summary};
 use super::*;
 
+use crate::decoder::{DecodedWorkout, RoutePoint, WorkoutSample};
+
 use chrono::{Datelike, TimeZone};
 
 fn ts() -> DateTime<Utc> {
     DateTime::from_timestamp(1_700_000_000, 0).unwrap()
+}
+
+/// 一条只有时刻的逐点样本，其余列留空。
+fn sample_at(timestamp: DateTime<Utc>) -> WorkoutSample {
+    WorkoutSample {
+        timestamp,
+        ..Default::default()
+    }
+}
+
+fn route_at(timestamp: DateTime<Utc>, latitude: f64, longitude: f64) -> RoutePoint {
+    RoutePoint {
+        segment_start: false,
+        timestamp,
+        latitude,
+        longitude,
+        altitude_m: None,
+    }
+}
+
+/// 直接替换一条运动的序列，绕过报文解码；测试夹具用。
+fn replace_series(
+    db: &Database,
+    workout_id: &str,
+    samples: Vec<WorkoutSample>,
+    route: Vec<RoutePoint>,
+) {
+    db.replace_workout_series(
+        workout_id,
+        &DecodedWorkout {
+            samples,
+            route,
+            ..Default::default()
+        },
+    )
+    .unwrap();
 }
 
 fn export_selection(types: &[&str], detail: ExportDetail) -> ExportSelection {
@@ -83,6 +121,7 @@ mod schema;
 mod time_bridge;
 mod training_plan;
 mod unchanged_raw;
+mod workout_codec;
 mod workout_edits;
 mod workout_feedback;
 
