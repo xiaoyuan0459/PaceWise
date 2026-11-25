@@ -59,6 +59,16 @@ pub fn draft_plan(
     document: &PlanDocument,
     today: NaiveDate,
 ) -> Result<DraftResult> {
+    draft_plan_with_origin(data_dir, document, today, DraftOrigin::Mcp)
+}
+
+/// 同 [`draft_plan`]，但由调用方说明草稿来自哪里（界面写的是 `User`）。
+pub fn draft_plan_with_origin(
+    data_dir: &Path,
+    document: &PlanDocument,
+    today: NaiveDate,
+    origin: DraftOrigin,
+) -> Result<DraftResult> {
     write_once(data_dir, |db| {
         let check = check_plan(
             document,
@@ -74,7 +84,7 @@ pub fn draft_plan(
                 preview: None,
             });
         }
-        let id = db.save_plan_draft(DraftOrigin::Mcp, document)?;
+        let id = db.save_plan_draft(origin, document)?;
         let preview = db.preview_plan_draft(&id, today)?;
         Ok(DraftResult {
             draft_id: Some(id),
@@ -113,6 +123,17 @@ pub fn publish_draft_blocking(
     draft_id: &str,
     today: NaiveDate,
 ) -> Result<StandalonePublish> {
+    publish_draft_blocking_with(data_dir, draft_id, today, false)
+}
+
+/// 同 [`publish_draft_blocking`]，`confirm_clear` 表示用户已在界面确认过「这次发布
+/// 会把已推送过的训练清掉」。
+pub fn publish_draft_blocking_with(
+    data_dir: &Path,
+    draft_id: &str,
+    today: NaiveDate,
+    confirm_clear: bool,
+) -> Result<StandalonePublish> {
     let request = PublishRequest::Draft {
         id: draft_id.to_string(),
     };
@@ -121,7 +142,7 @@ pub fn publish_draft_blocking(
         && Database::open_read_only(data_dir.join("zepp.db"))?.is_demo_library()?;
     if demo {
         return write_once(data_dir, |db| {
-            let outcome = db.prepare_plan_publish(&request, today, false)?;
+            let outcome = db.prepare_plan_publish(&request, today, confirm_clear)?;
             if let Prepared::Send { sends, .. } = &outcome {
                 for send in sends {
                     db.finish_plan_publish(send.publish_id, &SendOutcome::Delivered)?;
@@ -134,20 +155,21 @@ pub fn publish_draft_blocking(
         .enable_all()
         .build()
         .map_err(|error| ZeppBridgeError::ConfigError(format!("无法启动网络运行时：{error}")))?;
-    runtime.block_on(publish_draft(data_dir, request, today))
+    runtime.block_on(publish_draft(data_dir, request, today, confirm_clear))
 }
 
 async fn publish_draft(
     data_dir: &Path,
     request: PublishRequest,
     today: NaiveDate,
+    confirm_clear: bool,
 ) -> Result<StandalonePublish> {
     let store = OfficialStore::new(data_dir);
     let client = OfficialClient::new()?;
     // 没有能用的令牌就别动账本。
     ensure_connected(&store, &client).await?;
     let prepared = write_once(data_dir, |db| {
-        db.prepare_plan_publish(&request, today, false)
+        db.prepare_plan_publish(&request, today, confirm_clear)
     })?;
     let Prepared::Send { sends, .. } = &prepared else {
         return Ok(StandalonePublish {

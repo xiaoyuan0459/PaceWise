@@ -1,16 +1,43 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pacebridge/data/analytics.dart';
+import 'package:pacebridge/data/auth.dart';
+import 'package:pacebridge/data/prefs.dart';
+import 'package:pacebridge/data/sync.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({required this.location, required this.child, super.key});
 
   final String location;
   final Widget child;
 
   @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncOnStartup());
+  }
+
+  /// 启动后静默补一次增量；失败不打扰用户，下次手动同步会把空档补回来。
+  Future<void> _syncOnStartup() async {
+    final outcome = await autoSyncOnStartup();
+    if (outcome == null || !mounted) return;
+    ref.invalidate(syncStateProvider);
+    ref.invalidate(authStatusProvider);
+    invalidateAnalytics(ref);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final location = widget.location;
+    final child = widget.child;
     final destinations =
         <({String path, IconData icon, IconData selectedIcon, String label})>[
           (
@@ -26,10 +53,16 @@ class AppShell extends StatelessWidget {
             label: l10n.navCompare,
           ),
           (
-            path: '/races',
-            icon: Icons.flag_outlined,
-            selectedIcon: Icons.flag,
-            label: l10n.navRaces,
+            path: '/plan',
+            icon: Icons.event_note_outlined,
+            selectedIcon: Icons.event_note,
+            label: l10n.navPlan,
+          ),
+          (
+            path: '/ai',
+            icon: Icons.auto_awesome_outlined,
+            selectedIcon: Icons.auto_awesome,
+            label: l10n.navAi,
           ),
           (
             path: '/settings',

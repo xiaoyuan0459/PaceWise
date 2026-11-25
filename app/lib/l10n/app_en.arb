@@ -42,10 +42,10 @@
   "edit": "Edit",
   "last30Days": "Last 30 days",
   "vsPrevious": "vs previous",
-  "powerTrend": "Power trend",
+  "powerTrend": "Current power trend",
   "viewComparison": "View comparison",
   "recentTraining": "Recent training",
-  "recentTrainingNote": "Latest synced workouts",
+  "recentTrainingNote": "Latest synced workouts · tap for details",
   "workoutTypeRun": "Run",
   "workoutTypeTrailRun": "Trail run",
   "workoutTypeTreadmill": "Treadmill",
@@ -71,6 +71,7 @@
   "syncWindowFirst": "First sync: last 365 days",
   "syncWindowLater": "Sync last 180 days",
   "syncWindow180Short": "Last 180 days",
+  "syncWindowIncremental": "Incremental",
   "lastSyncAt": "Last sync {time}",
   "@lastSyncAt": {
     "placeholders": {
@@ -80,12 +81,12 @@
     }
   },
   "neverSynced": "Not synced yet",
-  "metricPower": "Power",
+  "metricPower": "Current power",
   "metricDistance": "Distance",
   "metricPace": "Average pace",
   "metricLoad": "Training load",
   "metricRecovery": "Recovery",
-  "metricPowerInfo": "Instant power estimated from pace and grade. Higher means more output per unit time.",
+  "metricPowerInfo": "Current power is the 42-day rolling average of each workout's instant power. Race power and predictions use your best recent 5K/10K.",
   "metricDistanceInfo": "Total running distance (road, trail and treadmill) in the selected window.",
   "metricPaceInfo": "Distance-weighted average pace from moving time. Lower is better.",
   "metricLoadInfo": "TRIMP accumulated from heart rate and duration; the weekly average is mapped to 0–1000.",
@@ -274,5 +275,391 @@
   "authSuccess": "Account connected",
   "authDenied": "Authorization was denied",
   "authExpired": "Authorization expired. Try again.",
-  "authFailed": "Authorization failed. Try again."
+  "authFailed": "Authorization failed. Try again.",
+  "performancePowerEmpty": "Run a 5K or 10K to see performance power.",
+  "performanceWindowNote": "Last 180 days vs previous 180 days",
+  "powerEstimated": "HR estimate",
+  "performanceBasis": "Based on {distance} in {time}",
+  "@performanceBasis": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "racePredictions": "Race predictions",
+  "racePredictionNote": "Equivalent times from your best recent effort, using the Daniels model.",
+  "racePrediction5K": "5K",
+  "racePrediction10K": "10K",
+  "racePredictionHalf": "Half marathon",
+  "racePredictionMarathon": "Marathon",
+  "racePredictionEmpty": "Complete a 5K or 10K to unlock race predictions.",
+  "workoutDetailTitle": "Workout details",
+  "instantPower": "Instant power",
+  "instantPowerInfo": "Estimated from this workout's stable-segment pace, heart rate and grade. It reflects that day only.",
+  "instantPowerEmpty": "Not enough stable segments to estimate instant power for this workout.",
+  "instantPowerStable": "Stable {time}",
+  "@instantPowerStable": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "instantPowerConfidence": "Confidence {level}",
+  "@instantPowerConfidence": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "confidenceHigh": "High",
+  "confidenceMedium": "Medium",
+  "confidenceLow": "Low",
+  "racePower": "Race power",
+  "racePowerInfo": "Daniels VDOT from your best recent 5K/10K. It feeds the race predictions.",
+  "personalRecords": "Personal records",
+  "personalRecordsNote": "Fastest efforts found in your local workouts.",
+  "personalRecordEmpty": "No qualifying effort yet",
+  "personalRecordSecond": "2nd {time}",
+  "@personalRecordSecond": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "personalRecordRace": "Race result",
+  "personalRecordWatch": "Watch record",
+  "recordDistance5K": "5K",
+  "recordDistance10K": "10K",
+  "recordDistanceHalf": "Half marathon",
+  "recordDistanceMarathon": "Marathon",
+  "paceZones": "Training pace zones",
+  "paceZonesNote": "Daniels intensities derived from your current power. Ranges are for guidance.",
+  "paceZonesBasis": "Based on current power {power}",
+  "@paceZonesBasis": {
+    "placeholders": {
+      "power": {
+        "type": "String"
+      }
+    }
+  },
+  "paceZonesRaceBasis": "Based on race power {power}",
+  "@paceZonesRaceBasis": {
+    "placeholders": {
+      "power": {
+        "type": "String"
+      }
+    }
+  },
+  "paceZonesEmpty": "Sync more workouts to unlock pace zones.",
+  "paceZoneEasy": "Easy E",
+  "paceZoneMarathon": "Marathon M",
+  "paceZoneThreshold": "Threshold T",
+  "paceZoneAnaerobic": "Anaerobic A",
+  "paceZoneInterval": "Interval I",
+  "paceZoneRepetition": "Repetition R",
+  "loadState": "Training state",
+  "loadStateFitness": "Fitness",
+  "loadStateFatigue": "Fatigue",
+  "loadStateForm": "Form",
+  "loadStateReady": "Race-ready",
+  "loadStateNormal": "Normal training",
+  "loadStateTired": "High fatigue",
+  "loadStateEmpty": "No load data yet.",
+  "loadStateInfo": "Fitness and fatigue follow the Banister model; form = fitness − fatigue.",
+  "formTrend": "Form trend",
+  "allWorkouts": "All workouts",
+  "viewAll": "View all",
+  "loadMore": "Load more",
+  "loadFailed": "Could not load workouts. Try again.",
+  "noMoreWorkouts": "No more workouts",
+  "workoutListEmpty": "No workouts yet.",
+  "hrZones": "Heart rate zones",
+  "hrZonesEmpty": "No heart rate zone data.",
+  "detailSummary": "Summary",
+  "detailSplits": "Splits",
+  "detailRoute": "Route",
+  "detailShowMap": "Show map",
+  "detailMapPrivacy": "Map tiles are loaded from OpenStreetMap only after you tap Show map.",
+  "detailNoRoute": "This workout has no GPS route.",
+  "detailNoSplits": "No kilometer splits recorded.",
+  "detailDistance": "Distance",
+  "detailDuration": "Duration",
+  "detailMovingTime": "Moving time",
+  "detailPace": "Pace",
+  "detailAvgHr": "Avg HR",
+  "detailMaxHr": "Max HR",
+  "detailCadence": "Cadence",
+  "detailStride": "Stride",
+  "detailGroundContact": "Ground contact",
+  "detailVerticalOscillation": "Vertical oscillation",
+  "detailVerticalRatio": "Vertical ratio",
+  "detailElevation": "Elevation",
+  "detailCalories": "Calories",
+  "detailTrainingLoad": "Training load",
+  "detailPartial": "partial",
+  "detailNotFound": "This workout is no longer available.",
+  "detailSplitLabel": "Km {index}",
+  "@detailSplitLabel": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "navPlan": "Plan",
+  "planRefresh": "Refresh",
+  "planPublish": "Publish to Zepp",
+  "planRetry": "Retry",
+  "planClose": "Close",
+  "planCancel": "Cancel",
+  "planSave": "Save",
+  "planLoadFailed": "Could not load the plan.",
+  "planEmptyBody": "Tap any day to add a workout, then publish the plan to your Zepp watch.",
+  "planSummary": "{count} sessions · {duration}",
+  "@planSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "planRest": "Rest",
+  "planUncertain": "The watch side could not be confirmed last time. Publish again to line it up.",
+  "planWeekInSync": "Synced",
+  "planWeekNotSent": "Not sent",
+  "planWeekUncertain": "Uncertain",
+  "planIssuesBanner": "{count} issues block publishing",
+  "@planIssuesBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "planIssuesReview": "Review",
+  "planIssuesTitle": "Fix these first",
+  "planEditWorkout": "Edit workout",
+  "planAddWorkout": "Add workout",
+  "planDeleteWorkout": "Remove this workout",
+  "planSport": "Sport",
+  "planSportRunning": "Running",
+  "planSportCycling": "Cycling",
+  "planSportPoolSwim": "Pool swim",
+  "planSportOpenWater": "Open water",
+  "planVariant": "Type",
+  "planVariantOutdoor": "Outdoor",
+  "planVariantIndoor": "Indoor",
+  "planVariantTreadmill": "Treadmill",
+  "planVariantTrack": "Track",
+  "planVariantTrail": "Trail",
+  "planVariantMountain": "Mountain",
+  "planName": "Workout name",
+  "planNameRequired": "Give this workout a name",
+  "planFocus": "Focus",
+  "planFocusHint": "e.g. Build endurance",
+  "planFocusRequired": "Add a short focus",
+  "planDescription": "Description",
+  "planDescriptionRequired": "Describe the workout",
+  "planSteps": "Steps",
+  "planAddStep": "Add step",
+  "planAddRepeat": "Add repeat",
+  "planRepeat": "Repeat",
+  "planRepeatTimes": "Times",
+  "planStepLabel": "Step {index}",
+  "@planStepLabel": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "planStepKind": "Kind",
+  "planStepRemove": "Remove step",
+  "planKindWarmup": "Warm-up",
+  "planKindActive": "Main",
+  "planKindInterval": "Interval",
+  "planKindRecovery": "Recovery",
+  "planKindRest": "Rest",
+  "planKindCooldown": "Cool-down",
+  "planDuration": "Length",
+  "planUnitLabel": "Unit",
+  "planUnitSeconds": "sec",
+  "planUnitMinutes": "min",
+  "planUnitHours": "hr",
+  "planUnitMeters": "m",
+  "planUnitKilometers": "km",
+  "planTarget": "Target",
+  "planTargetOpen": "No target",
+  "planTargetHeartRate": "Heart rate",
+  "planTargetPace": "Pace",
+  "planTargetPower": "Power",
+  "planHrLow": "HR low",
+  "planHrHigh": "HR high",
+  "planPaceFast": "Fast pace",
+  "planPaceSlow": "Slow pace",
+  "planPowerLow": "Power low",
+  "planPowerHigh": "Power high",
+  "planNoSteps": "Add at least one step.",
+  "planStepsRequired": "Add at least one step first.",
+  "planInvalidNumber": "Enter a valid number",
+  "planInvalidPace": "Use m:ss, e.g. 5:30",
+  "planSwimNoPace": "Swimming does not use pace targets.",
+  "planPublishNeedsAuth": "Connect Zepp in Settings before publishing.",
+  "planPublishConfirmTitle": "Publish to Zepp?",
+  "planPublishConfirmBody": "These days will change. Publishing replaces whole 7-day windows, so every affected window starting today is re-sent.",
+  "planPreviewEmpty": "No changes in these days.",
+  "planPreviewWarnings": "Some names or targets are longer than the watch shows; the plan still publishes.",
+  "planChangeAdded": "Added",
+  "planChangeRemoved": "Removed",
+  "planChangeReplaced": "Replaced",
+  "planPublishNow": "Publish",
+  "planClearConfirmTitle": "Clear these days?",
+  "planClearConfirmBody": "This publish removes workouts already sent to the watch.",
+  "planClearConfirm": "Clear and publish",
+  "planNoChanges": "Nothing to publish.",
+  "planPublished": "Published to Zepp",
+  "planPublishedBody": "Your plan is on Zepp and will reach the watch on its next sync.",
+  "planPublishedPartial": "Some weeks did not arrive; the next publish will retry them.",
+  "planPublishFailed": "Publish failed",
+  "planStateSent": "Delivered",
+  "planStateRejected": "Rejected",
+  "planStateUnknown": "Uncertain",
+  "planIssueBadDate": "Invalid date",
+  "planIssueRange": "Workout date is outside the plan range",
+  "planIssueEmpty": "This workout needs at least one step",
+  "planIssuePastDate": "Cannot plan in the past",
+  "planIssueTooFar": "Too far ahead; up to 8 weeks",
+  "planIssueSameDay": "Two workouts on one day are not verified",
+  "planIssueSport": "The watch cannot take this sport",
+  "planIssueVariant": "This subtype does not match the sport",
+  "planIssueName": "Name is empty or too long",
+  "planIssueNameTruncated": "Names over 14 characters are truncated on the watch",
+  "planIssueFocus": "Add a focus",
+  "planIssueFocusLong": "Focus is too long",
+  "planIssueDescription": "Add a description",
+  "planIssueDescriptionLong": "Description is too long",
+  "planIssueTooManySteps": "Too many steps",
+  "planIssueWorkoutTooLong": "This workout is too long",
+  "planIssueRepeat": "Invalid repeat count",
+  "planIssueNestedRepeat": "Repeats cannot be nested",
+  "planIssueStepKind": "Unknown step kind",
+  "planIssueDuration": "Invalid length for this step",
+  "planIssueDistance": "Invalid distance for this step",
+  "planIssueTarget": "Invalid target",
+  "planIssueHeartRate": "Heart rate is out of range",
+  "planIssuePace": "Pace is out of range",
+  "planIssuePower": "Power is out of range",
+  "planIssueSwimPace": "Swimming does not support pace targets",
+  "planIssueNoteLong": "Step note is too long",
+  "planIssueRest": "Could not read the rest day",
+  "planIssueGeneric": "This workout needs a fix",
+  "weekdayMon": "Mon",
+  "weekdayTue": "Tue",
+  "weekdayWed": "Wed",
+  "weekdayThu": "Thu",
+  "weekdayFri": "Fri",
+  "weekdaySat": "Sat",
+  "weekdaySun": "Sun",
+  "navAi": "AI",
+  "settingsRacesHint": "Race goals, dates and target pace",
+  "aiTitle": "AI Coach",
+  "expertCoach": "Training coach",
+  "expertPlanner": "Plan builder",
+  "expertAnalyst": "Run analyst",
+  "expertRace": "Race strategist",
+  "expertCoachDesc": "Reads training load and recovery, then suggests how to train this week.",
+  "expertPlannerDesc": "Builds a watch-ready plan from your goal and recent training.",
+  "expertAnalystDesc": "Goes through recent workouts and explains pace, heart rate and power changes.",
+  "expertRaceDesc": "Turns race predictions and upcoming races into target pace and taper.",
+  "aiClearChat": "Clear chat",
+  "aiClearChatTitle": "Clear this conversation?",
+  "aiClearChatBody": "Only the chat on this device is removed; plans and workouts stay.",
+  "aiSettingsTitle": "AI settings",
+  "aiSettingsIntro": "The AI is called through an OpenAI-compatible API. The key is stored in this device's secure storage and only sent to the provider you enter, with each request.",
+  "aiApiKey": "API key",
+  "aiApiKeyHint": "Paste your API key",
+  "aiApiKeySaved": "Saved; leave empty to keep it",
+  "aiBaseUrl": "Endpoint",
+  "aiBaseUrlHint": "OpenAI-compatible, e.g. https://api.openai.com/v1",
+  "aiModel": "Model",
+  "aiModelHint": "e.g. gpt-4o-mini, deepseek-chat",
+  "aiLookback": "Days of history",
+  "aiDays": "days",
+  "aiDataScopes": "Data shared with the AI",
+  "aiDataScopesHint": "Only the checked data is sent. A snapshot is built for each question; chats are not uploaded or stored by the app.",
+  "aiScopeWorkouts": "Workout records",
+  "aiScopeLoad": "Load and recovery",
+  "aiScopePerformance": "Power and predictions",
+  "aiScopePlan": "Current plan",
+  "aiScopeRaces": "Race plans",
+  "aiScopeGoal": "My goal and preferences",
+  "aiGoal": "My goal",
+  "aiGoalHint": "e.g. sub-1:45 half marathon in November, four sessions a week",
+  "aiCustom": "Custom instruction",
+  "aiCustomHint": "Appended to this expert's prompt, e.g. keep answers short",
+  "aiSave": "Save",
+  "aiSaved": "AI settings saved",
+  "aiKeyRequired": "Enter an API key first",
+  "aiEmptyTitle": "Talk to your AI coach",
+  "aiEmptyBody": "The AI only sees the data you authorize in settings. Any plan it writes must be confirmed on the plan page before it reaches the watch.",
+  "aiSampleStatus": "How is my training going?",
+  "aiSamplePlan": "Build me a 4-week plan",
+  "aiSampleAnalyze": "Analyze my latest long run",
+  "aiDisclaimer": "AI advice is for reference only. See a doctor first for pain or injury.",
+  "aiThinking": "Thinking…",
+  "aiInputHint": "Ask something, or let the coach write a plan…",
+  "aiConfigureFirst": "Configure an API key first",
+  "aiSend": "Send",
+  "aiStop": "Stop",
+  "aiScopeNone": "No data authorized yet",
+  "aiScopeSummary": "{count} data sources shared",
+  "aiManageScopes": "Manage",
+  "aiNotConfigured": "The AI is not configured yet. Add an API key, endpoint and model to start.",
+  "aiConfigure": "Set up",
+  "aiPlanReady": "Plan ready · {count} workouts",
+  "aiPlanImport": "Open in plan editor",
+  "aiPlanImportTitle": "Load the AI plan?",
+  "aiPlanImportBody": "These {count} workouts will replace the 28-day plan in the editor. Nothing is sent yet; review day by day before publishing.",
+  "aiPlanImportConfirm": "Load",
+  "aiPlanImported": "Plan loaded; review it before publishing",
+  "aiPlanEmpty": "The plan has no workouts within the next 28 days",
+  "aiDroppedDays": "{count} days fell outside the range and were ignored.",
+  "@aiScopeSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@aiPlanReady": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@aiPlanImportBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@aiDroppedDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

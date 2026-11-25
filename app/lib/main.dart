@@ -9,17 +9,44 @@ import 'package:pacebridge/src/rust/frb_generated.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
+  debugPrint('PaceWise: rust lib ready');
   try {
     final support = await getApplicationSupportDirectory();
-    final info = open(dataDir: '${support.path}/data');
+    debugPrint('PaceWise: support=${support.path}');
+    var appInfo = open(dataDir: '${support.path}/data');
+    debugPrint(
+      'PaceWise: opened schema=${appInfo.schemaVersion} ready=${appInfo.analyticsReady}',
+    );
+    if (!appInfo.analyticsReady) {
+      runApp(const _PreparingApp());
+      try {
+        final computed = await recomputeAnalyticsAsync(windowDays: 365);
+        debugPrint('PaceWise: analytics computed for $computed workouts');
+        appInfo = info();
+      } catch (error, stack) {
+        debugPrint('PaceWise analytics failed: $error\n$stack');
+      }
+    }
     runApp(
       ProviderScope(
-        overrides: [appInfoProvider.overrideWithValue(info)],
+        overrides: [appInfoProvider.overrideWithValue(appInfo)],
         child: const PaceBridgeApp(),
       ),
     );
-  } catch (error) {
+  } catch (error, stack) {
+    debugPrint('PaceWise startup failed: $error\n$stack');
     runApp(_StartupError(error));
+  }
+}
+
+class _PreparingApp extends StatelessWidget {
+  const _PreparingApp();
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      home: Scaffold(body: Center(child: CircularProgressIndicator())),
+    );
   }
 }
 

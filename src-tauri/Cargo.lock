@@ -2942,6 +2942,7 @@ version = "3.2.1"
 dependencies = [
  "chrono",
  "serde",
+ "serde_json",
  "tokio",
  "zeppbridge-core",
 ]

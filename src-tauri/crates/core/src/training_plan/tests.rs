@@ -542,3 +542,29 @@ fn pool_steps_go_down_to_one_length_and_swims_refuse_pace() {
         ["ui.training_plan.issue.swim_pace_unsupported"]
     );
 }
+
+/// 界面打开现有课表时把生效训练还原成书写格式，再校验必须得到同一批训练。
+#[test]
+fn active_workouts_round_trip_into_a_plan_document() {
+    let plan = document(
+        json!({"from":"2026-10-02","to":"2026-10-08","workouts":[easy_run("2026-10-03")]}),
+    );
+    let checked = check_plan(&plan, context());
+    let rebuilt =
+        PlanDocument::from_workouts(&checked.workouts, day("2026-10-02"), day("2026-10-08"));
+    let again = check_plan(&rebuilt, context());
+    assert!(again.publishable());
+    assert_eq!(again.workouts, checked.workouts);
+    assert_eq!(rebuilt.from.as_deref(), Some("2026-10-02"));
+    assert_eq!(rebuilt.to.as_deref(), Some("2026-10-08"));
+    match &rebuilt.workouts[0].steps[1] {
+        PlanStep::Repeat { repeat, steps } => {
+            assert_eq!(*repeat, 3);
+            assert!(
+                matches!(&steps[1], PlanStep::Single { duration, .. } if duration == "90s"),
+                "{steps:?}"
+            );
+        }
+        step => panic!("expected repeat, got {step:?}"),
+    }
+}

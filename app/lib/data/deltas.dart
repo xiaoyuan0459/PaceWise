@@ -31,13 +31,14 @@ DeltaInfo? moreIsBetter(
   num? previous, {
   int digits = 1,
   double epsilon = .05,
+  String suffix = '',
 }) {
   if (current == null || previous == null) return null;
   final delta = current - previous;
   if (delta.abs() <= epsilon) {
     return (label: l10n.deltaFlat, tone: DeltaTone.neutral);
   }
-  final value = formatDecimal(delta.abs(), digits: digits);
+  final value = '${formatDecimal(delta.abs(), digits: digits)}$suffix';
   return delta > 0
       ? (label: l10n.deltaMore(value), tone: DeltaTone.positive)
       : (label: l10n.deltaLess(value), tone: DeltaTone.negative);

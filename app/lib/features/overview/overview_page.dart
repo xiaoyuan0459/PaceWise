@@ -7,6 +7,7 @@ import 'package:pacebridge/data/deltas.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/data/sync.dart';
+import 'package:pacebridge/data/workout_display.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:pacebridge/widgets/charts.dart';
@@ -96,6 +97,11 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
     final hasData = summary != null && summary.workouts > 0;
     final recentWorkouts =
         ref.watch(recentWorkoutsProvider(3)).asData?.value ?? const [];
+    final records = ref.watch(personalRecordsProvider).asData?.value;
+    final hasRecords =
+        records?.records.any((record) => record.best != null) ?? false;
+    final loadState =
+        ref.watch(loadStateProvider(90)).asData?.value ?? const [];
 
     return CustomScrollView(
       slivers: [
@@ -132,6 +138,12 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
               if (hasData) ...[
                 const SizedBox(height: 16),
                 _PowerTrendCard(points: powerTrend),
+                const SizedBox(height: 16),
+                _LoadStateCard(points: loadState),
+                if (hasRecords) ...[
+                  const SizedBox(height: 16),
+                  _PersonalRecordsCard(records: records!.records),
+                ],
                 if (recentWorkouts.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   _RecentTrainingCard(workouts: recentWorkouts),
@@ -185,15 +197,13 @@ class _MetricsCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final summary = this.summary;
 
-    final powerDelta = higherIsBetter(
-      l10n,
-      summary?.currentPower,
-      summary?.previousPower,
-    );
+    final power = summary?.currentPower;
+    final powerDelta = higherIsBetter(l10n, power, summary?.previousPower);
     final distanceDelta = moreIsBetter(
       l10n,
-      summary?.distanceMeters,
-      summary?.previousDistanceMeters,
+      _kilometers(summary?.distanceMeters),
+      _kilometers(summary?.previousDistanceMeters),
+      suffix: ' km',
     );
     final paceDelta = lowerIsBetter(
       l10n,
@@ -211,9 +221,7 @@ class _MetricsCard extends StatelessWidget {
               Expanded(
                 child: _MetricTile(
                   label: l10n.currentPower,
-                  value: summary?.currentPower == null
-                      ? '--'
-                      : formatDecimal(summary!.currentPower),
+                  value: power == null ? '--' : formatDecimal(power),
                   unit: '',
                   delta: powerDelta,
                 ),
@@ -377,6 +385,236 @@ class _PowerTrendCard extends StatelessWidget {
   }
 }
 
+class _LoadStateCard extends StatelessWidget {
+  const _LoadStateCard({required this.points});
+
+  final List<rust.LoadStatePointDto> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final latest = points.isEmpty ? null : points.last;
+    final form = latest?.form;
+    final (status, tone) = switch (form) {
+      null => (null, DeltaTone.neutral),
+      > 5 => (l10n.loadStateReady, DeltaTone.positive),
+      < -10 => (l10n.loadStateTired, DeltaTone.negative),
+      _ => (l10n.loadStateNormal, DeltaTone.neutral),
+    };
+    final formPoints = [
+      for (final point in points)
+        if (point.form != null)
+          ChartPoint(date: DateTime.parse(point.date), value: point.form!),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.trending_up, size: 20, color: scheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.loadState,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                if (status != null) DeltaChip(label: status, tone: tone),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (points.isEmpty)
+              Text(
+                l10n.loadStateEmpty,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _LoadTile(
+                      label: l10n.loadStateFitness,
+                      value: formatDecimal(latest?.fitness),
+                    ),
+                  ),
+                  Expanded(
+                    child: _LoadTile(
+                      label: l10n.loadStateFatigue,
+                      value: formatDecimal(latest?.fatigue),
+                    ),
+                  ),
+                  Expanded(
+                    child: _LoadTile(
+                      label: l10n.loadStateForm,
+                      value: _signed(form),
+                    ),
+                  ),
+                ],
+              ),
+              if (formPoints.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  l10n.formTrend,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                TrendLineChart(
+                  points: formPoints,
+                  height: 96,
+                  valueFormatter: (value) => formatDecimal(value),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                l10n.loadStateInfo,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _signed(double? value) {
+    if (value == null) return '--';
+    final text = formatDecimal(value);
+    return value > 0 ? '+$text' : text;
+  }
+}
+
+class _LoadTile extends StatelessWidget {
+  const _LoadTile({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PersonalRecordsCard extends StatelessWidget {
+  const _PersonalRecordsCard({required this.records});
+
+  final List<rust.PersonalRecordDto> records;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(
+              Icons.emoji_events_outlined,
+              color: theme.colorScheme.primary,
+            ),
+            title: Text(l10n.personalRecords),
+            subtitle: Text(l10n.personalRecordsNote),
+          ),
+          const Divider(height: 1),
+          for (final record in records) _recordTile(context, theme, record),
+        ],
+      ),
+    );
+  }
+
+  Widget _recordTile(
+    BuildContext context,
+    ThemeData theme,
+    rust.PersonalRecordDto record,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    final best = record.best;
+    final workoutId = best?.workoutId;
+    final second = record.runnersUp.isEmpty ? null : record.runnersUp.first;
+    final subtitleParts = <String>[
+      if (best != null) _sourceLabel(l10n, best),
+      if (second != null)
+        l10n.personalRecordSecond(formatDuration(second.seconds)),
+    ];
+    return ListTile(
+      dense: true,
+      leading: SizedBox(
+        width: 76,
+        child: Text(
+          _distanceLabel(l10n, record.key),
+          style: theme.textTheme.bodyMedium,
+        ),
+      ),
+      title: Text(
+        best == null ? l10n.personalRecordEmpty : formatDuration(best.seconds),
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+      subtitle: subtitleParts.isEmpty
+          ? null
+          : Text(subtitleParts.join(' · ')),
+      trailing: workoutId == null
+          ? null
+          : const Icon(Icons.chevron_right, size: 18),
+      onTap: workoutId == null
+          ? null
+          : () => context.push('/workouts/$workoutId'),
+    );
+  }
+
+  String _distanceLabel(AppLocalizations l10n, String key) => switch (key) {
+    '5k' => l10n.recordDistance5K,
+    '10k' => l10n.recordDistance10K,
+    'half' => l10n.recordDistanceHalf,
+    'marathon' => l10n.recordDistanceMarathon,
+    _ => key,
+  };
+
+  String _sourceLabel(AppLocalizations l10n, rust.RecordEffortDto effort) {
+    final raceName = effort.raceName?.trim();
+    if (raceName != null && raceName.isNotEmpty) {
+      return '$raceName · ${effort.date}';
+    }
+    final source = effort.method == 'race'
+        ? l10n.personalRecordRace
+        : l10n.personalRecordWatch;
+    return '$source · ${effort.date}';
+  }
+}
+
 class _RecentTrainingCard extends StatelessWidget {
   const _RecentTrainingCard({required this.workouts});
 
@@ -393,6 +631,10 @@ class _RecentTrainingCard extends StatelessWidget {
             leading: Icon(Icons.history, color: theme.colorScheme.primary),
             title: Text(l10n.recentTraining),
             subtitle: Text(l10n.recentTrainingNote),
+            trailing: TextButton(
+              onPressed: () => context.push('/workouts'),
+              child: Text(l10n.viewAll),
+            ),
           ),
           const Divider(height: 1),
           for (final workout in workouts) _workoutTile(context, theme, workout),
@@ -413,69 +655,59 @@ class _RecentTrainingCard extends StatelessWidget {
     final start = DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs);
     return ListTile(
       dense: true,
-      leading: Icon(_workoutTypeIcon(workout.workoutType), size: 20),
+      leading: Icon(workoutTypeIcon(workout.workoutType), size: 20),
       title: Text(
-        _workoutTypeLabel(l10n, workout),
+        workoutTypeLabel(
+          l10n,
+          workout.workoutType,
+          customLabel: workout.customLabel,
+        ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(formatShortDateTime(start)),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            hasDistance
-                ? '${formatKilometers(distance)} km'
-                : formatDuration(workout.durationSeconds),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                hasDistance
+                    ? '${formatKilometers(distance)} km'
+                    : formatDuration(workout.durationSeconds),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                pace != null
+                    ? '${formatPace(pace)} /km'
+                    : hasDistance
+                    ? formatDuration(workout.durationSeconds)
+                    : '',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-          Text(
-            pace != null
-                ? '${formatPace(pace)} /km'
-                : hasDistance
-                ? formatDuration(workout.durationSeconds)
-                : '',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          const SizedBox(width: 2),
+          Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ],
       ),
+      onTap: () => context.push('/workouts/${workout.workoutId}'),
     );
   }
 }
 
-String _workoutTypeLabel(
-  AppLocalizations l10n,
-  rust.WorkoutSummaryDto workout,
-) {
-  final custom = workout.customLabel?.trim();
-  if (custom != null && custom.isNotEmpty) return custom;
-  return switch (workout.workoutType) {
-    'run' || 'running' => l10n.workoutTypeRun,
-    'trail_running' || 'trail_run' => l10n.workoutTypeTrailRun,
-    'treadmill' => l10n.workoutTypeTreadmill,
-    'walk' || 'walking' => l10n.workoutTypeWalk,
-    'ride' || 'cycling' || 'bike' => l10n.workoutTypeRide,
-    'swim' || 'swimming' => l10n.workoutTypeSwim,
-    'strength' || 'strength_training' => l10n.workoutTypeStrength,
-    'hike' || 'hiking' => l10n.workoutTypeHike,
-    _ => workout.workoutType,
-  };
-}
-
-IconData _workoutTypeIcon(String type) => switch (type) {
-  'trail_running' || 'trail_run' || 'hike' || 'hiking' => Icons.terrain,
-  'walk' || 'walking' => Icons.directions_walk,
-  'ride' || 'cycling' || 'bike' => Icons.directions_bike,
-  'swim' || 'swimming' => Icons.pool,
-  'strength' || 'strength_training' => Icons.fitness_center,
-  _ => Icons.directions_run,
-};
+double? _kilometers(num? meters) => meters == null ? null : meters / 1000;
 
 class _EmptyCard extends StatelessWidget {
   const _EmptyCard({

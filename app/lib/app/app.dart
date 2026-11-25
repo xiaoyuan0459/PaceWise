@@ -18,7 +18,10 @@ class PaceBridgeApp extends StatelessWidget {
           darkTheme: buildDarkTheme(darkDynamic),
           themeMode: ThemeMode.system,
           routerConfig: appRouter,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
         );
       },

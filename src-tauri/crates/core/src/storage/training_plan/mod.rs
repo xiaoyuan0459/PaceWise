@@ -447,7 +447,16 @@ impl Database {
         let draft = self
             .plan_draft(id)?
             .ok_or_else(|| plan_error("err.training_plan.draft_not_found", "找不到这份计划草稿"))?;
-        let check = check_plan(&draft.document, self.plan_context(today)?);
+        self.preview_plan_document(&draft.document, today)
+    }
+
+    /// 还没存成草稿的计划发出去会变成什么样。不写库，发布前确认用。
+    pub fn preview_plan_document(
+        &self,
+        document: &PlanDocument,
+        today: NaiveDate,
+    ) -> Result<DraftPreview> {
+        let check = check_plan(document, self.plan_context(today)?);
         let window = Window::starting(today);
         let active: Vec<Workout> = self
             .active_plan_workouts(today)?

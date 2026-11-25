@@ -136,7 +136,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vsPrevious => 'vs previous';
 
   @override
-  String get powerTrend => 'Power trend';
+  String get powerTrend => 'Current power trend';
 
   @override
   String get viewComparison => 'View comparison';
@@ -145,7 +145,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recentTraining => 'Recent training';
 
   @override
-  String get recentTrainingNote => 'Latest synced workouts';
+  String get recentTrainingNote => 'Latest synced workouts · tap for details';
 
   @override
   String get workoutTypeRun => 'Run';
@@ -206,6 +206,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncWindow180Short => 'Last 180 days';
 
   @override
+  String get syncWindowIncremental => 'Incremental';
+
+  @override
   String lastSyncAt(String time) {
     return 'Last sync $time';
   }
@@ -214,7 +217,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get neverSynced => 'Not synced yet';
 
   @override
-  String get metricPower => 'Power';
+  String get metricPower => 'Current power';
 
   @override
   String get metricDistance => 'Distance';
@@ -230,7 +233,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get metricPowerInfo =>
-      'Instant power estimated from pace and grade. Higher means more output per unit time.';
+      'Current power is the 42-day rolling average of each workout\'s instant power. Race power and predictions use your best recent 5K/10K.';
 
   @override
   String get metricDistanceInfo =>
@@ -496,4 +499,910 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authFailed => 'Authorization failed. Try again.';
+
+  @override
+  String get performancePowerEmpty =>
+      'Run a 5K or 10K to see performance power.';
+
+  @override
+  String get performanceWindowNote => 'Last 180 days vs previous 180 days';
+
+  @override
+  String get powerEstimated => 'HR estimate';
+
+  @override
+  String performanceBasis(String distance, String time) {
+    return 'Based on $distance in $time';
+  }
+
+  @override
+  String get racePredictions => 'Race predictions';
+
+  @override
+  String get racePredictionNote =>
+      'Equivalent times from your best recent effort, using the Daniels model.';
+
+  @override
+  String get racePrediction5K => '5K';
+
+  @override
+  String get racePrediction10K => '10K';
+
+  @override
+  String get racePredictionHalf => 'Half marathon';
+
+  @override
+  String get racePredictionMarathon => 'Marathon';
+
+  @override
+  String get racePredictionEmpty =>
+      'Complete a 5K or 10K to unlock race predictions.';
+
+  @override
+  String get workoutDetailTitle => 'Workout details';
+
+  @override
+  String get instantPower => 'Instant power';
+
+  @override
+  String get instantPowerInfo =>
+      'Estimated from this workout\'s stable-segment pace, heart rate and grade. It reflects that day only.';
+
+  @override
+  String get instantPowerEmpty =>
+      'Not enough stable segments to estimate instant power for this workout.';
+
+  @override
+  String instantPowerStable(String time) {
+    return 'Stable $time';
+  }
+
+  @override
+  String instantPowerConfidence(String level) {
+    return 'Confidence $level';
+  }
+
+  @override
+  String get confidenceHigh => 'High';
+
+  @override
+  String get confidenceMedium => 'Medium';
+
+  @override
+  String get confidenceLow => 'Low';
+
+  @override
+  String get racePower => 'Race power';
+
+  @override
+  String get racePowerInfo =>
+      'Daniels VDOT from your best recent 5K/10K. It feeds the race predictions.';
+
+  @override
+  String get personalRecords => 'Personal records';
+
+  @override
+  String get personalRecordsNote =>
+      'Fastest efforts found in your local workouts.';
+
+  @override
+  String get personalRecordEmpty => 'No qualifying effort yet';
+
+  @override
+  String personalRecordSecond(String time) {
+    return '2nd $time';
+  }
+
+  @override
+  String get personalRecordRace => 'Race result';
+
+  @override
+  String get personalRecordWatch => 'Watch record';
+
+  @override
+  String get recordDistance5K => '5K';
+
+  @override
+  String get recordDistance10K => '10K';
+
+  @override
+  String get recordDistanceHalf => 'Half marathon';
+
+  @override
+  String get recordDistanceMarathon => 'Marathon';
+
+  @override
+  String get paceZones => 'Training pace zones';
+
+  @override
+  String get paceZonesNote =>
+      'Daniels intensities derived from your current power. Ranges are for guidance.';
+
+  @override
+  String paceZonesBasis(String power) {
+    return 'Based on current power $power';
+  }
+
+  @override
+  String paceZonesRaceBasis(String power) {
+    return 'Based on race power $power';
+  }
+
+  @override
+  String get paceZonesEmpty => 'Sync more workouts to unlock pace zones.';
+
+  @override
+  String get paceZoneEasy => 'Easy E';
+
+  @override
+  String get paceZoneMarathon => 'Marathon M';
+
+  @override
+  String get paceZoneThreshold => 'Threshold T';
+
+  @override
+  String get paceZoneAnaerobic => 'Anaerobic A';
+
+  @override
+  String get paceZoneInterval => 'Interval I';
+
+  @override
+  String get paceZoneRepetition => 'Repetition R';
+
+  @override
+  String get loadState => 'Training state';
+
+  @override
+  String get loadStateFitness => 'Fitness';
+
+  @override
+  String get loadStateFatigue => 'Fatigue';
+
+  @override
+  String get loadStateForm => 'Form';
+
+  @override
+  String get loadStateReady => 'Race-ready';
+
+  @override
+  String get loadStateNormal => 'Normal training';
+
+  @override
+  String get loadStateTired => 'High fatigue';
+
+  @override
+  String get loadStateEmpty => 'No load data yet.';
+
+  @override
+  String get loadStateInfo =>
+      'Fitness and fatigue follow the Banister model; form = fitness − fatigue.';
+
+  @override
+  String get formTrend => 'Form trend';
+
+  @override
+  String get allWorkouts => 'All workouts';
+
+  @override
+  String get viewAll => 'View all';
+
+  @override
+  String get loadMore => 'Load more';
+
+  @override
+  String get loadFailed => 'Could not load workouts. Try again.';
+
+  @override
+  String get noMoreWorkouts => 'No more workouts';
+
+  @override
+  String get workoutListEmpty => 'No workouts yet.';
+
+  @override
+  String get hrZones => 'Heart rate zones';
+
+  @override
+  String get hrZonesEmpty => 'No heart rate zone data.';
+
+  @override
+  String get detailSummary => 'Summary';
+
+  @override
+  String get detailSplits => 'Splits';
+
+  @override
+  String get detailRoute => 'Route';
+
+  @override
+  String get detailShowMap => 'Show map';
+
+  @override
+  String get detailMapPrivacy =>
+      'Map tiles are loaded from OpenStreetMap only after you tap Show map.';
+
+  @override
+  String get detailNoRoute => 'This workout has no GPS route.';
+
+  @override
+  String get detailNoSplits => 'No kilometer splits recorded.';
+
+  @override
+  String get detailDistance => 'Distance';
+
+  @override
+  String get detailDuration => 'Duration';
+
+  @override
+  String get detailMovingTime => 'Moving time';
+
+  @override
+  String get detailPace => 'Pace';
+
+  @override
+  String get detailAvgHr => 'Avg HR';
+
+  @override
+  String get detailMaxHr => 'Max HR';
+
+  @override
+  String get detailCadence => 'Cadence';
+
+  @override
+  String get detailStride => 'Stride';
+
+  @override
+  String get detailGroundContact => 'Ground contact';
+
+  @override
+  String get detailVerticalOscillation => 'Vertical oscillation';
+
+  @override
+  String get detailVerticalRatio => 'Vertical ratio';
+
+  @override
+  String get detailElevation => 'Elevation';
+
+  @override
+  String get detailCalories => 'Calories';
+
+  @override
+  String get detailTrainingLoad => 'Training load';
+
+  @override
+  String get detailPartial => 'partial';
+
+  @override
+  String get detailNotFound => 'This workout is no longer available.';
+
+  @override
+  String detailSplitLabel(int index) {
+    return 'Km $index';
+  }
+
+  @override
+  String get navPlan => 'Plan';
+
+  @override
+  String get planRefresh => 'Refresh';
+
+  @override
+  String get planPublish => 'Publish to Zepp';
+
+  @override
+  String get planRetry => 'Retry';
+
+  @override
+  String get planClose => 'Close';
+
+  @override
+  String get planCancel => 'Cancel';
+
+  @override
+  String get planSave => 'Save';
+
+  @override
+  String get planLoadFailed => 'Could not load the plan.';
+
+  @override
+  String get planEmptyBody =>
+      'Tap any day to add a workout, then publish the plan to your Zepp watch.';
+
+  @override
+  String planSummary(int count, String duration) {
+    return '$count sessions · $duration';
+  }
+
+  @override
+  String get planRest => 'Rest';
+
+  @override
+  String get planUncertain =>
+      'The watch side could not be confirmed last time. Publish again to line it up.';
+
+  @override
+  String get planWeekInSync => 'Synced';
+
+  @override
+  String get planWeekNotSent => 'Not sent';
+
+  @override
+  String get planWeekUncertain => 'Uncertain';
+
+  @override
+  String planIssuesBanner(int count) {
+    return '$count issues block publishing';
+  }
+
+  @override
+  String get planIssuesReview => 'Review';
+
+  @override
+  String get planIssuesTitle => 'Fix these first';
+
+  @override
+  String get planEditWorkout => 'Edit workout';
+
+  @override
+  String get planAddWorkout => 'Add workout';
+
+  @override
+  String get planDeleteWorkout => 'Remove this workout';
+
+  @override
+  String get planSport => 'Sport';
+
+  @override
+  String get planSportRunning => 'Running';
+
+  @override
+  String get planSportCycling => 'Cycling';
+
+  @override
+  String get planSportPoolSwim => 'Pool swim';
+
+  @override
+  String get planSportOpenWater => 'Open water';
+
+  @override
+  String get planVariant => 'Type';
+
+  @override
+  String get planVariantOutdoor => 'Outdoor';
+
+  @override
+  String get planVariantIndoor => 'Indoor';
+
+  @override
+  String get planVariantTreadmill => 'Treadmill';
+
+  @override
+  String get planVariantTrack => 'Track';
+
+  @override
+  String get planVariantTrail => 'Trail';
+
+  @override
+  String get planVariantMountain => 'Mountain';
+
+  @override
+  String get planName => 'Workout name';
+
+  @override
+  String get planNameRequired => 'Give this workout a name';
+
+  @override
+  String get planFocus => 'Focus';
+
+  @override
+  String get planFocusHint => 'e.g. Build endurance';
+
+  @override
+  String get planFocusRequired => 'Add a short focus';
+
+  @override
+  String get planDescription => 'Description';
+
+  @override
+  String get planDescriptionRequired => 'Describe the workout';
+
+  @override
+  String get planSteps => 'Steps';
+
+  @override
+  String get planAddStep => 'Add step';
+
+  @override
+  String get planAddRepeat => 'Add repeat';
+
+  @override
+  String get planRepeat => 'Repeat';
+
+  @override
+  String get planRepeatTimes => 'Times';
+
+  @override
+  String planStepLabel(int index) {
+    return 'Step $index';
+  }
+
+  @override
+  String get planStepKind => 'Kind';
+
+  @override
+  String get planStepRemove => 'Remove step';
+
+  @override
+  String get planKindWarmup => 'Warm-up';
+
+  @override
+  String get planKindActive => 'Main';
+
+  @override
+  String get planKindInterval => 'Interval';
+
+  @override
+  String get planKindRecovery => 'Recovery';
+
+  @override
+  String get planKindRest => 'Rest';
+
+  @override
+  String get planKindCooldown => 'Cool-down';
+
+  @override
+  String get planDuration => 'Length';
+
+  @override
+  String get planUnitLabel => 'Unit';
+
+  @override
+  String get planUnitSeconds => 'sec';
+
+  @override
+  String get planUnitMinutes => 'min';
+
+  @override
+  String get planUnitHours => 'hr';
+
+  @override
+  String get planUnitMeters => 'm';
+
+  @override
+  String get planUnitKilometers => 'km';
+
+  @override
+  String get planTarget => 'Target';
+
+  @override
+  String get planTargetOpen => 'No target';
+
+  @override
+  String get planTargetHeartRate => 'Heart rate';
+
+  @override
+  String get planTargetPace => 'Pace';
+
+  @override
+  String get planTargetPower => 'Power';
+
+  @override
+  String get planHrLow => 'HR low';
+
+  @override
+  String get planHrHigh => 'HR high';
+
+  @override
+  String get planPaceFast => 'Fast pace';
+
+  @override
+  String get planPaceSlow => 'Slow pace';
+
+  @override
+  String get planPowerLow => 'Power low';
+
+  @override
+  String get planPowerHigh => 'Power high';
+
+  @override
+  String get planNoSteps => 'Add at least one step.';
+
+  @override
+  String get planStepsRequired => 'Add at least one step first.';
+
+  @override
+  String get planInvalidNumber => 'Enter a valid number';
+
+  @override
+  String get planInvalidPace => 'Use m:ss, e.g. 5:30';
+
+  @override
+  String get planSwimNoPace => 'Swimming does not use pace targets.';
+
+  @override
+  String get planPublishNeedsAuth =>
+      'Connect Zepp in Settings before publishing.';
+
+  @override
+  String get planPublishConfirmTitle => 'Publish to Zepp?';
+
+  @override
+  String get planPublishConfirmBody =>
+      'These days will change. Publishing replaces whole 7-day windows, so every affected window starting today is re-sent.';
+
+  @override
+  String get planPreviewEmpty => 'No changes in these days.';
+
+  @override
+  String get planPreviewWarnings =>
+      'Some names or targets are longer than the watch shows; the plan still publishes.';
+
+  @override
+  String get planChangeAdded => 'Added';
+
+  @override
+  String get planChangeRemoved => 'Removed';
+
+  @override
+  String get planChangeReplaced => 'Replaced';
+
+  @override
+  String get planPublishNow => 'Publish';
+
+  @override
+  String get planClearConfirmTitle => 'Clear these days?';
+
+  @override
+  String get planClearConfirmBody =>
+      'This publish removes workouts already sent to the watch.';
+
+  @override
+  String get planClearConfirm => 'Clear and publish';
+
+  @override
+  String get planNoChanges => 'Nothing to publish.';
+
+  @override
+  String get planPublished => 'Published to Zepp';
+
+  @override
+  String get planPublishedBody =>
+      'Your plan is on Zepp and will reach the watch on its next sync.';
+
+  @override
+  String get planPublishedPartial =>
+      'Some weeks did not arrive; the next publish will retry them.';
+
+  @override
+  String get planPublishFailed => 'Publish failed';
+
+  @override
+  String get planStateSent => 'Delivered';
+
+  @override
+  String get planStateRejected => 'Rejected';
+
+  @override
+  String get planStateUnknown => 'Uncertain';
+
+  @override
+  String get planIssueBadDate => 'Invalid date';
+
+  @override
+  String get planIssueRange => 'Workout date is outside the plan range';
+
+  @override
+  String get planIssueEmpty => 'This workout needs at least one step';
+
+  @override
+  String get planIssuePastDate => 'Cannot plan in the past';
+
+  @override
+  String get planIssueTooFar => 'Too far ahead; up to 8 weeks';
+
+  @override
+  String get planIssueSameDay => 'Two workouts on one day are not verified';
+
+  @override
+  String get planIssueSport => 'The watch cannot take this sport';
+
+  @override
+  String get planIssueVariant => 'This subtype does not match the sport';
+
+  @override
+  String get planIssueName => 'Name is empty or too long';
+
+  @override
+  String get planIssueNameTruncated =>
+      'Names over 14 characters are truncated on the watch';
+
+  @override
+  String get planIssueFocus => 'Add a focus';
+
+  @override
+  String get planIssueFocusLong => 'Focus is too long';
+
+  @override
+  String get planIssueDescription => 'Add a description';
+
+  @override
+  String get planIssueDescriptionLong => 'Description is too long';
+
+  @override
+  String get planIssueTooManySteps => 'Too many steps';
+
+  @override
+  String get planIssueWorkoutTooLong => 'This workout is too long';
+
+  @override
+  String get planIssueRepeat => 'Invalid repeat count';
+
+  @override
+  String get planIssueNestedRepeat => 'Repeats cannot be nested';
+
+  @override
+  String get planIssueStepKind => 'Unknown step kind';
+
+  @override
+  String get planIssueDuration => 'Invalid length for this step';
+
+  @override
+  String get planIssueDistance => 'Invalid distance for this step';
+
+  @override
+  String get planIssueTarget => 'Invalid target';
+
+  @override
+  String get planIssueHeartRate => 'Heart rate is out of range';
+
+  @override
+  String get planIssuePace => 'Pace is out of range';
+
+  @override
+  String get planIssuePower => 'Power is out of range';
+
+  @override
+  String get planIssueSwimPace => 'Swimming does not support pace targets';
+
+  @override
+  String get planIssueNoteLong => 'Step note is too long';
+
+  @override
+  String get planIssueRest => 'Could not read the rest day';
+
+  @override
+  String get planIssueGeneric => 'This workout needs a fix';
+
+  @override
+  String get weekdayMon => 'Mon';
+
+  @override
+  String get weekdayTue => 'Tue';
+
+  @override
+  String get weekdayWed => 'Wed';
+
+  @override
+  String get weekdayThu => 'Thu';
+
+  @override
+  String get weekdayFri => 'Fri';
+
+  @override
+  String get weekdaySat => 'Sat';
+
+  @override
+  String get weekdaySun => 'Sun';
+
+  @override
+  String get navAi => 'AI';
+
+  @override
+  String get settingsRacesHint => 'Race goals, dates and target pace';
+
+  @override
+  String get aiTitle => 'AI Coach';
+
+  @override
+  String get expertCoach => 'Training coach';
+
+  @override
+  String get expertPlanner => 'Plan builder';
+
+  @override
+  String get expertAnalyst => 'Run analyst';
+
+  @override
+  String get expertRace => 'Race strategist';
+
+  @override
+  String get expertCoachDesc =>
+      'Reads training load and recovery, then suggests how to train this week.';
+
+  @override
+  String get expertPlannerDesc =>
+      'Builds a watch-ready plan from your goal and recent training.';
+
+  @override
+  String get expertAnalystDesc =>
+      'Goes through recent workouts and explains pace, heart rate and power changes.';
+
+  @override
+  String get expertRaceDesc =>
+      'Turns race predictions and upcoming races into target pace and taper.';
+
+  @override
+  String get aiClearChat => 'Clear chat';
+
+  @override
+  String get aiClearChatTitle => 'Clear this conversation?';
+
+  @override
+  String get aiClearChatBody =>
+      'Only the chat on this device is removed; plans and workouts stay.';
+
+  @override
+  String get aiSettingsTitle => 'AI settings';
+
+  @override
+  String get aiSettingsIntro =>
+      'The AI is called through an OpenAI-compatible API. The key is stored in this device\'s secure storage and only sent to the provider you enter, with each request.';
+
+  @override
+  String get aiApiKey => 'API key';
+
+  @override
+  String get aiApiKeyHint => 'Paste your API key';
+
+  @override
+  String get aiApiKeySaved => 'Saved; leave empty to keep it';
+
+  @override
+  String get aiBaseUrl => 'Endpoint';
+
+  @override
+  String get aiBaseUrlHint =>
+      'OpenAI-compatible, e.g. https://api.openai.com/v1';
+
+  @override
+  String get aiModel => 'Model';
+
+  @override
+  String get aiModelHint => 'e.g. gpt-4o-mini, deepseek-chat';
+
+  @override
+  String get aiLookback => 'Days of history';
+
+  @override
+  String get aiDays => 'days';
+
+  @override
+  String get aiDataScopes => 'Data shared with the AI';
+
+  @override
+  String get aiDataScopesHint =>
+      'Only the checked data is sent. A snapshot is built for each question; chats are not uploaded or stored by the app.';
+
+  @override
+  String get aiScopeWorkouts => 'Workout records';
+
+  @override
+  String get aiScopeLoad => 'Load and recovery';
+
+  @override
+  String get aiScopePerformance => 'Power and predictions';
+
+  @override
+  String get aiScopePlan => 'Current plan';
+
+  @override
+  String get aiScopeRaces => 'Race plans';
+
+  @override
+  String get aiScopeGoal => 'My goal and preferences';
+
+  @override
+  String get aiGoal => 'My goal';
+
+  @override
+  String get aiGoalHint =>
+      'e.g. sub-1:45 half marathon in November, four sessions a week';
+
+  @override
+  String get aiCustom => 'Custom instruction';
+
+  @override
+  String get aiCustomHint =>
+      'Appended to this expert\'s prompt, e.g. keep answers short';
+
+  @override
+  String get aiSave => 'Save';
+
+  @override
+  String get aiSaved => 'AI settings saved';
+
+  @override
+  String get aiKeyRequired => 'Enter an API key first';
+
+  @override
+  String get aiEmptyTitle => 'Talk to your AI coach';
+
+  @override
+  String get aiEmptyBody =>
+      'The AI only sees the data you authorize in settings. Any plan it writes must be confirmed on the plan page before it reaches the watch.';
+
+  @override
+  String get aiSampleStatus => 'How is my training going?';
+
+  @override
+  String get aiSamplePlan => 'Build me a 4-week plan';
+
+  @override
+  String get aiSampleAnalyze => 'Analyze my latest long run';
+
+  @override
+  String get aiDisclaimer =>
+      'AI advice is for reference only. See a doctor first for pain or injury.';
+
+  @override
+  String get aiThinking => 'Thinking…';
+
+  @override
+  String get aiInputHint => 'Ask something, or let the coach write a plan…';
+
+  @override
+  String get aiConfigureFirst => 'Configure an API key first';
+
+  @override
+  String get aiSend => 'Send';
+
+  @override
+  String get aiStop => 'Stop';
+
+  @override
+  String get aiScopeNone => 'No data authorized yet';
+
+  @override
+  String aiScopeSummary(int count) {
+    return '$count data sources shared';
+  }
+
+  @override
+  String get aiManageScopes => 'Manage';
+
+  @override
+  String get aiNotConfigured =>
+      'The AI is not configured yet. Add an API key, endpoint and model to start.';
+
+  @override
+  String get aiConfigure => 'Set up';
+
+  @override
+  String aiPlanReady(int count) {
+    return 'Plan ready · $count workouts';
+  }
+
+  @override
+  String get aiPlanImport => 'Open in plan editor';
+
+  @override
+  String get aiPlanImportTitle => 'Load the AI plan?';
+
+  @override
+  String aiPlanImportBody(int count) {
+    return 'These $count workouts will replace the 28-day plan in the editor. Nothing is sent yet; review day by day before publishing.';
+  }
+
+  @override
+  String get aiPlanImportConfirm => 'Load';
+
+  @override
+  String get aiPlanImported => 'Plan loaded; review it before publishing';
+
+  @override
+  String get aiPlanEmpty => 'The plan has no workouts within the next 28 days';
+
+  @override
+  String aiDroppedDays(int count) {
+    return '$count days fell outside the range and were ignored.';
+  }
 }

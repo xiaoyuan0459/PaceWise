@@ -136,7 +136,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vsPrevious => '较上期';
 
   @override
-  String get powerTrend => '跑力趋势';
+  String get powerTrend => '当前跑力趋势';
 
   @override
   String get viewComparison => '查看对比';
@@ -145,7 +145,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recentTraining => '最近训练';
 
   @override
-  String get recentTrainingNote => '最近已同步的训练';
+  String get recentTrainingNote => '最近同步的训练 · 点击查看详情';
 
   @override
   String get workoutTypeRun => '跑步';
@@ -206,6 +206,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncWindow180Short => '最近 180 天';
 
   @override
+  String get syncWindowIncremental => '增量同步';
+
+  @override
   String lastSyncAt(String time) {
     return '上次同步：$time';
   }
@@ -214,7 +217,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get neverSynced => '还没有同步过';
 
   @override
-  String get metricPower => '跑力';
+  String get metricPower => '当前跑力';
 
   @override
   String get metricDistance => '累计跑量';
@@ -229,7 +232,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get metricRecovery => '恢复状态';
 
   @override
-  String get metricPowerInfo => '根据配速与坡度估算的即时跑力，越高表示单位时间输出能力越强。';
+  String get metricPowerInfo => '当前跑力是每次训练即时跑力的 42 天滚动值；竞赛跑力和成绩预测用最近最佳 5K/10K。';
 
   @override
   String get metricDistanceInfo => '所选周期内跑步（含越野、跑步机）的距离总和。';
@@ -486,4 +489,880 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get authFailed => '授权失败，请重试';
+
+  @override
+  String get performancePowerEmpty => '完成一次 5K 或 10K 后可查看成绩跑力。';
+
+  @override
+  String get performanceWindowNote => '最近 180 天对比前 180 天';
+
+  @override
+  String get powerEstimated => '心率估算';
+
+  @override
+  String performanceBasis(String distance, String time) {
+    return '基于 $distance $time';
+  }
+
+  @override
+  String get racePredictions => '成绩预测';
+
+  @override
+  String get racePredictionNote => '按 Daniels 模型由最近最好成绩推算的等效成绩。';
+
+  @override
+  String get racePrediction5K => '5K';
+
+  @override
+  String get racePrediction10K => '10K';
+
+  @override
+  String get racePredictionHalf => '半程马拉松';
+
+  @override
+  String get racePredictionMarathon => '全程马拉松';
+
+  @override
+  String get racePredictionEmpty => '完成一次 5K 或 10K 后解锁成绩预测。';
+
+  @override
+  String get workoutDetailTitle => '训练详情';
+
+  @override
+  String get instantPower => '即时跑力';
+
+  @override
+  String get instantPowerInfo => '由这次训练稳定段的配速、心率和坡度估算，只代表当天的状态。';
+
+  @override
+  String get instantPowerEmpty => '这次训练没有足够的稳定段，无法估算即时跑力。';
+
+  @override
+  String instantPowerStable(String time) {
+    return '稳定段 $time';
+  }
+
+  @override
+  String instantPowerConfidence(String level) {
+    return '可信度 $level';
+  }
+
+  @override
+  String get confidenceHigh => '高';
+
+  @override
+  String get confidenceMedium => '中';
+
+  @override
+  String get confidenceLow => '低';
+
+  @override
+  String get racePower => '竞赛跑力';
+
+  @override
+  String get racePowerInfo => '用最近最佳 5K/10K 按 Daniels VDOT 计算，用于成绩预测。';
+
+  @override
+  String get personalRecords => '个人纪录';
+
+  @override
+  String get personalRecordsNote => '从本机训练里找出的最快成绩。';
+
+  @override
+  String get personalRecordEmpty => '暂无有效成绩';
+
+  @override
+  String personalRecordSecond(String time) {
+    return '次佳 $time';
+  }
+
+  @override
+  String get personalRecordRace => '比赛成绩';
+
+  @override
+  String get personalRecordWatch => '手表记录';
+
+  @override
+  String get recordDistance5K => '5K';
+
+  @override
+  String get recordDistance10K => '10K';
+
+  @override
+  String get recordDistanceHalf => '半程马拉松';
+
+  @override
+  String get recordDistanceMarathon => '全程马拉松';
+
+  @override
+  String get paceZones => '配速区间';
+
+  @override
+  String get paceZonesNote => '根据当前跑力换算的 Daniels 训练强度，配速为参考范围。';
+
+  @override
+  String paceZonesBasis(String power) {
+    return '基于当前跑力 $power';
+  }
+
+  @override
+  String paceZonesRaceBasis(String power) {
+    return '基于竞赛跑力 $power';
+  }
+
+  @override
+  String get paceZonesEmpty => '同步更多训练后解锁配速区间。';
+
+  @override
+  String get paceZoneEasy => '轻松跑 E';
+
+  @override
+  String get paceZoneMarathon => '马拉松 M';
+
+  @override
+  String get paceZoneThreshold => '乳酸阈值 T';
+
+  @override
+  String get paceZoneAnaerobic => '无氧耐力 A';
+
+  @override
+  String get paceZoneInterval => '最大摄氧 I';
+
+  @override
+  String get paceZoneRepetition => '速度反复 R';
+
+  @override
+  String get loadState => '训练状态';
+
+  @override
+  String get loadStateFitness => '体能';
+
+  @override
+  String get loadStateFatigue => '疲劳';
+
+  @override
+  String get loadStateForm => '状况';
+
+  @override
+  String get loadStateReady => '状态良好';
+
+  @override
+  String get loadStateNormal => '正常训练';
+
+  @override
+  String get loadStateTired => '疲劳较高';
+
+  @override
+  String get loadStateEmpty => '暂无训练负荷数据。';
+
+  @override
+  String get loadStateInfo => '体能和疲劳按 Banister 模型计算，状况 = 体能 − 疲劳。';
+
+  @override
+  String get formTrend => '状况趋势';
+
+  @override
+  String get allWorkouts => '全部训练';
+
+  @override
+  String get viewAll => '查看全部';
+
+  @override
+  String get loadMore => '加载更多';
+
+  @override
+  String get loadFailed => '加载失败，请重试。';
+
+  @override
+  String get noMoreWorkouts => '没有更多了';
+
+  @override
+  String get workoutListEmpty => '暂无训练记录。';
+
+  @override
+  String get hrZones => '心率区间';
+
+  @override
+  String get hrZonesEmpty => '没有心率区间数据。';
+
+  @override
+  String get detailSummary => '训练摘要';
+
+  @override
+  String get detailSplits => '每公里分段';
+
+  @override
+  String get detailRoute => '轨迹';
+
+  @override
+  String get detailShowMap => '显示地图';
+
+  @override
+  String get detailMapPrivacy => '地图瓦片来自 OpenStreetMap，只有点击「显示地图」后才会加载。';
+
+  @override
+  String get detailNoRoute => '这次训练没有 GPS 轨迹。';
+
+  @override
+  String get detailNoSplits => '没有记录每公里分段。';
+
+  @override
+  String get detailDistance => '距离';
+
+  @override
+  String get detailDuration => '总时长';
+
+  @override
+  String get detailMovingTime => '运动时长';
+
+  @override
+  String get detailPace => '配速';
+
+  @override
+  String get detailAvgHr => '平均心率';
+
+  @override
+  String get detailMaxHr => '最大心率';
+
+  @override
+  String get detailCadence => '步频';
+
+  @override
+  String get detailStride => '步幅';
+
+  @override
+  String get detailGroundContact => '触地时间';
+
+  @override
+  String get detailVerticalOscillation => '垂直振幅';
+
+  @override
+  String get detailVerticalRatio => '移动参数';
+
+  @override
+  String get detailElevation => '爬升';
+
+  @override
+  String get detailCalories => '消耗';
+
+  @override
+  String get detailTrainingLoad => '训练负荷';
+
+  @override
+  String get detailPartial => '尾段';
+
+  @override
+  String get detailNotFound => '这条训练记录已不可用。';
+
+  @override
+  String detailSplitLabel(int index) {
+    return '第 $index 公里';
+  }
+
+  @override
+  String get navPlan => '课表';
+
+  @override
+  String get planRefresh => '刷新';
+
+  @override
+  String get planPublish => '发布到 Zepp';
+
+  @override
+  String get planRetry => '重试';
+
+  @override
+  String get planClose => '关闭';
+
+  @override
+  String get planCancel => '取消';
+
+  @override
+  String get planSave => '保存';
+
+  @override
+  String get planLoadFailed => '课表加载失败。';
+
+  @override
+  String get planEmptyBody => '点任意一天添加训练，排好后发布到 Zepp 手表。';
+
+  @override
+  String planSummary(int count, String duration) {
+    return '共 $count 节 · $duration';
+  }
+
+  @override
+  String get planRest => '休息';
+
+  @override
+  String get planUncertain => '上次没有确认手表那边的结果，再发布一次就能对齐。';
+
+  @override
+  String get planWeekInSync => '已同步';
+
+  @override
+  String get planWeekNotSent => '待推送';
+
+  @override
+  String get planWeekUncertain => '状态不确定';
+
+  @override
+  String planIssuesBanner(int count) {
+    return '$count 个问题会挡住发布';
+  }
+
+  @override
+  String get planIssuesReview => '查看问题';
+
+  @override
+  String get planIssuesTitle => '先处理这些问题';
+
+  @override
+  String get planEditWorkout => '编辑训练';
+
+  @override
+  String get planAddWorkout => '添加训练';
+
+  @override
+  String get planDeleteWorkout => '删除这天的训练';
+
+  @override
+  String get planSport => '运动';
+
+  @override
+  String get planSportRunning => '跑步';
+
+  @override
+  String get planSportCycling => '骑行';
+
+  @override
+  String get planSportPoolSwim => '泳池游泳';
+
+  @override
+  String get planSportOpenWater => '公开水域';
+
+  @override
+  String get planVariant => '子类型';
+
+  @override
+  String get planVariantOutdoor => '户外';
+
+  @override
+  String get planVariantIndoor => '室内';
+
+  @override
+  String get planVariantTreadmill => '跑步机';
+
+  @override
+  String get planVariantTrack => '田径场';
+
+  @override
+  String get planVariantTrail => '越野';
+
+  @override
+  String get planVariantMountain => '山地';
+
+  @override
+  String get planName => '训练名称';
+
+  @override
+  String get planNameRequired => '给这节训练起个名字';
+
+  @override
+  String get planFocus => '训练目的';
+
+  @override
+  String get planFocusHint => '例如：强化耐力';
+
+  @override
+  String get planFocusRequired => '写一句训练目的';
+
+  @override
+  String get planDescription => '训练要点';
+
+  @override
+  String get planDescriptionRequired => '写下训练要点';
+
+  @override
+  String get planSteps => '步骤';
+
+  @override
+  String get planAddStep => '添加步骤';
+
+  @override
+  String get planAddRepeat => '添加重复组';
+
+  @override
+  String get planRepeat => '重复组';
+
+  @override
+  String get planRepeatTimes => '次数';
+
+  @override
+  String planStepLabel(int index) {
+    return '第 $index 步';
+  }
+
+  @override
+  String get planStepKind => '类型';
+
+  @override
+  String get planStepRemove => '删除这一步';
+
+  @override
+  String get planKindWarmup => '热身';
+
+  @override
+  String get planKindActive => '主课';
+
+  @override
+  String get planKindInterval => '间歇';
+
+  @override
+  String get planKindRecovery => '恢复';
+
+  @override
+  String get planKindRest => '休息';
+
+  @override
+  String get planKindCooldown => '放松';
+
+  @override
+  String get planDuration => '时长';
+
+  @override
+  String get planUnitLabel => '单位';
+
+  @override
+  String get planUnitSeconds => '秒';
+
+  @override
+  String get planUnitMinutes => '分钟';
+
+  @override
+  String get planUnitHours => '小时';
+
+  @override
+  String get planUnitMeters => '米';
+
+  @override
+  String get planUnitKilometers => '公里';
+
+  @override
+  String get planTarget => '目标';
+
+  @override
+  String get planTargetOpen => '不设目标';
+
+  @override
+  String get planTargetHeartRate => '心率';
+
+  @override
+  String get planTargetPace => '配速';
+
+  @override
+  String get planTargetPower => '功率';
+
+  @override
+  String get planHrLow => '心率下限';
+
+  @override
+  String get planHrHigh => '心率上限';
+
+  @override
+  String get planPaceFast => '较快配速';
+
+  @override
+  String get planPaceSlow => '较慢配速';
+
+  @override
+  String get planPowerLow => '功率下限';
+
+  @override
+  String get planPowerHigh => '功率上限';
+
+  @override
+  String get planNoSteps => '至少加一步。';
+
+  @override
+  String get planStepsRequired => '先加至少一步再保存。';
+
+  @override
+  String get planInvalidNumber => '填一个有效数字';
+
+  @override
+  String get planInvalidPace => '配速写成 5:30';
+
+  @override
+  String get planSwimNoPace => '游泳不设配速目标。';
+
+  @override
+  String get planPublishNeedsAuth => '先在设置里连接 Zepp，才能推送课表。';
+
+  @override
+  String get planPublishConfirmTitle => '确认推送到 Zepp？';
+
+  @override
+  String get planPublishConfirmBody =>
+      '下面这些天会有变化。推送按 7 天一个窗口整体替换，从今天起受影响的窗口都会重发。';
+
+  @override
+  String get planPreviewEmpty => '下面这些天没有变化。';
+
+  @override
+  String get planPreviewWarnings => '有些名字或目标超出手表显示范围，课表仍会发布。';
+
+  @override
+  String get planChangeAdded => '新增';
+
+  @override
+  String get planChangeRemoved => '移除';
+
+  @override
+  String get planChangeReplaced => '替换';
+
+  @override
+  String get planPublishNow => '推送';
+
+  @override
+  String get planClearConfirmTitle => '确认清空这些天？';
+
+  @override
+  String get planClearConfirmBody => '这次发布会删掉手表上已推送过的训练。';
+
+  @override
+  String get planClearConfirm => '确认清空并推送';
+
+  @override
+  String get planNoChanges => '没有需要推送的变化。';
+
+  @override
+  String get planPublished => '已推送到 Zepp';
+
+  @override
+  String get planPublishedBody => '课表已经同步到 Zepp，手表下次连接会收到。';
+
+  @override
+  String get planPublishedPartial => '有的周没有送达，下次发布会自动补发。';
+
+  @override
+  String get planPublishFailed => '推送失败';
+
+  @override
+  String get planStateSent => '已送达';
+
+  @override
+  String get planStateRejected => '被拒绝';
+
+  @override
+  String get planStateUnknown => '结果不确定';
+
+  @override
+  String get planIssueBadDate => '日期格式不对';
+
+  @override
+  String get planIssueRange => '训练日期不在计划范围内';
+
+  @override
+  String get planIssueEmpty => '这节训练至少要有一个步骤';
+
+  @override
+  String get planIssuePastDate => '不能排到过去';
+
+  @override
+  String get planIssueTooFar => '排得太远了，最多 8 周';
+
+  @override
+  String get planIssueSameDay => '同一天两条训练还没核实过';
+
+  @override
+  String get planIssueSport => '手表收不下这种运动';
+
+  @override
+  String get planIssueVariant => '这个子类型不适合当前运动';
+
+  @override
+  String get planIssueName => '名字为空或太长';
+
+  @override
+  String get planIssueNameTruncated => '名字超过 14 个字，手表上会截断';
+
+  @override
+  String get planIssueFocus => '缺少训练目的';
+
+  @override
+  String get planIssueFocusLong => '训练目的太长';
+
+  @override
+  String get planIssueDescription => '缺少训练要点';
+
+  @override
+  String get planIssueDescriptionLong => '训练要点太长';
+
+  @override
+  String get planIssueTooManySteps => '步骤太多';
+
+  @override
+  String get planIssueWorkoutTooLong => '这节训练太长了';
+
+  @override
+  String get planIssueRepeat => '重复次数不对';
+
+  @override
+  String get planIssueNestedRepeat => '重复组里不能再套重复组';
+
+  @override
+  String get planIssueStepKind => '不认识的步骤类型';
+
+  @override
+  String get planIssueDuration => '这一步的时长不对';
+
+  @override
+  String get planIssueDistance => '这一步的距离不对';
+
+  @override
+  String get planIssueTarget => '目标写法不对';
+
+  @override
+  String get planIssueHeartRate => '心率超出范围';
+
+  @override
+  String get planIssuePace => '配速超出范围';
+
+  @override
+  String get planIssuePower => '功率超出范围';
+
+  @override
+  String get planIssueSwimPace => '游泳不支持配速目标';
+
+  @override
+  String get planIssueNoteLong => '步骤说明太长';
+
+  @override
+  String get planIssueRest => '休息日写法读不懂';
+
+  @override
+  String get planIssueGeneric => '这节训练有一处需要调整';
+
+  @override
+  String get weekdayMon => '周一';
+
+  @override
+  String get weekdayTue => '周二';
+
+  @override
+  String get weekdayWed => '周三';
+
+  @override
+  String get weekdayThu => '周四';
+
+  @override
+  String get weekdayFri => '周五';
+
+  @override
+  String get weekdaySat => '周六';
+
+  @override
+  String get weekdaySun => '周日';
+
+  @override
+  String get navAi => 'AI';
+
+  @override
+  String get settingsRacesHint => '比赛目标、日期与目标配速';
+
+  @override
+  String get aiTitle => 'AI 教练';
+
+  @override
+  String get expertCoach => '训练教练';
+
+  @override
+  String get expertPlanner => '课表设计师';
+
+  @override
+  String get expertAnalyst => '跑步分析师';
+
+  @override
+  String get expertRace => '比赛策略师';
+
+  @override
+  String get expertCoachDesc => '评估训练负荷、恢复和状态，给出本周怎么练的建议。';
+
+  @override
+  String get expertPlannerDesc => '根据目标和最近训练，生成一份可推送到手表的课表。';
+
+  @override
+  String get expertAnalystDesc => '逐条看最近的训练记录，分析配速、心率和跑力变化。';
+
+  @override
+  String get expertRaceDesc => '结合成绩预测和赛事计划，安排目标配速与赛前减量。';
+
+  @override
+  String get aiClearChat => '清空对话';
+
+  @override
+  String get aiClearChatTitle => '清空这段对话？';
+
+  @override
+  String get aiClearChatBody => '只会删掉本机上的聊天内容，不影响课表和训练记录。';
+
+  @override
+  String get aiSettingsTitle => 'AI 设置';
+
+  @override
+  String get aiSettingsIntro =>
+      'AI 通过 OpenAI 兼容接口调用。Key 只保存在本机安全存储，每次提问时才随请求发给你填写的服务商。';
+
+  @override
+  String get aiApiKey => 'API Key';
+
+  @override
+  String get aiApiKeyHint => '粘贴你的 API Key';
+
+  @override
+  String get aiApiKeySaved => '已保存，留空表示不修改';
+
+  @override
+  String get aiBaseUrl => '接口地址';
+
+  @override
+  String get aiBaseUrlHint => 'OpenAI 兼容地址，例如 https://api.openai.com/v1';
+
+  @override
+  String get aiModel => '模型';
+
+  @override
+  String get aiModelHint => '例如 gpt-4o-mini、deepseek-chat';
+
+  @override
+  String get aiLookback => '分析最近多少天';
+
+  @override
+  String get aiDays => '天';
+
+  @override
+  String get aiDataScopes => '授权给 AI 的数据';
+
+  @override
+  String get aiDataScopesHint => '只发送勾选的数据。每次提问时现做一份快照，应用不会把对话存到云端。';
+
+  @override
+  String get aiScopeWorkouts => '训练记录';
+
+  @override
+  String get aiScopeLoad => '负荷与恢复';
+
+  @override
+  String get aiScopePerformance => '跑力与成绩预测';
+
+  @override
+  String get aiScopePlan => '现有课表';
+
+  @override
+  String get aiScopeRaces => '赛事计划';
+
+  @override
+  String get aiScopeGoal => '我的目标与偏好';
+
+  @override
+  String get aiGoal => '我的目标';
+
+  @override
+  String get aiGoalHint => '例如：11 月半马跑进 1:45，每周能练 4 次';
+
+  @override
+  String get aiCustom => '自定义指令';
+
+  @override
+  String get aiCustomHint => '追加在当前专家的提示词后面，例如：回答简短一点';
+
+  @override
+  String get aiSave => '保存';
+
+  @override
+  String get aiSaved => 'AI 设置已保存';
+
+  @override
+  String get aiKeyRequired => '请先填写 API Key';
+
+  @override
+  String get aiEmptyTitle => '和 AI 教练聊聊';
+
+  @override
+  String get aiEmptyBody => 'AI 只会看到你在设置里授权的数据；生成的课表要先在课表页确认，才会推到手表。';
+
+  @override
+  String get aiSampleStatus => '评估我最近的训练状态';
+
+  @override
+  String get aiSamplePlan => '帮我排下 4 周课表';
+
+  @override
+  String get aiSampleAnalyze => '分析我最近一次长跑';
+
+  @override
+  String get aiDisclaimer => 'AI 的建议仅供参考；有伤病或不适请先咨询医生。';
+
+  @override
+  String get aiThinking => '思考中…';
+
+  @override
+  String get aiInputHint => '问点什么，或让教练排课表…';
+
+  @override
+  String get aiConfigureFirst => '先配置 API Key';
+
+  @override
+  String get aiSend => '发送';
+
+  @override
+  String get aiStop => '停止';
+
+  @override
+  String get aiScopeNone => '还没有授权任何数据';
+
+  @override
+  String aiScopeSummary(int count) {
+    return '已授权 $count 项数据';
+  }
+
+  @override
+  String get aiManageScopes => '管理授权';
+
+  @override
+  String get aiNotConfigured => '还没有配置 AI。填入 API Key、接口地址和模型后就能对话。';
+
+  @override
+  String get aiConfigure => '配置';
+
+  @override
+  String aiPlanReady(int count) {
+    return '已生成课表 · $count 条训练';
+  }
+
+  @override
+  String get aiPlanImport => '载入课表';
+
+  @override
+  String get aiPlanImportTitle => '载入 AI 课表？';
+
+  @override
+  String aiPlanImportBody(int count) {
+    return '会把这 $count 条训练放进课表编辑器，替换今天起 28 天的安排。还没有推送，可以逐天检查后再推。';
+  }
+
+  @override
+  String get aiPlanImportConfirm => '载入';
+
+  @override
+  String get aiPlanImported => '已载入课表，检查后即可推送';
+
+  @override
+  String get aiPlanEmpty => '生成的课表没有落在今天起 28 天内的训练';
+
+  @override
+  String aiDroppedDays(int count) {
+    return '有 $count 天超出范围，已忽略。';
+  }
 }

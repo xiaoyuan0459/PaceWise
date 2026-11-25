@@ -84,6 +84,50 @@ fn seed_daily_context(db: &Database) {
     }
 }
 
+/// 插入一段按整公里切好分段的跑，`splits` 是每公里的秒数。
+fn insert_split_run(db: &Database, workout_id: &str, days_ago: i64, splits: &[i64]) {
+    let start = local_start(days_ago);
+    let duration: i64 = splits.iter().sum();
+    let distance = splits.len() as f64 * 1000.0;
+    db.insert_workout(&Workout {
+        workout_id: workout_id.into(),
+        workout_type: "run".into(),
+        normalized_type: "run".into(),
+        type_source: "string_field".into(),
+        effective_type: "run".into(),
+        start_time: start,
+        end_time: start + ChronoDuration::seconds(duration),
+        distance_meters: Some(distance),
+        moving_seconds: Some(duration),
+        source_scope: SourceScope::Device,
+        ..Default::default()
+    })
+    .unwrap();
+
+    let mut offset = 0;
+    for (index, seconds) in splits.iter().enumerate() {
+        let split_start = start + ChronoDuration::seconds(offset);
+        let split_end = split_start + ChronoDuration::seconds(*seconds);
+        db.conn
+            .execute(
+                "INSERT INTO workout_splits
+                    (workout_id, split_index, start_time, end_time, distance_m,
+                     duration_seconds, pace_min_per_km, partial)
+                 VALUES(?1, ?2, ?3, ?4, 1000.0, ?5, ?6, 0)",
+                params![
+                    workout_id,
+                    index as i64 + 1,
+                    split_start.to_rfc3339(),
+                    split_end.to_rfc3339(),
+                    seconds,
+                    *seconds as f64 / 60.0,
+                ],
+            )
+            .unwrap();
+        offset += seconds;
+    }
+}
+
 #[test]
 fn recompute_materializes_workout_and_daily_analytics() {
     let db = Database::in_memory().unwrap();
@@ -117,6 +161,13 @@ fn recompute_materializes_workout_and_daily_analytics() {
 
     let power = db.metric_trend("power", 30).unwrap();
     assert!(!power.is_empty());
+    let workout_power = db
+        .workout_power("run-0")
+        .unwrap()
+        .expect("recompute writes one analytics row per workout");
+    assert!(workout_power.instant_power.is_some());
+    assert!(workout_power.stable_seconds > 0);
+    assert!(db.workout_power("missing").unwrap().is_none());
     let distance = db.metric_trend("distance", 30).unwrap();
     assert_eq!(distance.len(), 4);
     let pace = db.metric_trend("pace", 30).unwrap();
@@ -125,6 +176,34 @@ fn recompute_materializes_workout_and_daily_analytics() {
 
     assert_eq!(db.load_distribution(30).unwrap().len(), 30);
     assert_eq!(db.recovery_days(30).unwrap().len(), 30);
+    let load_state = db.load_state(30).unwrap();
+    assert_eq!(load_state.len(), 30);
+    assert!(load_state.last().unwrap().fitness.is_some());
+    let zones = db.training_zones().unwrap();
+    assert!(zones.power.is_some());
+    assert_eq!(zones.source, "current");
+    assert_eq!(zones.zones.len(), 6);
+}
+
+#[test]
+fn performance_power_uses_the_best_recent_five_kilometres() {
+    let db = Database::in_memory().unwrap();
+    insert_split_run(&db, "fast-5k", 3, &[240, 239, 238, 241, 242, 260]);
+    insert_split_run(&db, "steady-10k", 10, &[250; 10]);
+
+    let performance = db.performance_summary().unwrap();
+    let power = performance.power.expect("a recent 5K effort");
+    assert!((power - 49.8).abs() < 0.5, "unexpected power {power}");
+    let best_5k = performance.best_5k.expect("best 5K");
+    assert_eq!(best_5k.duration_seconds, 1200);
+    assert!((best_5k.distance_m - 5000.0).abs() < 0.01);
+    let best_10k = performance.best_10k.expect("10K from the steady run");
+    assert_eq!(best_10k.duration_seconds, 2500);
+    assert_eq!(performance.predictions.len(), 4);
+    assert!(performance.previous_power.is_none());
+
+    let trend = db.metric_trend("performance_power", 30).unwrap();
+    assert!(!trend.is_empty());
 }
 
 #[test]

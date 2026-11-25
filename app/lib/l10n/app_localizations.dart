@@ -353,7 +353,7 @@ abstract class AppLocalizations {
   /// No description provided for @powerTrend.
   ///
   /// In en, this message translates to:
-  /// **'Power trend'**
+  /// **'Current power trend'**
   String get powerTrend;
 
   /// No description provided for @viewComparison.
@@ -371,7 +371,7 @@ abstract class AppLocalizations {
   /// No description provided for @recentTrainingNote.
   ///
   /// In en, this message translates to:
-  /// **'Latest synced workouts'**
+  /// **'Latest synced workouts · tap for details'**
   String get recentTrainingNote;
 
   /// No description provided for @workoutTypeRun.
@@ -482,6 +482,12 @@ abstract class AppLocalizations {
   /// **'Last 180 days'**
   String get syncWindow180Short;
 
+  /// No description provided for @syncWindowIncremental.
+  ///
+  /// In en, this message translates to:
+  /// **'Incremental'**
+  String get syncWindowIncremental;
+
   /// No description provided for @lastSyncAt.
   ///
   /// In en, this message translates to:
@@ -497,7 +503,7 @@ abstract class AppLocalizations {
   /// No description provided for @metricPower.
   ///
   /// In en, this message translates to:
-  /// **'Power'**
+  /// **'Current power'**
   String get metricPower;
 
   /// No description provided for @metricDistance.
@@ -527,7 +533,7 @@ abstract class AppLocalizations {
   /// No description provided for @metricPowerInfo.
   ///
   /// In en, this message translates to:
-  /// **'Instant power estimated from pace and grade. Higher means more output per unit time.'**
+  /// **'Current power is the 42-day rolling average of each workout\'s instant power. Race power and predictions use your best recent 5K/10K.'**
   String get metricPowerInfo;
 
   /// No description provided for @metricDistanceInfo.
@@ -985,6 +991,1698 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Authorization failed. Try again.'**
   String get authFailed;
+
+  /// No description provided for @performancePowerEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Run a 5K or 10K to see performance power.'**
+  String get performancePowerEmpty;
+
+  /// No description provided for @performanceWindowNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 180 days vs previous 180 days'**
+  String get performanceWindowNote;
+
+  /// No description provided for @powerEstimated.
+  ///
+  /// In en, this message translates to:
+  /// **'HR estimate'**
+  String get powerEstimated;
+
+  /// No description provided for @performanceBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {distance} in {time}'**
+  String performanceBasis(String distance, String time);
+
+  /// No description provided for @racePredictions.
+  ///
+  /// In en, this message translates to:
+  /// **'Race predictions'**
+  String get racePredictions;
+
+  /// No description provided for @racePredictionNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Equivalent times from your best recent effort, using the Daniels model.'**
+  String get racePredictionNote;
+
+  /// No description provided for @racePrediction5K.
+  ///
+  /// In en, this message translates to:
+  /// **'5K'**
+  String get racePrediction5K;
+
+  /// No description provided for @racePrediction10K.
+  ///
+  /// In en, this message translates to:
+  /// **'10K'**
+  String get racePrediction10K;
+
+  /// No description provided for @racePredictionHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Half marathon'**
+  String get racePredictionHalf;
+
+  /// No description provided for @racePredictionMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Marathon'**
+  String get racePredictionMarathon;
+
+  /// No description provided for @racePredictionEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete a 5K or 10K to unlock race predictions.'**
+  String get racePredictionEmpty;
+
+  /// No description provided for @workoutDetailTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout details'**
+  String get workoutDetailTitle;
+
+  /// No description provided for @instantPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant power'**
+  String get instantPower;
+
+  /// No description provided for @instantPowerInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated from this workout\'s stable-segment pace, heart rate and grade. It reflects that day only.'**
+  String get instantPowerInfo;
+
+  /// No description provided for @instantPowerEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough stable segments to estimate instant power for this workout.'**
+  String get instantPowerEmpty;
+
+  /// No description provided for @instantPowerStable.
+  ///
+  /// In en, this message translates to:
+  /// **'Stable {time}'**
+  String instantPowerStable(String time);
+
+  /// No description provided for @instantPowerConfidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidence {level}'**
+  String instantPowerConfidence(String level);
+
+  /// No description provided for @confidenceHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get confidenceHigh;
+
+  /// No description provided for @confidenceMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get confidenceMedium;
+
+  /// No description provided for @confidenceLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get confidenceLow;
+
+  /// No description provided for @racePower.
+  ///
+  /// In en, this message translates to:
+  /// **'Race power'**
+  String get racePower;
+
+  /// No description provided for @racePowerInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Daniels VDOT from your best recent 5K/10K. It feeds the race predictions.'**
+  String get racePowerInfo;
+
+  /// No description provided for @personalRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal records'**
+  String get personalRecords;
+
+  /// No description provided for @personalRecordsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Fastest efforts found in your local workouts.'**
+  String get personalRecordsNote;
+
+  /// No description provided for @personalRecordEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No qualifying effort yet'**
+  String get personalRecordEmpty;
+
+  /// No description provided for @personalRecordSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'2nd {time}'**
+  String personalRecordSecond(String time);
+
+  /// No description provided for @personalRecordRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Race result'**
+  String get personalRecordRace;
+
+  /// No description provided for @personalRecordWatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch record'**
+  String get personalRecordWatch;
+
+  /// No description provided for @recordDistance5K.
+  ///
+  /// In en, this message translates to:
+  /// **'5K'**
+  String get recordDistance5K;
+
+  /// No description provided for @recordDistance10K.
+  ///
+  /// In en, this message translates to:
+  /// **'10K'**
+  String get recordDistance10K;
+
+  /// No description provided for @recordDistanceHalf.
+  ///
+  /// In en, this message translates to:
+  /// **'Half marathon'**
+  String get recordDistanceHalf;
+
+  /// No description provided for @recordDistanceMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Marathon'**
+  String get recordDistanceMarathon;
+
+  /// No description provided for @paceZones.
+  ///
+  /// In en, this message translates to:
+  /// **'Training pace zones'**
+  String get paceZones;
+
+  /// No description provided for @paceZonesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Daniels intensities derived from your current power. Ranges are for guidance.'**
+  String get paceZonesNote;
+
+  /// No description provided for @paceZonesBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on current power {power}'**
+  String paceZonesBasis(String power);
+
+  /// No description provided for @paceZonesRaceBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on race power {power}'**
+  String paceZonesRaceBasis(String power);
+
+  /// No description provided for @paceZonesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync more workouts to unlock pace zones.'**
+  String get paceZonesEmpty;
+
+  /// No description provided for @paceZoneEasy.
+  ///
+  /// In en, this message translates to:
+  /// **'Easy E'**
+  String get paceZoneEasy;
+
+  /// No description provided for @paceZoneMarathon.
+  ///
+  /// In en, this message translates to:
+  /// **'Marathon M'**
+  String get paceZoneMarathon;
+
+  /// No description provided for @paceZoneThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Threshold T'**
+  String get paceZoneThreshold;
+
+  /// No description provided for @paceZoneAnaerobic.
+  ///
+  /// In en, this message translates to:
+  /// **'Anaerobic A'**
+  String get paceZoneAnaerobic;
+
+  /// No description provided for @paceZoneInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval I'**
+  String get paceZoneInterval;
+
+  /// No description provided for @paceZoneRepetition.
+  ///
+  /// In en, this message translates to:
+  /// **'Repetition R'**
+  String get paceZoneRepetition;
+
+  /// No description provided for @loadState.
+  ///
+  /// In en, this message translates to:
+  /// **'Training state'**
+  String get loadState;
+
+  /// No description provided for @loadStateFitness.
+  ///
+  /// In en, this message translates to:
+  /// **'Fitness'**
+  String get loadStateFitness;
+
+  /// No description provided for @loadStateFatigue.
+  ///
+  /// In en, this message translates to:
+  /// **'Fatigue'**
+  String get loadStateFatigue;
+
+  /// No description provided for @loadStateForm.
+  ///
+  /// In en, this message translates to:
+  /// **'Form'**
+  String get loadStateForm;
+
+  /// No description provided for @loadStateReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Race-ready'**
+  String get loadStateReady;
+
+  /// No description provided for @loadStateNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal training'**
+  String get loadStateNormal;
+
+  /// No description provided for @loadStateTired.
+  ///
+  /// In en, this message translates to:
+  /// **'High fatigue'**
+  String get loadStateTired;
+
+  /// No description provided for @loadStateEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No load data yet.'**
+  String get loadStateEmpty;
+
+  /// No description provided for @loadStateInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Fitness and fatigue follow the Banister model; form = fitness − fatigue.'**
+  String get loadStateInfo;
+
+  /// No description provided for @formTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Form trend'**
+  String get formTrend;
+
+  /// No description provided for @allWorkouts.
+  ///
+  /// In en, this message translates to:
+  /// **'All workouts'**
+  String get allWorkouts;
+
+  /// No description provided for @viewAll.
+  ///
+  /// In en, this message translates to:
+  /// **'View all'**
+  String get viewAll;
+
+  /// No description provided for @loadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get loadMore;
+
+  /// No description provided for @loadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load workouts. Try again.'**
+  String get loadFailed;
+
+  /// No description provided for @noMoreWorkouts.
+  ///
+  /// In en, this message translates to:
+  /// **'No more workouts'**
+  String get noMoreWorkouts;
+
+  /// No description provided for @workoutListEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No workouts yet.'**
+  String get workoutListEmpty;
+
+  /// No description provided for @hrZones.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart rate zones'**
+  String get hrZones;
+
+  /// No description provided for @hrZonesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No heart rate zone data.'**
+  String get hrZonesEmpty;
+
+  /// No description provided for @detailSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get detailSummary;
+
+  /// No description provided for @detailSplits.
+  ///
+  /// In en, this message translates to:
+  /// **'Splits'**
+  String get detailSplits;
+
+  /// No description provided for @detailRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Route'**
+  String get detailRoute;
+
+  /// No description provided for @detailShowMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Show map'**
+  String get detailShowMap;
+
+  /// No description provided for @detailMapPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Map tiles are loaded from OpenStreetMap only after you tap Show map.'**
+  String get detailMapPrivacy;
+
+  /// No description provided for @detailNoRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'This workout has no GPS route.'**
+  String get detailNoRoute;
+
+  /// No description provided for @detailNoSplits.
+  ///
+  /// In en, this message translates to:
+  /// **'No kilometer splits recorded.'**
+  String get detailNoSplits;
+
+  /// No description provided for @detailDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get detailDistance;
+
+  /// No description provided for @detailDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get detailDuration;
+
+  /// No description provided for @detailMovingTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving time'**
+  String get detailMovingTime;
+
+  /// No description provided for @detailPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace'**
+  String get detailPace;
+
+  /// No description provided for @detailAvgHr.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg HR'**
+  String get detailAvgHr;
+
+  /// No description provided for @detailMaxHr.
+  ///
+  /// In en, this message translates to:
+  /// **'Max HR'**
+  String get detailMaxHr;
+
+  /// No description provided for @detailCadence.
+  ///
+  /// In en, this message translates to:
+  /// **'Cadence'**
+  String get detailCadence;
+
+  /// No description provided for @detailStride.
+  ///
+  /// In en, this message translates to:
+  /// **'Stride'**
+  String get detailStride;
+
+  /// No description provided for @detailGroundContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Ground contact'**
+  String get detailGroundContact;
+
+  /// No description provided for @detailVerticalOscillation.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical oscillation'**
+  String get detailVerticalOscillation;
+
+  /// No description provided for @detailVerticalRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertical ratio'**
+  String get detailVerticalRatio;
+
+  /// No description provided for @detailElevation.
+  ///
+  /// In en, this message translates to:
+  /// **'Elevation'**
+  String get detailElevation;
+
+  /// No description provided for @detailCalories.
+  ///
+  /// In en, this message translates to:
+  /// **'Calories'**
+  String get detailCalories;
+
+  /// No description provided for @detailTrainingLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Training load'**
+  String get detailTrainingLoad;
+
+  /// No description provided for @detailPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'partial'**
+  String get detailPartial;
+
+  /// No description provided for @detailNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This workout is no longer available.'**
+  String get detailNotFound;
+
+  /// No description provided for @detailSplitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Km {index}'**
+  String detailSplitLabel(int index);
+
+  /// No description provided for @navPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan'**
+  String get navPlan;
+
+  /// No description provided for @planRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get planRefresh;
+
+  /// No description provided for @planPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish to Zepp'**
+  String get planPublish;
+
+  /// No description provided for @planRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get planRetry;
+
+  /// No description provided for @planClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get planClose;
+
+  /// No description provided for @planCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get planCancel;
+
+  /// No description provided for @planSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get planSave;
+
+  /// No description provided for @planLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the plan.'**
+  String get planLoadFailed;
+
+  /// No description provided for @planEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap any day to add a workout, then publish the plan to your Zepp watch.'**
+  String get planEmptyBody;
+
+  /// No description provided for @planSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} sessions · {duration}'**
+  String planSummary(int count, String duration);
+
+  /// No description provided for @planRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest'**
+  String get planRest;
+
+  /// No description provided for @planUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch side could not be confirmed last time. Publish again to line it up.'**
+  String get planUncertain;
+
+  /// No description provided for @planWeekInSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced'**
+  String get planWeekInSync;
+
+  /// No description provided for @planWeekNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get planWeekNotSent;
+
+  /// No description provided for @planWeekUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain'**
+  String get planWeekUncertain;
+
+  /// No description provided for @planIssuesBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} issues block publishing'**
+  String planIssuesBanner(int count);
+
+  /// No description provided for @planIssuesReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get planIssuesReview;
+
+  /// No description provided for @planIssuesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix these first'**
+  String get planIssuesTitle;
+
+  /// No description provided for @planEditWorkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit workout'**
+  String get planEditWorkout;
+
+  /// No description provided for @planAddWorkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Add workout'**
+  String get planAddWorkout;
+
+  /// No description provided for @planDeleteWorkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this workout'**
+  String get planDeleteWorkout;
+
+  /// No description provided for @planSport.
+  ///
+  /// In en, this message translates to:
+  /// **'Sport'**
+  String get planSport;
+
+  /// No description provided for @planSportRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get planSportRunning;
+
+  /// No description provided for @planSportCycling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycling'**
+  String get planSportCycling;
+
+  /// No description provided for @planSportPoolSwim.
+  ///
+  /// In en, this message translates to:
+  /// **'Pool swim'**
+  String get planSportPoolSwim;
+
+  /// No description provided for @planSportOpenWater.
+  ///
+  /// In en, this message translates to:
+  /// **'Open water'**
+  String get planSportOpenWater;
+
+  /// No description provided for @planVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get planVariant;
+
+  /// No description provided for @planVariantOutdoor.
+  ///
+  /// In en, this message translates to:
+  /// **'Outdoor'**
+  String get planVariantOutdoor;
+
+  /// No description provided for @planVariantIndoor.
+  ///
+  /// In en, this message translates to:
+  /// **'Indoor'**
+  String get planVariantIndoor;
+
+  /// No description provided for @planVariantTreadmill.
+  ///
+  /// In en, this message translates to:
+  /// **'Treadmill'**
+  String get planVariantTreadmill;
+
+  /// No description provided for @planVariantTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Track'**
+  String get planVariantTrack;
+
+  /// No description provided for @planVariantTrail.
+  ///
+  /// In en, this message translates to:
+  /// **'Trail'**
+  String get planVariantTrail;
+
+  /// No description provided for @planVariantMountain.
+  ///
+  /// In en, this message translates to:
+  /// **'Mountain'**
+  String get planVariantMountain;
+
+  /// No description provided for @planName.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout name'**
+  String get planName;
+
+  /// No description provided for @planNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give this workout a name'**
+  String get planNameRequired;
+
+  /// No description provided for @planFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus'**
+  String get planFocus;
+
+  /// No description provided for @planFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Build endurance'**
+  String get planFocusHint;
+
+  /// No description provided for @planFocusRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a short focus'**
+  String get planFocusRequired;
+
+  /// No description provided for @planDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get planDescription;
+
+  /// No description provided for @planDescriptionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the workout'**
+  String get planDescriptionRequired;
+
+  /// No description provided for @planSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Steps'**
+  String get planSteps;
+
+  /// No description provided for @planAddStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Add step'**
+  String get planAddStep;
+
+  /// No description provided for @planAddRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Add repeat'**
+  String get planAddRepeat;
+
+  /// No description provided for @planRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get planRepeat;
+
+  /// No description provided for @planRepeatTimes.
+  ///
+  /// In en, this message translates to:
+  /// **'Times'**
+  String get planRepeatTimes;
+
+  /// No description provided for @planStepLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {index}'**
+  String planStepLabel(int index);
+
+  /// No description provided for @planStepKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get planStepKind;
+
+  /// No description provided for @planStepRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove step'**
+  String get planStepRemove;
+
+  /// No description provided for @planKindWarmup.
+  ///
+  /// In en, this message translates to:
+  /// **'Warm-up'**
+  String get planKindWarmup;
+
+  /// No description provided for @planKindActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Main'**
+  String get planKindActive;
+
+  /// No description provided for @planKindInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval'**
+  String get planKindInterval;
+
+  /// No description provided for @planKindRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery'**
+  String get planKindRecovery;
+
+  /// No description provided for @planKindRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Rest'**
+  String get planKindRest;
+
+  /// No description provided for @planKindCooldown.
+  ///
+  /// In en, this message translates to:
+  /// **'Cool-down'**
+  String get planKindCooldown;
+
+  /// No description provided for @planDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Length'**
+  String get planDuration;
+
+  /// No description provided for @planUnitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get planUnitLabel;
+
+  /// No description provided for @planUnitSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'sec'**
+  String get planUnitSeconds;
+
+  /// No description provided for @planUnitMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'min'**
+  String get planUnitMinutes;
+
+  /// No description provided for @planUnitHours.
+  ///
+  /// In en, this message translates to:
+  /// **'hr'**
+  String get planUnitHours;
+
+  /// No description provided for @planUnitMeters.
+  ///
+  /// In en, this message translates to:
+  /// **'m'**
+  String get planUnitMeters;
+
+  /// No description provided for @planUnitKilometers.
+  ///
+  /// In en, this message translates to:
+  /// **'km'**
+  String get planUnitKilometers;
+
+  /// No description provided for @planTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target'**
+  String get planTarget;
+
+  /// No description provided for @planTargetOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'No target'**
+  String get planTargetOpen;
+
+  /// No description provided for @planTargetHeartRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart rate'**
+  String get planTargetHeartRate;
+
+  /// No description provided for @planTargetPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace'**
+  String get planTargetPace;
+
+  /// No description provided for @planTargetPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Power'**
+  String get planTargetPower;
+
+  /// No description provided for @planHrLow.
+  ///
+  /// In en, this message translates to:
+  /// **'HR low'**
+  String get planHrLow;
+
+  /// No description provided for @planHrHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'HR high'**
+  String get planHrHigh;
+
+  /// No description provided for @planPaceFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast pace'**
+  String get planPaceFast;
+
+  /// No description provided for @planPaceSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Slow pace'**
+  String get planPaceSlow;
+
+  /// No description provided for @planPowerLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Power low'**
+  String get planPowerLow;
+
+  /// No description provided for @planPowerHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'Power high'**
+  String get planPowerHigh;
+
+  /// No description provided for @planNoSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one step.'**
+  String get planNoSteps;
+
+  /// No description provided for @planStepsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one step first.'**
+  String get planStepsRequired;
+
+  /// No description provided for @planInvalidNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid number'**
+  String get planInvalidNumber;
+
+  /// No description provided for @planInvalidPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Use m:ss, e.g. 5:30'**
+  String get planInvalidPace;
+
+  /// No description provided for @planSwimNoPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Swimming does not use pace targets.'**
+  String get planSwimNoPace;
+
+  /// No description provided for @planPublishNeedsAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Zepp in Settings before publishing.'**
+  String get planPublishNeedsAuth;
+
+  /// No description provided for @planPublishConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish to Zepp?'**
+  String get planPublishConfirmTitle;
+
+  /// No description provided for @planPublishConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These days will change. Publishing replaces whole 7-day windows, so every affected window starting today is re-sent.'**
+  String get planPublishConfirmBody;
+
+  /// No description provided for @planPreviewEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes in these days.'**
+  String get planPreviewEmpty;
+
+  /// No description provided for @planPreviewWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Some names or targets are longer than the watch shows; the plan still publishes.'**
+  String get planPreviewWarnings;
+
+  /// No description provided for @planChangeAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get planChangeAdded;
+
+  /// No description provided for @planChangeRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get planChangeRemoved;
+
+  /// No description provided for @planChangeReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'Replaced'**
+  String get planChangeReplaced;
+
+  /// No description provided for @planPublishNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish'**
+  String get planPublishNow;
+
+  /// No description provided for @planClearConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear these days?'**
+  String get planClearConfirmTitle;
+
+  /// No description provided for @planClearConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This publish removes workouts already sent to the watch.'**
+  String get planClearConfirmBody;
+
+  /// No description provided for @planClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear and publish'**
+  String get planClearConfirm;
+
+  /// No description provided for @planNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to publish.'**
+  String get planNoChanges;
+
+  /// No description provided for @planPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Published to Zepp'**
+  String get planPublished;
+
+  /// No description provided for @planPublishedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your plan is on Zepp and will reach the watch on its next sync.'**
+  String get planPublishedBody;
+
+  /// No description provided for @planPublishedPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some weeks did not arrive; the next publish will retry them.'**
+  String get planPublishedPartial;
+
+  /// No description provided for @planPublishFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish failed'**
+  String get planPublishFailed;
+
+  /// No description provided for @planStateSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get planStateSent;
+
+  /// No description provided for @planStateRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get planStateRejected;
+
+  /// No description provided for @planStateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncertain'**
+  String get planStateUnknown;
+
+  /// No description provided for @planIssueBadDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid date'**
+  String get planIssueBadDate;
+
+  /// No description provided for @planIssueRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout date is outside the plan range'**
+  String get planIssueRange;
+
+  /// No description provided for @planIssueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This workout needs at least one step'**
+  String get planIssueEmpty;
+
+  /// No description provided for @planIssuePastDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot plan in the past'**
+  String get planIssuePastDate;
+
+  /// No description provided for @planIssueTooFar.
+  ///
+  /// In en, this message translates to:
+  /// **'Too far ahead; up to 8 weeks'**
+  String get planIssueTooFar;
+
+  /// No description provided for @planIssueSameDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Two workouts on one day are not verified'**
+  String get planIssueSameDay;
+
+  /// No description provided for @planIssueSport.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch cannot take this sport'**
+  String get planIssueSport;
+
+  /// No description provided for @planIssueVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'This subtype does not match the sport'**
+  String get planIssueVariant;
+
+  /// No description provided for @planIssueName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name is empty or too long'**
+  String get planIssueName;
+
+  /// No description provided for @planIssueNameTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'Names over 14 characters are truncated on the watch'**
+  String get planIssueNameTruncated;
+
+  /// No description provided for @planIssueFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a focus'**
+  String get planIssueFocus;
+
+  /// No description provided for @planIssueFocusLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus is too long'**
+  String get planIssueFocusLong;
+
+  /// No description provided for @planIssueDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a description'**
+  String get planIssueDescription;
+
+  /// No description provided for @planIssueDescriptionLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Description is too long'**
+  String get planIssueDescriptionLong;
+
+  /// No description provided for @planIssueTooManySteps.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many steps'**
+  String get planIssueTooManySteps;
+
+  /// No description provided for @planIssueWorkoutTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'This workout is too long'**
+  String get planIssueWorkoutTooLong;
+
+  /// No description provided for @planIssueRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid repeat count'**
+  String get planIssueRepeat;
+
+  /// No description provided for @planIssueNestedRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeats cannot be nested'**
+  String get planIssueNestedRepeat;
+
+  /// No description provided for @planIssueStepKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown step kind'**
+  String get planIssueStepKind;
+
+  /// No description provided for @planIssueDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid length for this step'**
+  String get planIssueDuration;
+
+  /// No description provided for @planIssueDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid distance for this step'**
+  String get planIssueDistance;
+
+  /// No description provided for @planIssueTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid target'**
+  String get planIssueTarget;
+
+  /// No description provided for @planIssueHeartRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart rate is out of range'**
+  String get planIssueHeartRate;
+
+  /// No description provided for @planIssuePace.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace is out of range'**
+  String get planIssuePace;
+
+  /// No description provided for @planIssuePower.
+  ///
+  /// In en, this message translates to:
+  /// **'Power is out of range'**
+  String get planIssuePower;
+
+  /// No description provided for @planIssueSwimPace.
+  ///
+  /// In en, this message translates to:
+  /// **'Swimming does not support pace targets'**
+  String get planIssueSwimPace;
+
+  /// No description provided for @planIssueNoteLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Step note is too long'**
+  String get planIssueNoteLong;
+
+  /// No description provided for @planIssueRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the rest day'**
+  String get planIssueRest;
+
+  /// No description provided for @planIssueGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'This workout needs a fix'**
+  String get planIssueGeneric;
+
+  /// No description provided for @weekdayMon.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get weekdayMon;
+
+  /// No description provided for @weekdayTue.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get weekdayTue;
+
+  /// No description provided for @weekdayWed.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get weekdayWed;
+
+  /// No description provided for @weekdayThu.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get weekdayThu;
+
+  /// No description provided for @weekdayFri.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get weekdayFri;
+
+  /// No description provided for @weekdaySat.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get weekdaySat;
+
+  /// No description provided for @weekdaySun.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get weekdaySun;
+
+  /// No description provided for @navAi.
+  ///
+  /// In en, this message translates to:
+  /// **'AI'**
+  String get navAi;
+
+  /// No description provided for @settingsRacesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Race goals, dates and target pace'**
+  String get settingsRacesHint;
+
+  /// No description provided for @aiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Coach'**
+  String get aiTitle;
+
+  /// No description provided for @expertCoach.
+  ///
+  /// In en, this message translates to:
+  /// **'Training coach'**
+  String get expertCoach;
+
+  /// No description provided for @expertPlanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan builder'**
+  String get expertPlanner;
+
+  /// No description provided for @expertAnalyst.
+  ///
+  /// In en, this message translates to:
+  /// **'Run analyst'**
+  String get expertAnalyst;
+
+  /// No description provided for @expertRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Race strategist'**
+  String get expertRace;
+
+  /// No description provided for @expertCoachDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads training load and recovery, then suggests how to train this week.'**
+  String get expertCoachDesc;
+
+  /// No description provided for @expertPlannerDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Builds a watch-ready plan from your goal and recent training.'**
+  String get expertPlannerDesc;
+
+  /// No description provided for @expertAnalystDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Goes through recent workouts and explains pace, heart rate and power changes.'**
+  String get expertAnalystDesc;
+
+  /// No description provided for @expertRaceDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns race predictions and upcoming races into target pace and taper.'**
+  String get expertRaceDesc;
+
+  /// No description provided for @aiClearChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear chat'**
+  String get aiClearChat;
+
+  /// No description provided for @aiClearChatTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear this conversation?'**
+  String get aiClearChatTitle;
+
+  /// No description provided for @aiClearChatBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the chat on this device is removed; plans and workouts stay.'**
+  String get aiClearChatBody;
+
+  /// No description provided for @aiSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI settings'**
+  String get aiSettingsTitle;
+
+  /// No description provided for @aiSettingsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI is called through an OpenAI-compatible API. The key is stored in this device\'s secure storage and only sent to the provider you enter, with each request.'**
+  String get aiSettingsIntro;
+
+  /// No description provided for @aiApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get aiApiKey;
+
+  /// No description provided for @aiApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste your API key'**
+  String get aiApiKeyHint;
+
+  /// No description provided for @aiApiKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved; leave empty to keep it'**
+  String get aiApiKeySaved;
+
+  /// No description provided for @aiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint'**
+  String get aiBaseUrl;
+
+  /// No description provided for @aiBaseUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI-compatible, e.g. https://api.openai.com/v1'**
+  String get aiBaseUrlHint;
+
+  /// No description provided for @aiModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get aiModel;
+
+  /// No description provided for @aiModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. gpt-4o-mini, deepseek-chat'**
+  String get aiModelHint;
+
+  /// No description provided for @aiLookback.
+  ///
+  /// In en, this message translates to:
+  /// **'Days of history'**
+  String get aiLookback;
+
+  /// No description provided for @aiDays.
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get aiDays;
+
+  /// No description provided for @aiDataScopes.
+  ///
+  /// In en, this message translates to:
+  /// **'Data shared with the AI'**
+  String get aiDataScopes;
+
+  /// No description provided for @aiDataScopesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the checked data is sent. A snapshot is built for each question; chats are not uploaded or stored by the app.'**
+  String get aiDataScopesHint;
+
+  /// No description provided for @aiScopeWorkouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Workout records'**
+  String get aiScopeWorkouts;
+
+  /// No description provided for @aiScopeLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load and recovery'**
+  String get aiScopeLoad;
+
+  /// No description provided for @aiScopePerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'Power and predictions'**
+  String get aiScopePerformance;
+
+  /// No description provided for @aiScopePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Current plan'**
+  String get aiScopePlan;
+
+  /// No description provided for @aiScopeRaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Race plans'**
+  String get aiScopeRaces;
+
+  /// No description provided for @aiScopeGoal.
+  ///
+  /// In en, this message translates to:
+  /// **'My goal and preferences'**
+  String get aiScopeGoal;
+
+  /// No description provided for @aiGoal.
+  ///
+  /// In en, this message translates to:
+  /// **'My goal'**
+  String get aiGoal;
+
+  /// No description provided for @aiGoalHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. sub-1:45 half marathon in November, four sessions a week'**
+  String get aiGoalHint;
+
+  /// No description provided for @aiCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom instruction'**
+  String get aiCustom;
+
+  /// No description provided for @aiCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Appended to this expert\'s prompt, e.g. keep answers short'**
+  String get aiCustomHint;
+
+  /// No description provided for @aiSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get aiSave;
+
+  /// No description provided for @aiSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'AI settings saved'**
+  String get aiSaved;
+
+  /// No description provided for @aiKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an API key first'**
+  String get aiKeyRequired;
+
+  /// No description provided for @aiEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to your AI coach'**
+  String get aiEmptyTitle;
+
+  /// No description provided for @aiEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI only sees the data you authorize in settings. Any plan it writes must be confirmed on the plan page before it reaches the watch.'**
+  String get aiEmptyBody;
+
+  /// No description provided for @aiSampleStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'How is my training going?'**
+  String get aiSampleStatus;
+
+  /// No description provided for @aiSamplePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Build me a 4-week plan'**
+  String get aiSamplePlan;
+
+  /// No description provided for @aiSampleAnalyze.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyze my latest long run'**
+  String get aiSampleAnalyze;
+
+  /// No description provided for @aiDisclaimer.
+  ///
+  /// In en, this message translates to:
+  /// **'AI advice is for reference only. See a doctor first for pain or injury.'**
+  String get aiDisclaimer;
+
+  /// No description provided for @aiThinking.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking…'**
+  String get aiThinking;
+
+  /// No description provided for @aiInputHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask something, or let the coach write a plan…'**
+  String get aiInputHint;
+
+  /// No description provided for @aiConfigureFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure an API key first'**
+  String get aiConfigureFirst;
+
+  /// No description provided for @aiSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get aiSend;
+
+  /// No description provided for @aiStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get aiStop;
+
+  /// No description provided for @aiScopeNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No data authorized yet'**
+  String get aiScopeNone;
+
+  /// No description provided for @aiScopeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} data sources shared'**
+  String aiScopeSummary(int count);
+
+  /// No description provided for @aiManageScopes.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get aiManageScopes;
+
+  /// No description provided for @aiNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI is not configured yet. Add an API key, endpoint and model to start.'**
+  String get aiNotConfigured;
+
+  /// No description provided for @aiConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up'**
+  String get aiConfigure;
+
+  /// No description provided for @aiPlanReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan ready · {count} workouts'**
+  String aiPlanReady(int count);
+
+  /// No description provided for @aiPlanImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in plan editor'**
+  String get aiPlanImport;
+
+  /// No description provided for @aiPlanImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load the AI plan?'**
+  String get aiPlanImportTitle;
+
+  /// No description provided for @aiPlanImportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These {count} workouts will replace the 28-day plan in the editor. Nothing is sent yet; review day by day before publishing.'**
+  String aiPlanImportBody(int count);
+
+  /// No description provided for @aiPlanImportConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get aiPlanImportConfirm;
+
+  /// No description provided for @aiPlanImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan loaded; review it before publishing'**
+  String get aiPlanImported;
+
+  /// No description provided for @aiPlanEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The plan has no workouts within the next 28 days'**
+  String get aiPlanEmpty;
+
+  /// No description provided for @aiDroppedDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days fell outside the range and were ignored.'**
+  String aiDroppedDays(int count);
 }
 
 class _AppLocalizationsDelegate

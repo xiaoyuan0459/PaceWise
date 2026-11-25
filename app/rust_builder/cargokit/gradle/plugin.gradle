@@ -144,11 +144,7 @@ class CargoKitPlugin implements Plugin<Project> {
                 platforms = plugin.getTargetPlatforms().collect()
             }
 
-            // Same thing addFlutterDependencies does in flutter.gradle
-            if (buildType == "debug") {
-                platforms.add("android-x86")
-                platforms.add("android-x64")
-            }
+            // 调试包只编目标平台，避免为未连接的 ABI 编译整套内核。
 
             // The task name depends on plugin properties, which are not available
             // at this point

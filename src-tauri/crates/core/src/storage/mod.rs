@@ -130,6 +130,7 @@ const SPACE_SAFETY_MARGIN_BYTES: u64 = 200 * 1024 * 1024;
 pub mod analytics;
 pub mod backup;
 pub mod detail_queue;
+pub mod performance;
 pub mod workout_edits;
 
 pub mod corrections;

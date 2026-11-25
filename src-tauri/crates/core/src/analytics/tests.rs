@@ -236,3 +236,162 @@ fn fitness_fatigue_decay_and_form() {
     assert!(rested.fatigue < last.fatigue);
     assert!(rested.form() > last.form);
 }
+
+#[test]
+fn vdot_matches_the_daniels_table() {
+    // Daniels 表里 5K 20:00 约为 VDOT 49.8，10K 41:30 基本等效。
+    let five_k = vdot(5_000.0, 20.0 * 60.0).expect("5K 20:00 is a valid effort");
+    assert_close(five_k, 49.8, 0.2);
+    let ten_k = vdot(10_000.0, 41.5 * 60.0).expect("10K 41:30 is a valid effort");
+    assert_close(ten_k, 49.8, 0.2);
+}
+
+#[test]
+fn vdot_rejects_implausible_efforts() {
+    assert!(vdot(5_000.0, 60.0).is_none());
+    assert!(vdot(0.0, 1_200.0).is_none());
+    assert!(vdot(5_000.0, f64::NAN).is_none());
+}
+
+#[test]
+fn predictions_round_trip_the_source_effort() {
+    let five_k = vdot(5_000.0, 1_200.0).unwrap();
+    let predicted = predict_time(5_000.0, five_k).expect("5K is predictable");
+    assert_close(predicted, 1_200.0, 2.0);
+
+    let ten_k = vdot(10_000.0, 2_490.0).unwrap();
+    let predicted = predict_time(10_000.0, ten_k).expect("10K is predictable");
+    assert_close(predicted, 2_490.0, 3.0);
+}
+
+#[test]
+fn race_predictions_are_monotonic_and_cover_four_distances() {
+    let power = vdot(5_000.0, 1_200.0).unwrap();
+    let predictions = race_predictions(power);
+    assert_eq!(predictions.len(), 4);
+    assert_eq!(predictions[0].distance_m, 5_000.0);
+    assert_eq!(predictions[3].distance_m, 42_195.0);
+    for pair in predictions.windows(2) {
+        assert!(pair[1].time_seconds > pair[0].time_seconds);
+    }
+    assert!(predictions.iter().all(|item| item.pace_sec_per_km > 120.0));
+}
+
+#[test]
+fn best_window_picks_the_fastest_consecutive_kilometres() {
+    let splits = [
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 330.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 320.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 310.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 300.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 295.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 290.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 400.0,
+            duration_seconds: 110.0,
+            partial: true,
+        },
+    ];
+    let (distance, seconds) = best_window(&splits, 5_000.0).expect("six full kilometres");
+    assert_eq!(distance, 5_000.0);
+    // 最后五公里：320 + 310 + 300 + 295 + 290。
+    assert_close(seconds, 1_515.0, 0.01);
+    assert!(best_window(&splits, 10_000.0).is_none());
+}
+
+#[test]
+fn best_window_ignores_partial_splits() {
+    let splits = [
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 300.0,
+            partial: false,
+        },
+        SplitEffort {
+            distance_m: 600.0,
+            duration_seconds: 150.0,
+            partial: true,
+        },
+        SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 280.0,
+            partial: false,
+        },
+    ];
+    assert!(best_window(&splits, 5_000.0).is_none());
+    assert_eq!(best_window(&splits, 1_000.0), Some((1_000.0, 280.0)));
+}
+
+#[test]
+fn best_window_crosses_the_final_partial_split_for_half_marathon() {
+    let mut splits: Vec<SplitEffort> = (0..21)
+        .map(|_| SplitEffort {
+            distance_m: 1_000.0,
+            duration_seconds: 300.0,
+            partial: false,
+        })
+        .collect();
+    splits.push(SplitEffort {
+        distance_m: 97.5,
+        duration_seconds: 29.25,
+        partial: true,
+    });
+    let (distance, seconds) =
+        best_window(&splits, 21_097.5).expect("21 full kilometres plus the tail");
+    assert_close(distance, 21_097.5, 0.01);
+    assert_close(seconds, 21.0 * 300.0 + 29.25, 0.01);
+}
+
+#[test]
+fn best_window_takes_a_fraction_of_the_crossing_kilometre() {
+    let splits = [SplitEffort {
+        distance_m: 1_000.0,
+        duration_seconds: 300.0,
+        partial: false,
+    }; 6];
+    let (_, seconds) = best_window(&splits, 5_500.0).expect("five and a half kilometres");
+    assert_close(seconds, 1_650.0, 0.01);
+}
+
+#[test]
+fn training_paces_are_ordered_from_easy_to_repetition() {
+    let zones = training_paces(50.0);
+    assert_eq!(zones.len(), 6);
+    assert_eq!(zones[0].key, "easy");
+    assert_eq!(zones[5].key, "repetition");
+    for zone in &zones {
+        assert!(zone.fast_sec_km < zone.slow_sec_km);
+    }
+    for pair in zones.windows(2) {
+        assert!(pair[0].fast_sec_km > pair[1].fast_sec_km);
+        assert!(pair[0].slow_sec_km > pair[1].slow_sec_km);
+    }
+    // VDOT 50 的轻松跑约 5:09/km，乳酸阈值约 4:15/km。
+    assert_close(zones[0].fast_sec_km, 309.0, 15.0);
+    assert_close(zones[2].fast_sec_km, 255.0, 15.0);
+    assert!(training_paces(0.0).is_empty());
+}

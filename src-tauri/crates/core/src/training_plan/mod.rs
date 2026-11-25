@@ -396,3 +396,115 @@ impl Workout {
             .sum()
     }
 }
+
+impl PlanDocument {
+    /// 把生效计划里的训练还原成可编辑的书写格式，供界面打开现有课表。
+    ///
+    /// `from` / `to` 是这次编辑管的天数（含两端）：里面没写训练的日子就是休息日，
+    /// 发布时会清掉这几天原来的计划。
+    pub fn from_workouts(workouts: &[Workout], from: NaiveDate, to: NaiveDate) -> Self {
+        let mut sorted: Vec<&Workout> = workouts.iter().collect();
+        sorted.sort_by_key(|workout| workout.date);
+        Self {
+            format: Some("zeppbridge-plan/3".into()),
+            summary: None,
+            rest: Vec::new(),
+            from: Some(from.to_string()),
+            to: Some(to.to_string()),
+            workouts: sorted.into_iter().map(PlanWorkout::from).collect(),
+        }
+    }
+}
+
+impl From<&Workout> for PlanWorkout {
+    fn from(workout: &Workout) -> Self {
+        Self {
+            date: workout.date.to_string(),
+            sport: sport_text(workout.sport).into(),
+            variant: workout.variant.map(|variant| variant_text(variant).into()),
+            name: workout.name.clone(),
+            focus: workout.focus.clone(),
+            description: workout.description.clone(),
+            steps: workout.steps.iter().map(StepNode::to_plan_step).collect(),
+        }
+    }
+}
+
+impl StepNode {
+    fn to_plan_step(&self) -> PlanStep {
+        match self {
+            Self::Step(step) => step.to_plan_step(),
+            Self::Repeat { times, steps } => PlanStep::Repeat {
+                repeat: *times,
+                steps: steps.iter().map(Step::to_plan_step).collect(),
+            },
+        }
+    }
+}
+
+impl Step {
+    fn to_plan_step(&self) -> PlanStep {
+        PlanStep::Single {
+            kind: intensity_text(self.intensity).into(),
+            duration: duration_text(self.length),
+            target: target_text(self.target),
+            note: self.note.clone(),
+        }
+    }
+}
+
+fn sport_text(sport: Sport) -> &'static str {
+    match sport {
+        Sport::Running => "running",
+        Sport::Cycling => "cycling",
+        Sport::PoolSwim => "pool_swim",
+        Sport::OpenWaterSwim => "open_water_swim",
+    }
+}
+
+fn variant_text(variant: Variant) -> &'static str {
+    match variant {
+        Variant::Outdoor => "outdoor",
+        Variant::Indoor => "indoor",
+        Variant::Treadmill => "treadmill",
+        Variant::Track => "track",
+        Variant::Trail => "trail",
+        Variant::Mountain => "mountain",
+    }
+}
+
+fn intensity_text(intensity: Intensity) -> &'static str {
+    match intensity {
+        Intensity::Warmup => "warmup",
+        Intensity::Active => "active",
+        Intensity::Interval => "interval",
+        Intensity::Recovery => "recovery",
+        Intensity::Rest => "rest",
+        Intensity::Cooldown => "cooldown",
+    }
+}
+
+fn duration_text(length: StepLength) -> String {
+    match length {
+        StepLength::Time { seconds } if seconds % 3600 == 0 => format!("{}h", seconds / 3600),
+        StepLength::Time { seconds } if seconds % 60 == 0 => format!("{}min", seconds / 60),
+        StepLength::Time { seconds } => format!("{seconds}s"),
+        StepLength::Distance { meters } if meters % 1000 == 0 => format!("{}km", meters / 1000),
+        StepLength::Distance { meters } => format!("{meters}m"),
+    }
+}
+
+fn pace_text(seconds: u16) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn target_text(target: Target) -> Option<String> {
+    match target {
+        Target::Open => None,
+        Target::HeartRate { low, high } => Some(format!("hr {low}-{high}")),
+        Target::Pace { fast, slow } => {
+            Some(format!("pace {}-{}", pace_text(fast), pace_text(slow)))
+        }
+        Target::Power { low, high } => Some(format!("power {low}-{high}")),
+    }
+}

@@ -9,6 +9,7 @@
 //! 算法的精确复刻。
 
 mod load;
+mod performance;
 mod power;
 mod recovery;
 
@@ -16,6 +17,7 @@ mod recovery;
 mod tests;
 
 pub use load::*;
+pub use performance::*;
 pub use power::*;
 pub use recovery::*;
 

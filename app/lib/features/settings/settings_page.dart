@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
@@ -27,6 +28,13 @@ class SettingsPage extends ConsumerWidget {
           delegate: SliverChildListDelegate([
             const _AccountTile(),
             const _SyncTile(),
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: Text(l10n.navRaces),
+              subtitle: Text(l10n.settingsRacesHint),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/races'),
+            ),
             ListTile(
               leading: const Icon(Icons.folder_outlined),
               title: Text(l10n.settingsDataDir),
@@ -192,7 +200,7 @@ class _SyncTileState extends ConsumerState<_SyncTile> {
         ? l10n.syncing
         : lastSync == null
         ? l10n.syncWindowFirst
-        : '${l10n.lastSyncAt(formatSyncTime(lastSync))} · ${l10n.syncWindow180Short}';
+        : '${l10n.lastSyncAt(formatSyncTime(lastSync))} · ${l10n.syncWindowIncremental}';
 
     return ListTile(
       leading: const Icon(Icons.sync),

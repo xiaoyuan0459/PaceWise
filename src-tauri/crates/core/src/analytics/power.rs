@@ -43,7 +43,7 @@ pub fn instant_power(samples: &[TrainingSample], thresholds: AthleteThresholds) 
         .filter_map(|segment| segment_stats(&ordered, segment).map(|stats| (segment, stats)))
         .collect();
     // 长者优先：一次训练最多取三段，最长的那段最能代表这次的能力。
-    stats.sort_by(|left, right| right.1.duration_seconds.cmp(&left.1.duration_seconds));
+    stats.sort_by_key(|(_, stats)| std::cmp::Reverse(stats.duration_seconds));
 
     let stable_seconds: i64 = stats.iter().map(|(_, stats)| stats.duration_seconds).sum();
     let confidence = Confidence::from_stable_seconds(stable_seconds);

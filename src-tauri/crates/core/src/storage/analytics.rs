@@ -37,6 +37,7 @@ const RUN_TYPES_SQL: &str = "'run', 'trail_running', 'treadmill'";
 #[serde(rename_all = "camelCase")]
 pub struct MetricSummary {
     pub window_days: i64,
+    /// 心率跑力（即时跑力的 42 天滚动值）。
     pub current_power: Option<f64>,
     pub previous_power: Option<f64>,
     pub distance_meters: f64,
@@ -75,6 +76,40 @@ pub struct RecoveryDay {
     pub date: String,
     pub recovery_score: Option<i64>,
     pub fully_recovered: Option<bool>,
+}
+
+/// 单次训练的即时跑力结果。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkoutPower {
+    pub instant_power: Option<f64>,
+    pub gap_pace_sec_km: Option<f64>,
+    pub aerobic_efficiency: Option<f64>,
+    pub stable_seconds: i64,
+    /// `high` / `medium` / `low`。
+    pub confidence: String,
+}
+
+impl Default for WorkoutPower {
+    fn default() -> Self {
+        Self {
+            instant_power: None,
+            gap_pace_sec_km: None,
+            aerobic_efficiency: None,
+            stable_seconds: 0,
+            confidence: "low".into(),
+        }
+    }
+}
+
+/// 一天的体能 / 疲劳 / 状况（Banister 脉冲响应）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadStatePoint {
+    pub date: String,
+    pub fitness: Option<f64>,
+    pub fatigue: Option<f64>,
+    pub form: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -246,6 +281,9 @@ impl Database {
                 })?;
                 points.extend(rows.collect::<std::result::Result<Vec<_>, _>>()?);
             }
+            "performance_power" => {
+                points.extend(self.performance_power_trend(days)?);
+            }
             "load" => {
                 let mut statement = self.conn.prepare(
                     "SELECT date, trimp_total FROM daily_performance
@@ -364,6 +402,53 @@ impl Database {
                 date: row.get(0)?,
                 recovery_score: row.get(1)?,
                 fully_recovered: recovered.map(|value| value == 1),
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// 单次训练的即时跑力。训练不存在或被隐藏时返回 `None`。
+    pub fn workout_power(&self, workout_id: &str) -> Result<Option<WorkoutPower>> {
+        let power = self
+            .conn
+            .query_row(
+                "SELECT instant_power, gap_pace_sec_km, aerobic_efficiency, stable_seconds,
+                        confidence
+                 FROM workout_analytics
+                 WHERE workout_id = ?1
+                   AND EXISTS (
+                       SELECT 1 FROM workouts_visible w WHERE w.workout_id = ?1
+                   )",
+                [workout_id],
+                |row| {
+                    Ok(WorkoutPower {
+                        instant_power: row.get(0)?,
+                        gap_pace_sec_km: row.get(1)?,
+                        aerobic_efficiency: row.get(2)?,
+                        stable_seconds: row.get(3)?,
+                        confidence: row.get(4)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(power)
+    }
+
+    /// 逐日的体能 / 疲劳 / 状况。
+    pub fn load_state(&self, window_days: i64) -> Result<Vec<LoadStatePoint>> {
+        let days = window_days.clamp(1, 3650);
+        let today = Local::now().date_naive();
+        let start = today - Duration::days(days - 1);
+        let mut statement = self.conn.prepare(
+            "SELECT date, fitness, fatigue, form FROM daily_performance
+             WHERE date BETWEEN ?1 AND ?2 ORDER BY date",
+        )?;
+        let rows = statement.query_map(params![start.to_string(), today.to_string()], |row| {
+            Ok(LoadStatePoint {
+                date: row.get(0)?,
+                fitness: row.get(1)?,
+                fatigue: row.get(2)?,
+                form: row.get(3)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)

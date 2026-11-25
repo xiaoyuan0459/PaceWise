@@ -10,18 +10,30 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use serde::Serialize;
 
 use zeppbridge_core::models::error::ZeppBridgeError;
-pub use zeppbridge_core::models::Workout;
+pub use zeppbridge_core::models::{Workout, WorkoutRoutePoint, WorkoutSeries};
 use zeppbridge_core::official::fetch::system_time_zone;
 use zeppbridge_core::official::{
     current_generation, invalidate_pending_logins, AuthorizationRequest, ClaimOutcome,
     OfficialClient, OfficialStore,
 };
-pub use zeppbridge_core::storage::analytics::{LoadDay, MetricSummary, RecoveryDay, TrendPoint};
+pub use zeppbridge_core::storage::analytics::{
+    LoadDay, LoadStatePoint, MetricSummary, RecoveryDay, TrendPoint, WorkoutPower,
+};
+pub use zeppbridge_core::storage::logbook::records::{
+    Effort as PersonalRecordEffort, PersonalRecords,
+};
+pub use zeppbridge_core::storage::performance::{
+    PerformanceEffort, PerformanceSummary, TrainingZones,
+};
+use zeppbridge_core::storage::training_plan::DraftOrigin;
 use zeppbridge_core::sync::{OfficialMode, OfficialSync, StreamStatus, SyncReport};
+use zeppbridge_core::training_plan::{
+    check_plan, standalone, PlanContext, PlanDocument, MAX_DAYS_AHEAD,
+};
 
 use zeppbridge_core::storage::{Database, CURRENT_SCHEMA_VERSION};
 
@@ -52,6 +64,21 @@ impl From<std::io::Error> for AppError {
             retryable: false,
         }
     }
+}
+
+impl From<serde_json::Error> for AppError {
+    fn from(error: serde_json::Error) -> Self {
+        Self {
+            code: "err.json".into(),
+            message: error.to_string(),
+            retryable: false,
+        }
+    }
+}
+
+/// 手机本地的今天。课表的日期、7 天窗口都按它算。
+fn local_today() -> NaiveDate {
+    chrono::Local::now().date_naive()
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -297,9 +324,143 @@ impl AppCore {
         Ok(self.lock().get_recent_workouts(limit)?)
     }
 
+    /// 一页运动记录，最新在前。
+    pub fn workouts_page(&self, limit: i64, offset: i64) -> Result<Vec<Workout>, AppError> {
+        let limit = usize::try_from(limit).unwrap_or(0).min(50);
+        let offset = usize::try_from(offset).unwrap_or(0);
+        Ok(self.lock().workouts_page(limit, offset)?)
+    }
+
+    /// 单条运动详情：汇总字段。
+    pub fn workout_detail(&self, workout_id: &str) -> Result<Option<Workout>, AppError> {
+        Ok(self.lock().get_workout_detail(workout_id)?)
+    }
+
+    /// 单条运动的逐点序列、轨迹和分段。
+    pub fn workout_series(&self, workout_id: &str) -> Result<WorkoutSeries, AppError> {
+        Ok(self.lock().get_workout_series(workout_id)?)
+    }
+
+    /// 单条运动的即时跑力。
+    pub fn workout_power(&self, workout_id: &str) -> Result<Option<WorkoutPower>, AppError> {
+        Ok(self.lock().workout_power(workout_id)?)
+    }
+
+    /// 成绩跑力与比赛成绩预测。
+    pub fn performance_summary(&self) -> Result<PerformanceSummary, AppError> {
+        Ok(self.lock().performance_summary()?)
+    }
+
+    /// 逐日成绩跑力趋势。
+    pub fn performance_power_trend(&self, window_days: i64) -> Result<Vec<TrendPoint>, AppError> {
+        Ok(self.lock().performance_power_trend(window_days)?)
+    }
+
+    /// 各距离的历史最佳与次佳成绩。
+    pub fn personal_records(&self) -> Result<PersonalRecords, AppError> {
+        Ok(self.lock().personal_records()?)
+    }
+
+    /// 当前跑力对应的训练配速区间。
+    pub fn training_zones(&self) -> Result<TrainingZones, AppError> {
+        Ok(self.lock().training_zones()?)
+    }
+
+    /// 逐日体能 / 疲劳 / 状况。
+    pub fn load_state(&self, window_days: i64) -> Result<Vec<LoadStatePoint>, AppError> {
+        Ok(self.lock().load_state(window_days)?)
+    }
+
+    // -----------------------------------------------------------------------
+    // 课表：书写格式与账本都以 JSON 过桥，草稿、预览、校验都在内核里。
+    // -----------------------------------------------------------------------
+
+    /// 现有生效课表（今天起 `days` 天）的书写格式，界面打开编辑器时用。
+    pub fn plan_document_json(&self, days: i64) -> Result<String, AppError> {
+        let days = days.clamp(1, MAX_DAYS_AHEAD + 1);
+        let today = local_today();
+        let to = today + chrono::Duration::days(days - 1);
+        let overview = self.lock().plan_overview(today)?;
+        let workouts: Vec<zeppbridge_core::training_plan::Workout> = overview
+            .planned
+            .into_iter()
+            .filter(|workout| workout.date >= today && workout.date <= to)
+            .collect();
+        Ok(serde_json::to_string(&PlanDocument::from_workouts(
+            &workouts, today, to,
+        ))?)
+    }
+
+    /// 手表上「按账本发过去的」与生效计划的对照。
+    pub fn plan_overview_json(&self) -> Result<String, AppError> {
+        Ok(serde_json::to_string(
+            &self.lock().plan_overview(local_today())?,
+        )?)
+    }
+
+    /// 只校验，不写库。
+    pub fn plan_check_json(&self, document_json: &str) -> Result<String, AppError> {
+        let document = parse_plan_document(document_json)?;
+        let max_hr = self.lock().training_plan_max_hr()?;
+        let check = check_plan(
+            &document,
+            PlanContext {
+                today: local_today(),
+                max_hr,
+            },
+        );
+        Ok(serde_json::to_string(&check)?)
+    }
+
+    /// 发布前的逐日对比：不存草稿、不写库。
+    pub fn plan_preview_json(&self, document_json: &str) -> Result<String, AppError> {
+        let document = parse_plan_document(document_json)?;
+        let preview = self
+            .lock()
+            .preview_plan_document(&document, local_today())?;
+        Ok(serde_json::to_string(&preview)?)
+    }
+
+    /// 校验并保存草稿；有阻断级问题时 `draftId` 为空。
+    pub fn plan_save_draft_json(&self, document_json: &str) -> Result<String, AppError> {
+        let document = parse_plan_document(document_json)?;
+        let result = standalone::draft_plan_with_origin(
+            &self.data_dir,
+            &document,
+            local_today(),
+            DraftOrigin::User,
+        )?;
+        Ok(serde_json::to_string(&result)?)
+    }
+
+    /// 把草稿推送到 Zepp。联网，调用方要放到后台线程。
+    ///
+    /// `confirm_clear` 是用户在界面上确认过「这次会清掉已推送的训练」。
+    pub fn plan_publish_json(
+        &self,
+        draft_id: &str,
+        confirm_clear: bool,
+    ) -> Result<String, AppError> {
+        let result = standalone::publish_draft_blocking_with(
+            &self.data_dir,
+            draft_id,
+            local_today(),
+            confirm_clear,
+        )?;
+        Ok(serde_json::to_string(&result)?)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Database> {
         self.db
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
+}
+
+fn parse_plan_document(json: &str) -> Result<PlanDocument, AppError> {
+    serde_json::from_str(json).map_err(|error| AppError {
+        code: "err.training_plan.document".into(),
+        message: format!("计划内容无法解析：{error}"),
+        retryable: false,
+    })
 }
