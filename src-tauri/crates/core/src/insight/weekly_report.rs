@@ -251,10 +251,12 @@ impl Database {
                     return Ok(daily);
                 }
                 self.collect_samples(
-                    "SELECT date(timestamp, 'localtime'), value, source_scope FROM metric_samples
-                     WHERE metric IN ('hrv', 'hrv_rmssd')
-                       AND timestamp >= ?3 AND timestamp < ?4
-                       AND date(timestamp, 'localtime') BETWEEN ?1 AND ?2",
+                    "SELECT date(epoch_seconds, 'unixepoch', 'localtime'), value, sc.name
+                     FROM samples s JOIN source_scopes sc ON sc.id = s.scope_id
+                     WHERE s.metric_id IN (SELECT id FROM metric_names
+                                           WHERE name IN ('hrv', 'hrv_rmssd'))
+                       AND epoch_seconds >= ?3 AND epoch_seconds < ?4
+                       AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?1 AND ?2",
                     &start_text,
                     &end_text,
                 )
@@ -274,9 +276,11 @@ impl Database {
                 }
                 self.collect_samples(
                     &format!(
-                        "SELECT date(timestamp, 'localtime'), value, source_scope FROM metric_samples
-                         WHERE metric = '{other}' AND timestamp >= ?3 AND timestamp < ?4
-                           AND date(timestamp, 'localtime') BETWEEN ?1 AND ?2"
+                        "SELECT date(epoch_seconds, 'unixepoch', 'localtime'), value, sc.name
+                         FROM samples s JOIN source_scopes sc ON sc.id = s.scope_id
+                         WHERE s.metric_id = (SELECT id FROM metric_names WHERE name = '{other}')
+                           AND epoch_seconds >= ?3 AND epoch_seconds < ?4
+                           AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?1 AND ?2"
                     ),
                     &start_text,
                     &end_text,
@@ -301,11 +305,17 @@ impl Database {
         end: &str,
     ) -> Result<RawWeeklySamples> {
         let mut stmt = self.conn.prepare(sql)?;
-        // 样本表的查询多带一对 UTC 时间界（?3 / ?4）：`date(timestamp, 'localtime')`
+        // 样本表的查询多带一对 epoch 时间界（?3 / ?4）：`date(epoch_seconds, …)`
         // 套在列上用不上索引，要把这个指标的全部行扫一遍；先按时间界在索引上
         // 圈出范围，再由 date() 精确筛到本地日，结果不变。
         let (lower, upper) = crate::storage::local_day_range_utc_bounds(start, end)
-            .unwrap_or_else(|| ("0000".to_string(), "9999".to_string()));
+            .map(|(lower, upper)| {
+                (
+                    crate::storage::epoch_of_utc_bound(&lower).unwrap_or(i64::MIN),
+                    crate::storage::epoch_of_utc_bound(&upper).unwrap_or(i64::MAX),
+                )
+            })
+            .unwrap_or((i64::MIN, i64::MAX));
         let mapper = |row: &rusqlite::Row<'_>| {
             Ok((
                 row.get::<_, String>(0)?,

@@ -253,17 +253,13 @@ impl Database {
                 let rows = Normalizer::normalize_heart_rate(payload)?;
                 counts.primary_records = rows.len() as i64;
                 self.clear_normalized_for_raw(raw_record_id, stream)?;
-                for row in rows {
-                    self.insert_metric_sample_with_raw(&row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&rows, Some(raw_record_id))?;
             }
             "hrv" => {
                 let rows = Normalizer::normalize_hrv(payload)?;
                 counts.primary_records = rows.len() as i64;
                 self.clear_normalized_for_raw(raw_record_id, stream)?;
-                for row in rows {
-                    self.insert_metric_sample_with_raw(&row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&rows, Some(raw_record_id))?;
             }
             // Optional wellness streams. Their payload shapes are not verified
             // field by field yet, so normalization is best-effort and must
@@ -286,9 +282,7 @@ impl Database {
                 for row in batch.daily_metrics {
                     self.insert_daily_metric_with_raw(&row, Some(raw_record_id))?;
                 }
-                for row in batch.metric_samples {
-                    self.insert_metric_sample_with_raw(&row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&batch.metric_samples, Some(raw_record_id))?;
             }
             // 体重 / 体成分。和 wellness 一样是尽力而为：`summary` 的字段随
             // 记录来源变，认不出来的只写进 diagnostics，不让整条流失败。
@@ -297,9 +291,7 @@ impl Database {
                 let batch = Normalizer::normalize_weight(payload);
                 counts.primary_records = batch.metric_samples.len() as i64;
                 self.clear_normalized_for_raw(raw_record_id, stream)?;
-                for row in batch.metric_samples {
-                    self.insert_metric_sample_with_raw(&row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&batch.metric_samples, Some(raw_record_id))?;
             }
             "daily_summary" => {
                 let rows = Normalizer::normalize_daily_summary(payload)?;
@@ -330,9 +322,7 @@ impl Database {
                 for row in band.sleep_sessions {
                     self.insert_sleep_session_with_raw(&row, Some(raw_record_id))?;
                 }
-                for row in band.heart_rate_samples {
-                    self.insert_metric_sample_with_raw(&row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&band.heart_rate_samples, Some(raw_record_id))?;
                 for row in band.daily_metrics {
                     self.insert_daily_metric_with_raw(&row, Some(raw_record_id))?;
                 }
@@ -404,7 +394,7 @@ impl Database {
         match stream {
             "heart_rate" | "hrv" | "weight" => {
                 self.conn.execute(
-                    "DELETE FROM metric_samples WHERE raw_record_id = ?1",
+                    "DELETE FROM samples WHERE raw_record_id = ?1",
                     [raw_record_id],
                 )?;
             }
@@ -416,7 +406,7 @@ impl Database {
             }
             "sleep" => {
                 self.conn.execute(
-                    "DELETE FROM metric_samples WHERE raw_record_id = ?1",
+                    "DELETE FROM samples WHERE raw_record_id = ?1",
                     [raw_record_id],
                 )?;
                 self.conn.execute(

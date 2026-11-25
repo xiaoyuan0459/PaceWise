@@ -51,7 +51,6 @@ fn v26_removes_redundant_indexes_and_indexes_metric_date_queries() {
     db.conn
         .execute_batch(
             "PRAGMA user_version = 25;
-            CREATE INDEX idx_metric_samples_metric_timestamp ON metric_samples(metric,timestamp);
             CREATE INDEX idx_daily_metrics_date_metric ON daily_metrics(date,metric);
             CREATE INDEX idx_workout_hr_zones_workout ON workout_hr_zones(workout_id);
             DROP INDEX idx_daily_metrics_metric_date;",
@@ -78,7 +77,7 @@ fn v26_removes_redundant_indexes_and_indexes_metric_date_queries() {
         for (sql, index) in [
                 ("SELECT * FROM daily_metrics WHERE metric='steps' AND date BETWEEN '2026-01-01' AND '2026-09-13' ORDER BY date", "idx_daily_metrics_metric_date"),
                 ("SELECT * FROM daily_metrics WHERE date='2026-09-13'", "uq_daily_metric_key"),
-                ("SELECT * FROM metric_samples WHERE metric='heart_rate' AND timestamp BETWEEN '2026-01-01' AND '2026-09-13' ORDER BY timestamp", "uq_metric_sample_key"),
+                ("SELECT * FROM samples WHERE metric_id=(SELECT id FROM metric_names WHERE name='heart_rate') AND epoch_seconds BETWEEN 1767225600 AND 1798761600 ORDER BY epoch_seconds, sub_nanos", "PRIMARY KEY"),
                 ("SELECT * FROM workout_hr_zones WHERE workout_id='workout' ORDER BY zone_index", "sqlite_autoindex_workout_hr_zones_1"),
             ] {
                 let mut stmt = db.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
@@ -554,38 +553,282 @@ fn v26_library_gains_stage_available_columns_at_v27() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn v28_dedupes_metric_samples_before_the_unique_index() {
-    let db = Database::in_memory().unwrap();
+/// 把已迁移的库退回到 v55 的形态：视图换回旧表，版本号后退。
+fn downgrade_metric_samples_to_legacy(db: &Database) {
     db.conn
-        .execute_batch("DROP INDEX uq_metric_sample_key; PRAGMA user_version = 27;")
+        .execute_batch(
+            "DROP VIEW metric_samples;
+             CREATE TABLE metric_samples (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 metric TEXT NOT NULL,
+                 timestamp TEXT NOT NULL,
+                 value REAL NOT NULL,
+                 unit TEXT NOT NULL,
+                 source_scope TEXT NOT NULL DEFAULT 'unknown',
+                 device_id TEXT,
+                 provider TEXT NOT NULL DEFAULT 'legacy',
+                 account_id TEXT,
+                 import_batch_id INTEGER,
+                 raw_record_id INTEGER
+             );
+             PRAGMA user_version = 55;",
+        )
         .unwrap();
+}
+
+/// v56 之前的老库可能带着重复的样本键（唯一索引缺失时写进来的）。
+/// 迁移必须先去重再搬进 `samples`，否则主键冲突会让整个迁移回滚。
+#[test]
+fn v56_dedupes_legacy_metric_samples_before_the_compact_primary_key() {
+    let db = Database::in_memory().unwrap();
+    downgrade_metric_samples_to_legacy(&db);
     for value in [70.0_f64, 71.0] {
         db.conn
-                .execute(
-                    "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope, device_id)
-                     VALUES ('heart_rate', '2026-01-01T00:00:00Z', ?1, 'bpm', 'device', '')",
-                    [value],
-                )
-                .unwrap();
+            .execute(
+                "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope, device_id)
+                 VALUES ('heart_rate', '2026-01-01T00:00:00+00:00', ?1, 'bpm', 'device', '')",
+                [value],
+            )
+            .unwrap();
     }
     db.migrate().unwrap();
-    let count: i64 = db
-        .conn
-        .query_row("SELECT COUNT(*) FROM metric_samples", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(count, 1);
     let version: i64 = db
         .conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
     assert_eq!(version, CURRENT_SCHEMA_VERSION);
+    let count: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 1, "重复键只保留最早的一行");
+    // 同一时刻、同一来源再写一行必须撞主键。
     let duplicate = db.conn.execute(
-        "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope, device_id)
-             VALUES ('heart_rate', '2026-01-01T00:00:00Z', 72, 'bpm', 'device', '')",
+        "INSERT INTO samples
+             (metric_id, epoch_seconds, unit_id, scope_id, device_key, value)
+         VALUES ((SELECT id FROM metric_names WHERE name = 'heart_rate'),
+                 1767225600,
+                 (SELECT id FROM metric_units WHERE name = 'bpm'),
+                 (SELECT id FROM source_scopes WHERE name = 'device'),
+                 (SELECT id FROM device_names WHERE name = ''),
+                 72)",
         [],
     );
     assert!(duplicate.is_err());
+}
+
+/// v56 的核心承诺：逐行的时刻、值、单位和来源一个不差。
+/// 带 `+08:00` / `-05:00` / 毫秒 / 微秒 / 纳秒的旧行都要原样搬进去；
+/// 时刻相等就保证任何时区下按本地日分组的数学结果相等。
+#[test]
+fn v56_preserves_every_sample_instant_value_and_label() {
+    let db = Database::in_memory().unwrap();
+    downgrade_metric_samples_to_legacy(&db);
+    let legacy: [(&str, &str, &str, f64, &str); 6] = [
+        (
+            "heart_rate",
+            "2026-01-01T00:00:00+08:00",
+            "bpm",
+            60.5,
+            "band-a",
+        ),
+        (
+            "heart_rate",
+            "2025-12-31T19:00:00-05:00",
+            "bpm",
+            61.0,
+            "band-b",
+        ),
+        (
+            "heart_rate",
+            "2026-01-01T00:00:00+00:00",
+            "bpm",
+            62.25,
+            "band-a",
+        ),
+        ("spo2", "2026-03-08T06:59:59.500+00:00", "%", 97.0, "band-a"),
+        (
+            "spo2",
+            "2026-11-01T05:30:00.123456+00:00",
+            "%",
+            96.0,
+            "band-b",
+        ),
+        (
+            "spo2",
+            "2026-11-01T05:30:00.123456789+00:00",
+            "%",
+            95.5,
+            "band-a",
+        ),
+    ];
+    for (metric, timestamp, unit, value, device) in legacy {
+        db.conn
+            .execute(
+                "INSERT INTO metric_samples
+                     (metric, timestamp, value, unit, source_scope, device_id,
+                      provider, account_id)
+                 VALUES (?1, ?2, ?3, ?4, 'device', ?5, 'legacy', 'acct')",
+                params![metric, timestamp, value, unit, device],
+            )
+            .unwrap();
+    }
+    db.migrate().unwrap();
+
+    // 期望值直接从旧文本算：instant + 纳秒 + f64 位模式。
+    let expected: std::collections::BTreeSet<_> = legacy
+        .iter()
+        .map(|(metric, timestamp, unit, value, device)| {
+            let at = DateTime::parse_from_rfc3339(timestamp).unwrap();
+            (
+                (*metric).to_string(),
+                at.timestamp(),
+                at.timestamp_subsec_nanos(),
+                (*value).to_bits(),
+                (*unit).to_string(),
+                Some((*device).to_string()),
+            )
+        })
+        .collect();
+    let mut stmt = db
+        .conn
+        .prepare(
+            "SELECT mn.name, s.epoch_seconds, s.sub_nanos, s.value,
+                    un.name, NULLIF(dv.name, '')
+             FROM samples s
+             JOIN metric_names mn ON mn.id = s.metric_id
+             JOIN metric_units un ON un.id = s.unit_id
+             JOIN device_names dv ON dv.id = s.device_key",
+        )
+        .unwrap();
+    let actual: std::collections::BTreeSet<_> = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)? as u32,
+                row.get::<_, f64>(3)?.to_bits(),
+                row.get::<_, String>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        })
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap();
+    assert_eq!(actual, expected);
+
+    // 视图还原的 timestamp 必须还是同一个 instant；本地日随之在任何时区下一致。
+    let mut view = db
+        .conn
+        .prepare("SELECT metric, timestamp FROM metric_samples")
+        .unwrap();
+    let view_rows: Vec<(String, String)> = view
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap();
+    assert_eq!(view_rows.len(), legacy.len());
+    for (metric, timestamp) in &view_rows {
+        assert!(
+            DateTime::parse_from_rfc3339(timestamp).is_ok(),
+            "{metric} 的视图时刻无法解析：{timestamp}"
+        );
+    }
+    // 跨本地零点的那一条：UTC 时刻在 -05:00 是 12-31，在 +08:00 是 01-01。
+    let crossing = view_rows
+        .iter()
+        .find(|(_, timestamp)| timestamp.starts_with("2026-01-01T00:00:00"))
+        .expect("视图里应当有 UTC 零点那条");
+    let instant = DateTime::parse_from_rfc3339(&crossing.1).unwrap();
+    for (offset_hours, expected_day) in [(-5, "2025-12-31"), (8, "2026-01-01"), (0, "2026-01-01")] {
+        let tz = chrono::FixedOffset::east_opt(offset_hours * 3600).unwrap();
+        assert_eq!(
+            instant.with_timezone(&tz).format("%Y-%m-%d").to_string(),
+            expected_day,
+            "UTC 零点那条在 {offset_hours:+} 时区的本地日"
+        );
+    }
+
+    // 视图是只读兼容层，不再暴露代理主键。
+    assert!(db.conn.prepare("SELECT id FROM metric_samples").is_err());
+}
+
+/// 迁移中途失败必须整体回滚：版本号、旧表、旧行都留在原地，
+/// 下一次启动能重试成功。再次 `migrate()` 是幂等的。
+#[test]
+fn v56_migration_rolls_back_on_failure_and_retries_idempotently() {
+    let db = Database::in_memory().unwrap();
+    downgrade_metric_samples_to_legacy(&db);
+    db.conn
+        .execute(
+            "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope)
+             VALUES ('heart_rate', '2026-01-01T00:00:00+00:00', 60, 'bpm', 'device')",
+            [],
+        )
+        .unwrap();
+    // samples 是首次迁移留下的空表；挂一个触发器让第一次写入就 ABORT，
+    // 模拟迁移中途失败。
+    db.conn
+        .execute_batch(
+            "CREATE TRIGGER inject_v56_failure BEFORE INSERT ON samples
+             BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;",
+        )
+        .unwrap();
+    assert!(db.migrate().is_err());
+    let version: i64 = db
+        .conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 55, "失败的迁移不能把版本号留下");
+    let legacy_rows: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM metric_samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(legacy_rows, 1, "旧表必须还在");
+    let legacy_metrics: i64 = db
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master
+             WHERE name = 'metric_samples' AND type = 'table'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy_metrics, 1, "metric_samples 仍是表，不是视图");
+
+    db.conn
+        .execute_batch("DROP TRIGGER inject_v56_failure; DELETE FROM samples;")
+        .unwrap();
+    db.migrate().unwrap();
+    let migrated: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(migrated, 1);
+    // 再跑一次：视图已就位，迁移跳过，数据不变。
+    db.migrate().unwrap();
+    let again: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(again, 1);
+}
+
+#[test]
+fn v56_migrates_an_empty_legacy_table() {
+    let db = Database::in_memory().unwrap();
+    downgrade_metric_samples_to_legacy(&db);
+    db.migrate().unwrap();
+    let count: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+    let view_rows: i64 = db
+        .conn
+        .query_row("SELECT COUNT(*) FROM metric_samples", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(view_rows, 0);
 }
 
 #[test]

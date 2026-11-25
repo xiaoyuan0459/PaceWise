@@ -473,14 +473,15 @@ impl Database {
         if scopes.len() < 2 {
             let other: Option<String> = match scopes.iter().next() {
                 Some(seen) => self.conn.query_row(
-                    "SELECT source_scope FROM metric_samples
-                     WHERE source_scope IS NOT NULL AND source_scope <> ?1 LIMIT 1",
+                    "SELECT sc.name FROM samples s
+                     JOIN source_scopes sc ON sc.id = s.scope_id
+                     WHERE sc.name <> ?1 LIMIT 1",
                     [seen],
                     |row| row.get(0),
                 ),
                 None => self.conn.query_row(
-                    "SELECT source_scope FROM metric_samples
-                     WHERE source_scope IS NOT NULL LIMIT 1",
+                    "SELECT sc.name FROM samples s
+                     JOIN source_scopes sc ON sc.id = s.scope_id LIMIT 1",
                     [],
                     |row| row.get(0),
                 ),
@@ -494,8 +495,9 @@ impl Database {
                     let second: Option<String> = self
                         .conn
                         .query_row(
-                            "SELECT source_scope FROM metric_samples
-                             WHERE source_scope IS NOT NULL AND source_scope <> ?1 LIMIT 1",
+                            "SELECT sc.name FROM samples s
+                             JOIN source_scopes sc ON sc.id = s.scope_id
+                             WHERE sc.name <> ?1 LIMIT 1",
                             [&seen],
                             |row| row.get(0),
                         )

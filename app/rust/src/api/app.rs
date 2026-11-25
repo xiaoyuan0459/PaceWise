@@ -838,7 +838,10 @@ mod tests {
     fn opens_an_empty_library_and_materializes_analytics() {
         let dir = temp_dir();
         let opened = open(dir.to_string_lossy().to_string()).unwrap();
-        assert_eq!(opened.schema_version, 55);
+        assert_eq!(
+            opened.schema_version,
+            zeppbridge_app::CURRENT_SCHEMA_VERSION
+        );
         assert!(!opened.analytics_ready);
 
         let summary = metric_summary(30).unwrap();

@@ -279,7 +279,7 @@ impl Database {
                      WHERE ((r.stream = 'heart_rate' AND r.source_key GLOB 'heart_rate_page:*')
                          OR (r.stream = 'workouts' AND r.source_key GLOB 'sport_history:*'))
                        AND NOT EXISTS (SELECT 1 FROM raw_quarantine q WHERE q.raw_record_id = r.id)
-                       AND NOT EXISTS (SELECT 1 FROM metric_samples m WHERE m.raw_record_id = r.id)
+                       AND NOT EXISTS (SELECT 1 FROM samples m WHERE m.raw_record_id = r.id)
                        AND NOT EXISTS (SELECT 1 FROM daily_metrics d WHERE d.raw_record_id = r.id)
                        AND NOT EXISTS (SELECT 1 FROM sleep_sessions s WHERE s.raw_record_id = r.id)
                        AND NOT EXISTS (SELECT 1 FROM workouts w WHERE w.raw_record_id = r.id)
@@ -321,10 +321,22 @@ impl Database {
         let changes_before = self.conn.total_changes();
         self.conn.execute_batch("BEGIN IMMEDIATE;")?;
         let deleted = (|| -> Result<()> {
-            self.conn.execute(
-                "DELETE FROM metric_samples WHERE timestamp < ?1 AND import_batch_id IS NULL",
-                [&cutoff_timestamp],
-            )?;
+            // 每个指标一次主键范围删除：`samples` 没有单独的 epoch 索引，
+            // 全表扫一次比按指标走主键前缀慢得多。
+            let cutoff_epoch = (Utc::now() - Duration::days(days)).timestamp();
+            let metric_ids: Vec<i64> = {
+                let mut stmt = self.conn.prepare("SELECT id FROM metric_names")?;
+                let rows = stmt.query_map([], |row| row.get(0))?;
+                rows.collect::<std::result::Result<_, _>>()?
+            };
+            for metric_id in metric_ids {
+                self.conn.execute(
+                    "DELETE FROM samples
+                     WHERE metric_id = ?1 AND epoch_seconds < ?2
+                       AND import_batch_id IS NULL",
+                    params![metric_id, cutoff_epoch],
+                )?;
+            }
             self.conn.execute(
                 "DELETE FROM daily_metrics WHERE date < ?1 AND import_batch_id IS NULL",
                 [&cutoff_date],
@@ -378,7 +390,7 @@ impl Database {
             self.conn.execute(
                 "DELETE FROM raw_records
                  WHERE (fetched_at < ?1 OR COALESCE(end_utc, start_utc) < ?1)
-                   AND NOT EXISTS (SELECT 1 FROM metric_samples m WHERE m.raw_record_id = raw_records.id)
+                   AND NOT EXISTS (SELECT 1 FROM samples m WHERE m.raw_record_id = raw_records.id)
                    AND NOT EXISTS (SELECT 1 FROM daily_metrics d WHERE d.raw_record_id = raw_records.id)
                    AND NOT EXISTS (SELECT 1 FROM sleep_sessions s WHERE s.raw_record_id = raw_records.id)
                    AND NOT EXISTS (SELECT 1 FROM workouts w WHERE w.raw_record_id = raw_records.id)",
@@ -522,7 +534,7 @@ impl Database {
     #[cfg(test)]
     pub fn count_metric_samples(&self) -> Result<i64> {
         self.conn
-            .query_row("SELECT COUNT(*) FROM metric_samples", [], |row| row.get(0))
+            .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))
             .map_err(Into::into)
     }
 

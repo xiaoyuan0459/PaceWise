@@ -41,24 +41,28 @@ impl Database {
         // UTC 宽限界让 uq_metric_sample_key 按 (metric, timestamp) 切出范围、按时刻排好序；
         // 精确的本地日在下面分。
         let (utc_lower, utc_upper) = utc_bounds_or_unbounded(&start_text, &end_text);
+        let (lower, upper) = (
+            epoch_of_utc_bound(&utc_lower).unwrap_or(i64::MIN),
+            epoch_of_utc_bound(&utc_upper).unwrap_or(i64::MAX),
+        );
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", "heart_rate")?
+        else {
+            return Ok(Vec::new());
+        };
         let buckets = LocalDayBuckets::new(start, end);
         let mut days: Vec<DayAccumulator> = Vec::new();
         days.resize_with(buckets.len(), DayAccumulator::default);
+        // 主键前缀 (metric_id, epoch_seconds) 直接把窗口切出来并按时刻排好序，
+        // 精确的本地日在下面分。
         let mut stmt = self.conn.prepare_cached(
-            "SELECT timestamp, value FROM metric_samples
-             WHERE metric = 'heart_rate' AND timestamp >= ?1 AND timestamp < ?2
-             ORDER BY timestamp",
+            "SELECT epoch_seconds, value FROM samples
+             WHERE metric_id = ?1 AND epoch_seconds >= ?2 AND epoch_seconds < ?3
+             ORDER BY epoch_seconds, sub_nanos",
         )?;
-        let mut rows = stmt.query([utc_lower, utc_upper])?;
+        let mut rows = stmt.query(params![metric_id, lower, upper])?;
         let mut cursor = 0;
         while let Some(row) = rows.next()? {
-            // 不是文本的时刻 date() 会折成 NULL、被筛掉：这里同样不计。
-            let Some(day) = row
-                .get_ref(0)?
-                .as_str()
-                .ok()
-                .and_then(|timestamp| buckets.day_of(timestamp, &mut cursor))
-            else {
+            let Some(day) = buckets.day_of_epoch(row.get(0)?, &mut cursor) else {
                 continue;
             };
             days[day].add(row.get::<_, f64>(1)?);
@@ -209,10 +213,13 @@ impl Database {
             "SELECT metric, 'daily_metrics', unit, COUNT(*), MIN(date), MAX(date)
              FROM daily_metrics GROUP BY metric, unit
              UNION ALL
-             SELECT metric, 'metric_samples', unit, COUNT(*),
-                    MIN(date(timestamp, 'localtime')),
-                    MAX(date(timestamp, 'localtime'))
-             FROM metric_samples GROUP BY metric, unit
+             SELECT mn.name, 'metric_samples', un.name, g.n, g.first, g.last
+             FROM (SELECT metric_id, unit_id, COUNT(*) AS n,
+                          MIN(date(epoch_seconds, 'unixepoch', 'localtime')) AS first,
+                          MAX(date(epoch_seconds, 'unixepoch', 'localtime')) AS last
+                   FROM samples GROUP BY metric_id, unit_id) g
+             JOIN metric_names mn ON mn.id = g.metric_id
+             JOIN metric_units un ON un.id = g.unit_id
              UNION ALL
              SELECT 'sleep_score', 'sleep_sessions', 'score', COUNT(*),
                     MIN(date(end_time, 'localtime')),
@@ -266,11 +273,15 @@ impl Database {
                AND (?3 IS NULL OR date <= ?3)
              ORDER BY date DESC, id DESC LIMIT ?4 OFFSET ?5"
         } else if source == "metric_samples" {
+            // 视图没有代理主键；同一时刻的多行按单位、设备名做稳定次序。
             "SELECT date(timestamp, 'localtime'), timestamp, value, unit, source_scope
              FROM metric_samples WHERE metric = ?1
                AND (?2 IS NULL OR date(timestamp, 'localtime') >= ?2)
                AND (?3 IS NULL OR date(timestamp, 'localtime') <= ?3)
-             ORDER BY timestamp DESC, id DESC LIMIT ?4 OFFSET ?5"
+             ORDER BY timestamp DESC,
+                CASE source_scope WHEN 'user_fused' THEN 0 WHEN 'device' THEN 1 ELSE 2 END,
+                unit, COALESCE(device_id, '')
+             LIMIT ?4 OFFSET ?5"
         } else {
             "SELECT date(end_time, 'localtime'), end_time, CAST(score AS REAL),
                     'score', source_scope FROM sleep_sessions_shown
@@ -361,22 +372,25 @@ impl Database {
         start: &str,
         end: &str,
     ) -> Result<Vec<MetricSeriesPoint>> {
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", metric)? else {
+            return Ok(Vec::new());
+        };
         let bounds = local_day_range_utc_bounds(start, end);
         let (lower, upper) = match &bounds {
-            Some((lower, upper)) => (Some(lower.as_str()), Some(upper.as_str())),
+            Some((lower, upper)) => (epoch_of_utc_bound(lower), epoch_of_utc_bound(upper)),
             None => (None, None),
         };
         let mut stmt = self.conn.prepare(
-            "SELECT date(timestamp, 'localtime') AS day,
+            "SELECT date(epoch_seconds, 'unixepoch', 'localtime') AS day,
                     AVG(value), MIN(value), MAX(value), COUNT(*)
-             FROM metric_samples
-             WHERE metric = ?1
-               AND (?4 IS NULL OR timestamp >= ?4)
-               AND (?5 IS NULL OR timestamp < ?5)
-               AND date(timestamp, 'localtime') BETWEEN ?2 AND ?3
+             FROM samples
+             WHERE metric_id = ?1
+               AND (?4 IS NULL OR epoch_seconds >= ?4)
+               AND (?5 IS NULL OR epoch_seconds < ?5)
+               AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?2 AND ?3
              GROUP BY day ORDER BY day",
         )?;
-        let rows = stmt.query_map(params![metric, start, end, lower, upper], |row| {
+        let rows = stmt.query_map(params![metric_id, start, end, lower, upper], |row| {
             Ok(MetricSeriesPoint {
                 date: row.get(0)?,
                 value: round1(row.get::<_, f64>(1)?),
@@ -474,13 +488,23 @@ impl Database {
     }
 
     pub(super) fn latest_metric_f64(&self, metric: &str) -> Result<Option<f64>> {
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", metric)? else {
+            return Ok(None);
+        };
+        let user_fused = lookup_dictionary_id(&self.conn, "source_scopes", "user_fused")?;
+        let device = lookup_dictionary_id(&self.conn, "source_scopes", "device")?;
+        // 和旧索引上的写法同义：最新时刻优先，同一时刻按来源优先级取一行。
         self.conn
             .query_row(
-                "SELECT value FROM metric_samples WHERE metric = ?1
-                 ORDER BY timestamp DESC,
-                    CASE source_scope WHEN 'user_fused' THEN 0 WHEN 'device' THEN 1 ELSE 2 END,
-                    id DESC LIMIT 1",
-                [metric],
+                "SELECT value FROM samples
+                 WHERE metric_id = ?1
+                   AND epoch_seconds = (
+                       SELECT MAX(epoch_seconds) FROM samples WHERE metric_id = ?1)
+                 ORDER BY sub_nanos DESC,
+                    CASE scope_id WHEN ?2 THEN 0 WHEN ?3 THEN 1 ELSE 2 END,
+                    unit_id, device_key
+                 LIMIT 1",
+                params![metric_id, user_fused, device],
                 |row| row.get(0),
             )
             .optional()
@@ -555,37 +579,31 @@ impl DayAccumulator {
     }
 }
 
-/// 样本时刻的规范格式：UTC、到秒、`+00:00` 结尾（长 25）。只有这种格式按字符串比等于按时刻比。
-const CANONICAL_UTC_FORMAT: &str = "%Y-%m-%dT%H:%M:%S+00:00";
-
-fn canonical_utc(value: &str) -> bool {
-    value.len() == 25 && value.ends_with("+00:00") && value.as_bytes()[10] == b'T'
-}
-
-/// 窗口里每个本地日从哪个 UTC 时刻开始，写成样本时刻的同一种字符串格式。
+/// 窗口里每个本地日从哪个 Unix 秒开始。
 ///
-/// `starts[i]` 是第 i 天（从 `first` 起）的开头，最后多一个：窗口结束后那一天的开头。
+/// `epochs[i]` 是第 i 天（从 `first` 起）的开头，最后多一个：窗口结束后那一天的开头。
 pub(super) struct LocalDayBuckets {
     first: NaiveDate,
-    starts: Vec<String>,
+    days: usize,
+    epochs: Vec<i64>,
 }
 
 impl LocalDayBuckets {
     pub(super) fn new(first: NaiveDate, last: NaiveDate) -> Self {
-        let days = (last - first).num_days().max(0) + 2;
-        let starts = (0..days)
-            .map(|offset| {
-                local_day_start_utc(first + Duration::days(offset))
-                    .format(CANONICAL_UTC_FORMAT)
-                    .to_string()
-            })
+        let days = usize::try_from((last - first).num_days().max(0) + 2).unwrap_or(2);
+        let epochs = (0..days)
+            .map(|offset| local_day_start_utc(first + Duration::days(offset as i64)).timestamp())
             .collect();
-        Self { first, starts }
+        Self {
+            first,
+            days: days - 1,
+            epochs,
+        }
     }
 
     /// 窗口里有几天。
     pub(super) fn len(&self) -> usize {
-        self.starts.len() - 1
+        self.days
     }
 
     /// 第 `index` 天的日期（`YYYY-MM-DD`）。
@@ -595,29 +613,21 @@ impl LocalDayBuckets {
             .to_string()
     }
 
-    /// 这个时刻落在窗口里第几天；不在窗口里、或者认不出就是 None。
+    /// 这个时刻落在窗口里第几天；不在窗口里就是 None。
     /// `cursor` 是上一行落在第几天：行按时刻升序来，指针只往前走。
-    pub(super) fn day_of(&self, timestamp: &str, cursor: &mut usize) -> Option<usize> {
+    pub(super) fn day_of_epoch(&self, epoch_seconds: i64, cursor: &mut usize) -> Option<usize> {
         let days = self.len();
-        if !canonical_utc(timestamp) {
-            let day = super::ai_export::local_day_of_stored(timestamp)?;
-            let date = NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()?;
-            let index = usize::try_from((date - self.first).num_days()).ok()?;
-            return (index < days).then_some(index);
-        }
-        if timestamp < self.starts[0].as_str() || timestamp >= self.starts[days].as_str() {
+        if epoch_seconds < self.epochs[0] || epoch_seconds >= self.epochs[days] {
             return None;
         }
-        while *cursor + 1 < days && timestamp >= self.starts[*cursor + 1].as_str() {
+        while *cursor + 1 < days && epoch_seconds >= self.epochs[*cursor + 1] {
             *cursor += 1;
         }
         // 万一行不是升序（不该发生）：指针不倒退，退回二分查找。
-        Some(if timestamp >= self.starts[*cursor].as_str() {
+        Some(if epoch_seconds >= self.epochs[*cursor] {
             *cursor
         } else {
-            self.starts
-                .partition_point(|start| start.as_str() <= timestamp)
-                - 1
+            self.epochs.partition_point(|start| *start <= epoch_seconds) - 1
         })
     }
 }

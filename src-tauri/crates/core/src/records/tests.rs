@@ -120,12 +120,7 @@ fn seeded() -> Database {
         )
         .unwrap();
     }
-    for table in [
-        "workouts",
-        "sleep_sessions",
-        "metric_samples",
-        "daily_metrics",
-    ] {
+    for table in ["workouts", "sleep_sessions", "daily_metrics"] {
         db.conn
             .execute(
                 &format!("UPDATE {table} SET provider = 'official' WHERE raw_record_id = ?1"),
@@ -133,6 +128,14 @@ fn seeded() -> Database {
             )
             .unwrap();
     }
+    db.conn
+        .execute(
+            "UPDATE samples
+             SET provider_id = (SELECT id FROM providers WHERE name = 'official')
+             WHERE raw_record_id = ?1",
+            [official_raw],
+        )
+        .unwrap();
     db
 }
 
@@ -368,7 +371,15 @@ fn hourly_provenance_uses_the_export_device_bucket_and_actual_inputs() {
             .unwrap();
         db.conn
             .execute(
-                "UPDATE metric_samples SET device_id = ?1 WHERE provider = ?2",
+                "INSERT OR IGNORE INTO device_names(name) VALUES(?1)",
+                [&alias],
+            )
+            .unwrap();
+        db.conn
+            .execute(
+                "UPDATE samples
+                 SET device_key = (SELECT id FROM device_names WHERE name = ?1)
+                 WHERE provider_id = (SELECT id FROM providers WHERE name = ?2)",
                 rusqlite::params![alias, provider],
             )
             .unwrap();

@@ -181,13 +181,15 @@ fn unstrap_health_only_fills_gaps_survives_retention_and_undoes_with_the_batch()
     let minute = chrono::Duration::minutes(1);
     let day = chrono::Duration::days(1);
     // 本机（Zepp 同步来的）已有：这一分钟的心率、11-15 的静息心率、头一晚的睡眠。
-    db.conn
-        .execute(
-            "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope, device_id)
-             VALUES('heart_rate', ?1, 60, 'bpm', 'device', 'band')",
-            [t.to_rfc3339()],
-        )
-        .unwrap();
+    db.insert_metric_sample(&MetricSample {
+        metric: "heart_rate".into(),
+        timestamp: t,
+        value: 60.0,
+        unit: "bpm".into(),
+        source_scope: SourceScope::Device,
+        device_id: Some("band".into()),
+    })
+    .unwrap();
     db.conn
         .execute(
             "INSERT INTO daily_metrics(date, metric, value, unit, source_scope, device_id)
@@ -281,13 +283,15 @@ fn unstrap_health_only_fills_gaps_survives_retention_and_undoes_with_the_batch()
 fn imported_heart_rate_does_not_count_as_the_newest_cloud_sample() {
     use crate::import::unstrap_health::{HealthSample, ParsedHealth};
     let db = Database::in_memory().unwrap();
-    db.conn
-        .execute(
-            "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope, device_id)
-             VALUES('heart_rate', ?1, 60, 'bpm', 'device', 'band')",
-            [ts().to_rfc3339()],
-        )
-        .unwrap();
+    db.insert_metric_sample(&MetricSample {
+        metric: "heart_rate".into(),
+        timestamp: ts(),
+        value: 60.0,
+        unit: "bpm".into(),
+        source_scope: SourceScope::Device,
+        device_id: Some("band".into()),
+    })
+    .unwrap();
     let later = ts() + chrono::Duration::days(3);
     let parsed = ParsedFile {
         health: Some(ParsedHealth {

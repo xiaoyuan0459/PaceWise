@@ -12,6 +12,8 @@ use super::*;
 
 use rusqlite::OptionalExtension;
 
+use std::hash::{Hash, Hasher};
+
 impl Database {
     /// `sqlite_master` 里这个关系是什么：`table` / `view` / 不存在。
     ///
@@ -30,6 +32,191 @@ impl Database {
 
     fn table_exists(conn: &Connection, name: &str) -> Result<bool> {
         Ok(Self::relation_kind(conn, name)?.as_deref() == Some("table"))
+    }
+
+    /// v56 迁移的逐行摘要。行序无关，只用来证明旧表和新表装的是同一批样本。
+    #[allow(clippy::too_many_arguments)]
+    fn sample_row_digest(
+        metric: &str,
+        unit: &str,
+        scope: &str,
+        device: &str,
+        provider: &str,
+        value: f64,
+        epoch_seconds: i64,
+        sub_nanos: u32,
+        raw_record_id: Option<i64>,
+        account_id: Option<&str>,
+        import_batch_id: Option<i64>,
+    ) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        metric.hash(&mut hasher);
+        unit.hash(&mut hasher);
+        scope.hash(&mut hasher);
+        device.hash(&mut hasher);
+        provider.hash(&mut hasher);
+        value.to_bits().hash(&mut hasher);
+        epoch_seconds.hash(&mut hasher);
+        sub_nanos.hash(&mut hasher);
+        raw_record_id.hash(&mut hasher);
+        account_id.hash(&mut hasher);
+        import_batch_id.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn legacy_metric_samples_digest(&self) -> Result<(u64, u64, i64)> {
+        let mut stmt = self.conn.prepare(
+            "SELECT metric, unit, source_scope, COALESCE(device_id, ''), provider, value,
+                    timestamp, raw_record_id, account_id, import_batch_id
+             FROM metric_samples",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut sum = 0u64;
+        let mut xor = 0u64;
+        let mut count = 0i64;
+        while let Some(row) = rows.next()? {
+            let timestamp: String = row.get(6)?;
+            let parsed = DateTime::parse_from_rfc3339(&timestamp).map_err(|error| {
+                ZeppBridgeError::ParseError(format!(
+                    "metric_samples.timestamp 无法解析（{timestamp}）：{error}"
+                ))
+            })?;
+            let digest = Self::sample_row_digest(
+                &row.get::<_, String>(0)?,
+                &row.get::<_, String>(1)?,
+                &row.get::<_, String>(2)?,
+                &row.get::<_, String>(3)?,
+                &row.get::<_, String>(4)?,
+                row.get::<_, f64>(5)?,
+                parsed.timestamp(),
+                parsed.timestamp_subsec_nanos(),
+                row.get(7)?,
+                row.get::<_, Option<String>>(8)?.as_deref(),
+                row.get(9)?,
+            );
+            sum = sum.wrapping_add(digest);
+            xor ^= digest.rotate_left(17);
+            count += 1;
+        }
+        Ok((sum, xor, count))
+    }
+
+    fn compact_metric_samples_digest(&self) -> Result<(u64, u64, i64)> {
+        let mut stmt = self.conn.prepare(
+            "SELECT mn.name, un.name, sc.name, dv.name, pv.name, s.value,
+                    s.epoch_seconds, s.sub_nanos, s.raw_record_id, s.account_id,
+                    s.import_batch_id
+             FROM samples s
+             JOIN metric_names mn ON mn.id = s.metric_id
+             JOIN metric_units un ON un.id = s.unit_id
+             JOIN source_scopes sc ON sc.id = s.scope_id
+             JOIN device_names dv ON dv.id = s.device_key
+             JOIN providers pv ON pv.id = s.provider_id",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut sum = 0u64;
+        let mut xor = 0u64;
+        let mut count = 0i64;
+        while let Some(row) = rows.next()? {
+            let digest = Self::sample_row_digest(
+                &row.get::<_, String>(0)?,
+                &row.get::<_, String>(1)?,
+                &row.get::<_, String>(2)?,
+                &row.get::<_, String>(3)?,
+                &row.get::<_, String>(4)?,
+                row.get::<_, f64>(5)?,
+                row.get::<_, i64>(6)?,
+                row.get::<_, i64>(7)? as u32,
+                row.get(8)?,
+                row.get::<_, Option<String>>(9)?.as_deref(),
+                row.get(10)?,
+            );
+            sum = sum.wrapping_add(digest);
+            xor ^= digest.rotate_left(17);
+            count += 1;
+        }
+        Ok((sum, xor, count))
+    }
+
+    fn dictionary_map(&self, table: &str) -> Result<std::collections::HashMap<String, i64>> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("SELECT name, id FROM {table}"))?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?;
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
+    }
+
+    /// 时间戳带微秒/纳秒时 SQL 侧取不到完整精度，退回逐行解析。
+    /// 只用于极少数历史库；常规迁移走一条 `INSERT ... SELECT`。
+    fn copy_metric_samples_row_by_row(&self) -> Result<()> {
+        let metrics = self.dictionary_map("metric_names")?;
+        let units = self.dictionary_map("metric_units")?;
+        let scopes = self.dictionary_map("source_scopes")?;
+        let devices = self.dictionary_map("device_names")?;
+        let providers = self.dictionary_map("providers")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT metric, timestamp, value, unit, source_scope, device_id,
+                    raw_record_id, provider, account_id, import_batch_id
+             FROM metric_samples ORDER BY id",
+        )?;
+        let mut insert = self.conn.prepare_cached(
+            "INSERT INTO samples
+                (metric_id, epoch_seconds, sub_nanos, unit_id, scope_id, device_key,
+                 value, provider_id, account_id, import_batch_id, raw_record_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT DO UPDATE SET
+                value = excluded.value,
+                raw_record_id = COALESCE(excluded.raw_record_id, samples.raw_record_id)",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let metric: String = row.get(0)?;
+            let timestamp: String = row.get(1)?;
+            let value: f64 = row.get(2)?;
+            let unit: String = row.get(3)?;
+            let scope: String = row.get(4)?;
+            let device: Option<String> = row.get(5)?;
+            let raw_record_id: Option<i64> = row.get(6)?;
+            let provider: String = row.get(7)?;
+            let account_id: Option<String> = row.get(8)?;
+            let import_batch_id: Option<i64> = row.get(9)?;
+            let parsed = DateTime::parse_from_rfc3339(&timestamp).map_err(|error| {
+                ZeppBridgeError::ParseError(format!(
+                    "metric_samples.timestamp 无法解析（{timestamp}）：{error}"
+                ))
+            })?;
+            let device_name = device.unwrap_or_default();
+            let lookup = |map: &std::collections::HashMap<String, i64>, name: &str| {
+                map.get(name).copied().ok_or_else(|| {
+                    ZeppBridgeError::DataUnavailable(format!("v56 迁移缺少字典项：{name}"))
+                })
+            };
+            insert.execute(params![
+                lookup(&metrics, &metric)?,
+                parsed.timestamp(),
+                parsed.timestamp_subsec_nanos(),
+                lookup(&units, &unit)?,
+                lookup(&scopes, &scope)?,
+                lookup(&devices, &device_name)?,
+                if value.is_finite()
+                    && value.fract() == 0.0
+                    && value >= i64::MIN as f64
+                    && value <= i64::MAX as f64
+                {
+                    rusqlite::types::Value::Integer(value as i64)
+                } else {
+                    rusqlite::types::Value::Real(value)
+                },
+                lookup(&providers, &provider)?,
+                account_id,
+                import_batch_id,
+                raw_record_id,
+            ])?;
+        }
+        Ok(())
     }
 
     pub(super) fn reject_newer_schema(conn: &Connection) -> Result<()> {
@@ -263,8 +450,9 @@ impl Database {
 
         // C9: ancient libraries can carry duplicate metric_samples that make
         // the historical unique-index CREATE below fail. Dedupe first; do not
-        // rewrite that published DDL.
-        if version < 28 && Self::table_exists(&self.conn, "metric_samples")? {
+        // rewrite that published DDL. v56 也要按同一个键去重后才能搬进
+        // `samples` 的主键，所以在旧表还在时（<56）都先清理一遍。
+        if version < 56 && Self::table_exists(&self.conn, "metric_samples")? {
             self.conn.execute_batch(
                 "DELETE FROM metric_samples
                  WHERE id NOT IN (
@@ -1739,6 +1927,186 @@ impl Database {
         self.conn.execute_batch("PRAGMA user_version = 55;")?;
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(55, ?1)",
+            [Utc::now().to_rfc3339()],
+        )?;
+        // v56：`metric_samples` 从「一行一条样本、时间是 RFC3339 文本」换成
+        // 紧凑表 `samples`（WITHOUT ROWID，整数 metric/unit/scope 字典，时间拆成
+        // epoch 秒 + 纳秒，值用 NUMERIC 亲和让整数只占 1-2 字节）。旧表替换成
+        // 同名只读视图，冷路径和诊断仍能按旧列名读；写路径全部改到 `samples`。
+        if version < 56 {
+            self.conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS metric_names (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
+                 );
+                 CREATE TABLE IF NOT EXISTS metric_units (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
+                 );
+                 CREATE TABLE IF NOT EXISTS source_scopes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
+                 );
+                 CREATE TABLE IF NOT EXISTS providers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
+                 );
+                 CREATE TABLE IF NOT EXISTS device_names (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE
+                 );
+                 INSERT OR IGNORE INTO source_scopes(id, name) VALUES
+                    (1, 'unknown'), (2, 'device'), (3, 'user_fused');
+                 INSERT OR IGNORE INTO providers(id, name) VALUES
+                    (1, 'legacy'), (2, 'official');
+                 INSERT OR IGNORE INTO device_names(id, name) VALUES (1, '');
+                 CREATE TABLE IF NOT EXISTS samples (
+                    metric_id INTEGER NOT NULL REFERENCES metric_names(id),
+                    epoch_seconds INTEGER NOT NULL,
+                    sub_nanos INTEGER NOT NULL DEFAULT 0,
+                    unit_id INTEGER NOT NULL REFERENCES metric_units(id),
+                    scope_id INTEGER NOT NULL REFERENCES source_scopes(id),
+                    device_key INTEGER NOT NULL DEFAULT 1 REFERENCES device_names(id),
+                    value NUMERIC NOT NULL,
+                    provider_id INTEGER NOT NULL DEFAULT 1 REFERENCES providers(id),
+                    account_id TEXT,
+                    import_batch_id INTEGER,
+                    raw_record_id INTEGER REFERENCES raw_records(id),
+                    PRIMARY KEY (metric_id, epoch_seconds, sub_nanos,
+                                 unit_id, scope_id, device_key)
+                 ) WITHOUT ROWID;
+                 CREATE INDEX IF NOT EXISTS idx_samples_raw
+                    ON samples(raw_record_id) WHERE raw_record_id IS NOT NULL;
+                 CREATE INDEX IF NOT EXISTS idx_samples_import
+                    ON samples(import_batch_id) WHERE import_batch_id IS NOT NULL;",
+            )?;
+            if Self::table_exists(&self.conn, "metric_samples")? {
+                // 旧库若曾缺唯一索引，可能留下重复键；保留最早的那一行。
+                self.conn.execute_batch(
+                    "DELETE FROM metric_samples
+                     WHERE id NOT IN (
+                         SELECT MIN(id) FROM metric_samples
+                         GROUP BY metric, timestamp, unit, source_scope, COALESCE(device_id, '')
+                     );",
+                )?;
+                let dangling: i64 = self.conn.query_row(
+                    "SELECT COUNT(*) FROM metric_samples m
+                     WHERE m.raw_record_id IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM raw_records r WHERE r.id = m.raw_record_id)",
+                    [],
+                    |row| row.get(0),
+                )?;
+                if dangling > 0 {
+                    return Err(ZeppBridgeError::DataUnavailable(format!(
+                        "v56 迁移中止：metric_samples 有 {dangling} 条悬空的 raw_record_id"
+                    )));
+                }
+                self.conn.execute_batch(
+                    "INSERT OR IGNORE INTO metric_names(name)
+                        SELECT DISTINCT metric FROM metric_samples;
+                     INSERT OR IGNORE INTO metric_units(name)
+                        SELECT DISTINCT unit FROM metric_samples;
+                     INSERT OR IGNORE INTO source_scopes(name)
+                        SELECT DISTINCT source_scope FROM metric_samples;
+                     INSERT OR IGNORE INTO providers(name)
+                        SELECT DISTINCT provider FROM metric_samples;
+                     INSERT OR IGNORE INTO device_names(name)
+                        SELECT DISTINCT COALESCE(device_id, '') FROM metric_samples;",
+                )?;
+                let odd_precision: i64 = self.conn.query_row(
+                    "SELECT COUNT(*) FROM metric_samples
+                     WHERE length(timestamp) NOT IN (25, 29)",
+                    [],
+                    |row| row.get(0),
+                )?;
+                if odd_precision == 0 {
+                    self.conn.execute_batch(
+                        "INSERT INTO samples
+                            (metric_id, epoch_seconds, sub_nanos, unit_id, scope_id,
+                             device_key, value, provider_id, account_id,
+                             import_batch_id, raw_record_id)
+                         SELECT mn.id,
+                                CAST(strftime('%s', m.timestamp) AS INTEGER),
+                                CASE WHEN length(m.timestamp) = 29
+                                     THEN CAST(substr(strftime('%f', m.timestamp), 4, 3) AS INTEGER)
+                                          * 1000000
+                                     ELSE 0 END,
+                                un.id, sc.id, dv.id,
+                                CASE WHEN m.value = CAST(m.value AS INTEGER)
+                                     THEN CAST(m.value AS INTEGER) ELSE m.value END,
+                                pv.id, m.account_id, m.import_batch_id, m.raw_record_id
+                         FROM metric_samples m
+                         JOIN metric_names mn ON mn.name = m.metric
+                         JOIN metric_units un ON un.name = m.unit
+                         JOIN source_scopes sc ON sc.name = m.source_scope
+                         JOIN device_names dv ON dv.name = COALESCE(m.device_id, '')
+                         JOIN providers pv ON pv.name = m.provider;",
+                    )?;
+                } else {
+                    self.copy_metric_samples_row_by_row()?;
+                }
+                let old_count: i64 =
+                    self.conn
+                        .query_row("SELECT COUNT(*) FROM metric_samples", [], |row| row.get(0))?;
+                let new_count: i64 =
+                    self.conn
+                        .query_row("SELECT COUNT(*) FROM samples", [], |row| row.get(0))?;
+                let old_digest = self.legacy_metric_samples_digest()?;
+                let new_digest = self.compact_metric_samples_digest()?;
+                if old_count != new_count || old_digest != new_digest {
+                    return Err(ZeppBridgeError::DataUnavailable(format!(
+                        "v56 迁移校验失败：旧表 {old_count} 行，新表 {new_count} 行"
+                    )));
+                }
+                let foreign_key_errors: i64 = self.conn.query_row(
+                    "SELECT COUNT(*) FROM pragma_foreign_key_check('samples')",
+                    [],
+                    |row| row.get(0),
+                )?;
+                if foreign_key_errors > 0 {
+                    return Err(ZeppBridgeError::DataUnavailable(format!(
+                        "v56 迁移校验失败：samples 有 {foreign_key_errors} 条外键冲突"
+                    )));
+                }
+                self.conn.execute_batch(
+                    "DROP TABLE metric_samples;
+                     CREATE VIEW metric_samples AS
+                     SELECT
+                        mn.name AS metric,
+                        strftime('%Y-%m-%dT%H:%M:%S', s.epoch_seconds, 'unixepoch')
+                        || CASE
+                             WHEN s.sub_nanos = 0 THEN '+00:00'
+                             WHEN s.sub_nanos % 1000000 = 0
+                                  THEN printf('.%03d+00:00', s.sub_nanos / 1000000)
+                             WHEN s.sub_nanos % 1000 = 0
+                                  THEN printf('.%06d+00:00', s.sub_nanos / 1000)
+                             ELSE printf('.%09d+00:00', s.sub_nanos)
+                           END AS timestamp,
+                        s.value AS value,
+                        un.name AS unit,
+                        sc.name AS source_scope,
+                        CASE WHEN dv.name = '' THEN NULL ELSE dv.name END AS device_id,
+                        s.raw_record_id AS raw_record_id,
+                        pv.name AS provider,
+                        s.account_id AS account_id,
+                        s.import_batch_id AS import_batch_id
+                     FROM samples s
+                     JOIN metric_names mn ON mn.id = s.metric_id
+                     JOIN metric_units un ON un.id = s.unit_id
+                     JOIN source_scopes sc ON sc.id = s.scope_id
+                     JOIN device_names dv ON dv.id = s.device_key
+                     JOIN providers pv ON pv.id = s.provider_id;",
+                )?;
+            }
+            self.conn.execute(
+                "INSERT OR REPLACE INTO app_meta(key, value, updated_at)
+                 VALUES(?1, '1', ?2)",
+                params![STORAGE_VACUUM_PENDING_KEY, Utc::now().to_rfc3339()],
+            )?;
+        }
+        self.conn.execute_batch("PRAGMA user_version = 56;")?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(56, ?1)",
             [Utc::now().to_rfc3339()],
         )?;
         self.ensure_cloud_sync_metadata()?;

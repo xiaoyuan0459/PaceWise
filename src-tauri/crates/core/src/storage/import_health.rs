@@ -13,6 +13,7 @@ use rusqlite::params;
 use super::Database;
 use crate::import::unstrap_health::{HealthSample, ParsedHealth, UNSTRAP_DEVICE};
 use crate::models::error::Result;
+use crate::models::{MetricSample, SourceScope};
 
 /// 一批健康数据补进来多少、因为本机已有跳过多少。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +53,7 @@ impl Database {
         let mut metrics: Vec<&'static str> = health.samples.iter().map(|s| s.metric).collect();
         metrics.sort_unstable();
         metrics.dedup();
+        let mut dictionary = super::writes::SampleDictionary::load(&self.conn)?;
         for metric in metrics {
             let mut of: Vec<&HealthSample> = health
                 .samples
@@ -63,28 +65,23 @@ impl Database {
                 continue;
             };
             let mut taken = self.sample_minutes(metric, first.timestamp, last.timestamp)?;
-            let mut insert = self.conn.prepare_cached(
-                "INSERT OR IGNORE INTO metric_samples
-                    (metric, timestamp, value, unit, source_scope, device_id, raw_record_id, import_batch_id)
-                 VALUES (?1, ?2, ?3, ?4, 'device', ?5, NULL, ?6)",
-            )?;
             for sample in of {
                 if !taken.insert(minute(sample.timestamp)) {
                     added.skipped += 1;
                     continue;
                 }
-                let changed = insert.execute(params![
-                    sample.metric,
-                    sample.timestamp.to_rfc3339(),
-                    sample.value,
-                    sample.unit,
-                    UNSTRAP_DEVICE,
-                    batch_id,
-                ])?;
-                if changed == 0 {
-                    added.skipped += 1;
-                } else {
+                let row = MetricSample {
+                    metric: sample.metric.to_string(),
+                    timestamp: sample.timestamp,
+                    value: sample.value,
+                    unit: sample.unit.to_string(),
+                    source_scope: SourceScope::Device,
+                    device_id: Some(UNSTRAP_DEVICE.to_string()),
+                };
+                if dictionary.insert_if_absent(&self.conn, &row, batch_id)? {
                     added.samples += 1;
+                } else {
+                    added.skipped += 1;
                 }
             }
         }
@@ -143,7 +140,7 @@ impl Database {
         Ok(added)
     }
 
-    /// 本机某个指标在这段时间里已经有样本的分钟。时间按字符串范围先粗筛（多放一天），再逐条解析。
+    /// 本机某个指标在这段时间里已经有样本的分钟。按整数时间范围粗筛，多放一天。
     fn sample_minutes(
         &self,
         metric: &str,
@@ -151,22 +148,21 @@ impl Database {
         to: DateTime<Utc>,
     ) -> Result<HashSet<i64>> {
         let mut stmt = self.conn.prepare(
-            "SELECT timestamp FROM metric_samples
-             WHERE metric = ?1 AND timestamp >= ?2 AND timestamp <= ?3",
+            "SELECT epoch_seconds FROM samples
+             WHERE metric_id = (SELECT id FROM metric_names WHERE name = ?1)
+               AND epoch_seconds >= ?2 AND epoch_seconds <= ?3",
         )?;
         let rows = stmt.query_map(
             params![
                 metric,
-                (from - Duration::days(1)).to_rfc3339(),
-                (to + Duration::days(1)).to_rfc3339()
+                (from - Duration::days(1)).timestamp(),
+                (to + Duration::days(1)).timestamp()
             ],
-            |row| row.get::<_, String>(0),
+            |row| row.get::<_, i64>(0),
         )?;
         let mut minutes = HashSet::new();
-        for text in rows {
-            if let Some(at) = parse_time(&text?) {
-                minutes.insert(minute(at));
-            }
+        for seconds in rows {
+            minutes.insert(seconds?.div_euclid(60));
         }
         Ok(minutes)
     }
@@ -210,7 +206,7 @@ impl Database {
             )?;
         }
         let mut removed = 0;
-        for table in ["sleep_sessions", "metric_samples", "daily_metrics"] {
+        for table in ["sleep_sessions", "samples", "daily_metrics"] {
             removed += self.conn.execute(
                 &format!("DELETE FROM {table} WHERE import_batch_id = ?1"),
                 [batch_id],

@@ -753,8 +753,8 @@ fn a_single_workout_export_carries_only_that_workout() {
     assert_eq!(export["scope"]["workout_id"], "target-workout");
 }
 
-/// H1 回归守护：样本查询必须走 uq_metric_sample_key，而不是全表扫。
-/// 哪天把 `metric IN` 改丢了，这里立刻红——两种 scope 形态都要查。
+/// H1 回归守护：样本查询必须走 `samples` 的主键前缀，而不是全表扫。
+/// 哪天把 `metric_id IN` 改丢了，这里立刻红——两种 scope 形态都要查。
 #[test]
 fn ai_export_samples_where_tail_seeks_the_metric_timestamp_index() {
     let db = Database::in_memory().unwrap();
@@ -763,7 +763,7 @@ fn ai_export_samples_where_tail_seeks_the_metric_timestamp_index() {
         let mut stmt = db
             .conn
             .prepare(&format!(
-                "EXPLAIN QUERY PLAN SELECT metric FROM metric_samples WHERE {tail}"
+                "EXPLAIN QUERY PLAN SELECT metric_id FROM samples WHERE {tail}"
             ))
             .unwrap();
         // EXPLAIN 也要把参数绑齐（workout 形态 3+2 个，日期区间 3+4
@@ -778,15 +778,11 @@ fn ai_export_samples_where_tail_seeks_the_metric_timestamp_index() {
             .unwrap()
             .join("\n");
         assert!(
-            plan.contains("SEARCH metric_samples"),
-            "single_workout={single_workout} 必须走索引:\n{plan}"
+            plan.contains("SEARCH samples USING PRIMARY KEY"),
+            "single_workout={single_workout} 必须走主键:\n{plan}"
         );
         assert!(
-            plan.contains("uq_metric_sample_key"),
-            "single_workout={single_workout} 应当用 uq 前导列:\n{plan}"
-        );
-        assert!(
-            !plan.contains("SCAN metric_samples"),
+            !plan.contains("SCAN samples"),
             "single_workout={single_workout} 不允许全表扫:\n{plan}"
         );
     }

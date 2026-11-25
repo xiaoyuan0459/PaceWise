@@ -77,22 +77,35 @@ impl Database {
         }
 
         let (utc_lower, utc_upper) = utc_bounds_or_unbounded(start, end);
-        let mut stmt = self.conn.prepare(
-            "SELECT date(timestamp, 'localtime'), CAST(strftime('%H', timestamp, 'localtime') AS INTEGER), MAX(value)
-             FROM metric_samples
-             WHERE metric = 'steps_hourly' AND timestamp >= ?3 AND timestamp < ?4
-               AND date(timestamp, 'localtime') BETWEEN ?1 AND ?2
-             GROUP BY 1, 2 ORDER BY 1, 2",
-        )?;
-        let official = stmt
-            .query_map(params![start, end, utc_lower, utc_upper], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, f64>(2)?,
-                ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let (lower_epoch, upper_epoch) = (
+            epoch_of_utc_bound(&utc_lower).unwrap_or(i64::MIN),
+            epoch_of_utc_bound(&utc_upper).unwrap_or(i64::MAX),
+        );
+        let official = match lookup_dictionary_id(&self.conn, "metric_names", "steps_hourly")? {
+            Some(metric_id) => {
+                let mut stmt = self.conn.prepare(
+                    "SELECT date(epoch_seconds, 'unixepoch', 'localtime'),
+                            CAST(strftime('%H', epoch_seconds, 'unixepoch', 'localtime') AS INTEGER),
+                            MAX(value)
+                     FROM samples
+                     WHERE metric_id = ?5 AND epoch_seconds >= ?3 AND epoch_seconds < ?4
+                       AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?1 AND ?2
+                     GROUP BY 1, 2 ORDER BY 1, 2",
+                )?;
+                let mapped = stmt.query_map(
+                    params![start, end, lower_epoch, upper_epoch, metric_id],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, f64>(2)?,
+                        ))
+                    },
+                )?;
+                mapped.collect::<std::result::Result<Vec<_>, _>>()?
+            }
+            None => Vec::new(),
+        };
         for (date, hour, steps) in official {
             if legacy.contains_key(&date) {
                 continue;

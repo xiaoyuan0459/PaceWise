@@ -41,6 +41,9 @@ jobs:
       - name: Check version consistency
         run: node scripts/release/check-version-consistency.mjs
 
+      - name: Check storage write paths
+        run: node scripts/storage/check-legacy-writes.mjs
+
   app:
     name: Flutter app
     runs-on: ubuntu-latest

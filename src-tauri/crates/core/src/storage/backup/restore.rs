@@ -17,15 +17,7 @@ pub fn restore_preview(data_dir: &Path, id: &str) -> Result<RestorePreview> {
     };
     let mut current_table_counts = BTreeMap::new();
     if let Ok(db) = Database::open_read_only_any_version(database_path(data_dir)) {
-        for table in COUNTED_TABLES {
-            let count: i64 = db
-                .conn
-                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                    row.get(0)
-                })
-                .unwrap_or(0);
-            current_table_counts.insert(table.to_string(), count);
-        }
+        current_table_counts = counted_table_rows(&db.conn);
     }
     let blocker = if !verification.is_usable() {
         verification

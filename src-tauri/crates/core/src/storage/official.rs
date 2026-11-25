@@ -50,12 +50,10 @@ impl Database {
                     Normalizer::normalize_official_activity_hourly(payload)
                 };
                 self.conn.execute(
-                    "DELETE FROM metric_samples WHERE raw_record_id = ?1",
+                    "DELETE FROM samples WHERE raw_record_id = ?1",
                     [raw_record_id],
                 )?;
-                for row in &rows {
-                    self.insert_metric_sample_with_raw(row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&rows, Some(raw_record_id))?;
                 counts.primary_records = rows.len() as i64;
             }
             OfficialKind::ActivityDaily => {
@@ -84,12 +82,10 @@ impl Database {
                 let batch =
                     Normalizer::normalize_weight(&Normalizer::official_body_as_legacy(payload));
                 self.conn.execute(
-                    "DELETE FROM metric_samples WHERE raw_record_id = ?1",
+                    "DELETE FROM samples WHERE raw_record_id = ?1",
                     [raw_record_id],
                 )?;
-                for row in &batch.metric_samples {
-                    self.insert_metric_sample_with_raw(row, Some(raw_record_id))?;
-                }
+                self.insert_metric_samples_with_raw(&batch.metric_samples, Some(raw_record_id))?;
                 counts.primary_records = batch.metric_samples.len() as i64;
             }
             OfficialKind::Sports => {
@@ -166,17 +162,17 @@ impl Database {
              WHERE id = ?1",
             params![raw_record_id, PROVIDER, Utc::now().to_rfc3339()],
         )?;
-        for table in [
-            "sleep_sessions",
-            "metric_samples",
-            "daily_metrics",
-            "workouts",
-        ] {
+        for table in ["sleep_sessions", "daily_metrics", "workouts"] {
             self.conn.execute(
                 &format!("UPDATE {table} SET provider = ?2 WHERE raw_record_id = ?1"),
                 params![raw_record_id, PROVIDER],
             )?;
         }
+        self.conn.execute(
+            "UPDATE samples SET provider_id = (SELECT id FROM providers WHERE name = ?2)
+             WHERE raw_record_id = ?1",
+            params![raw_record_id, PROVIDER],
+        )?;
         Ok(())
     }
 

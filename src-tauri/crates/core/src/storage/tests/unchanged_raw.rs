@@ -57,7 +57,7 @@ fn an_unchanged_sleep_payload_is_not_deleted_and_reinserted() {
     let record = band_record("2026-08-12");
     let (first_id, first) = db.persist_fetched_record(&record).unwrap();
     assert_eq!(first.primary_records, 1);
-    let samples = max_rowid(&db, "metric_samples");
+    let samples = db.count_metric_samples().unwrap();
     let sessions = max_rowid(&db, "sleep_sessions");
     assert!(samples >= 600, "手环心率应当落库");
 
@@ -66,17 +66,37 @@ fn an_unchanged_sleep_payload_is_not_deleted_and_reinserted() {
     // 报告里的主计数照旧是睡眠段数，不因为跳过掉成 0。
     assert_eq!(second.primary_records, 1);
     assert_eq!(
-        max_rowid(&db, "metric_samples"),
+        db.count_metric_samples().unwrap(),
         samples,
         "手环心率不该删了重插"
     );
     assert_eq!(max_rowid(&db, "sleep_sessions"), sessions);
 
-    // 内容变了才重新派生。
+    // 内容变了才重新派生：同一个 uuid 下改一个心率值，库里应当看到新值。
     let mut changed = record.clone();
     changed.payload["data"][0]["uuid"] = serde_json::json!("band-changed");
+    let mut heart = vec![0_u8; 1440];
+    for (index, value) in heart.iter_mut().enumerate().take(600) {
+        *value = 50 + (index % 40) as u8;
+    }
+    heart[0] = 180;
+    changed.payload["data"][0]["data_hr"] =
+        serde_json::json!(base64::engine::general_purpose::STANDARD.encode(&heart));
     db.persist_fetched_record(&changed).unwrap();
-    assert!(max_rowid(&db, "metric_samples") > samples);
+    let rederived: i64 = db
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM samples WHERE value = 180",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(rederived, 1, "改过的心率值必须重新派生");
+    assert_eq!(
+        db.count_metric_samples().unwrap(),
+        samples,
+        "同一批键重新派生，样本数不变"
+    );
 }
 
 #[test]

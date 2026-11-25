@@ -2,6 +2,154 @@
 
 use super::*;
 
+/// 一次归一化里反复出现的名字：指标、单位、来源、设备、通道。
+///
+/// 字典只在一次归一化开始时加载一次，批内新出现的名字写回字典并更新缓存。
+/// 不做跨事务缓存：归一化回滚后刚插入的字典 id 会不存在。
+pub(super) struct SampleDictionary {
+    metrics: HashMap<String, i64>,
+    units: HashMap<String, i64>,
+    scopes: HashMap<String, i64>,
+    devices: HashMap<String, i64>,
+    providers: HashMap<String, i64>,
+}
+
+impl SampleDictionary {
+    pub(super) fn load(conn: &Connection) -> Result<Self> {
+        Ok(Self {
+            metrics: load_dictionary(conn, "metric_names")?,
+            units: load_dictionary(conn, "metric_units")?,
+            scopes: load_dictionary(conn, "source_scopes")?,
+            devices: load_dictionary(conn, "device_names")?,
+            providers: load_dictionary(conn, "providers")?,
+        })
+    }
+
+    pub(super) fn insert(
+        &mut self,
+        conn: &Connection,
+        sample: &MetricSample,
+        raw_record_id: Option<i64>,
+    ) -> Result<()> {
+        let mut statement = conn.prepare_cached(SAMPLE_INSERT_SQL)?;
+        self.insert_with(conn, &mut statement, sample, raw_record_id)
+    }
+
+    pub(super) fn insert_with(
+        &mut self,
+        conn: &Connection,
+        statement: &mut rusqlite::Statement<'_>,
+        sample: &MetricSample,
+        raw_record_id: Option<i64>,
+    ) -> Result<()> {
+        let device = sample.device_id.as_deref().unwrap_or("");
+        statement.execute(params![
+            dictionary_id(conn, "metric_names", &mut self.metrics, &sample.metric)?,
+            sample.timestamp.timestamp(),
+            sample.timestamp.timestamp_subsec_nanos(),
+            dictionary_id(conn, "metric_units", &mut self.units, &sample.unit)?,
+            dictionary_id(
+                conn,
+                "source_scopes",
+                &mut self.scopes,
+                sample.source_scope.as_str()
+            )?,
+            dictionary_id(conn, "device_names", &mut self.devices, device)?,
+            numeric_value(sample.value),
+            dictionary_id(conn, "providers", &mut self.providers, "legacy")?,
+            raw_record_id,
+        ])?;
+        Ok(())
+    }
+
+    /// 导入补空用：只在没有同键样本时写入。返回是否真的插入了。
+    pub(super) fn insert_if_absent(
+        &mut self,
+        conn: &Connection,
+        sample: &MetricSample,
+        import_batch_id: i64,
+    ) -> Result<bool> {
+        let device = sample.device_id.as_deref().unwrap_or("");
+        let changed = conn
+            .prepare_cached(
+                "INSERT INTO samples
+                    (metric_id, epoch_seconds, sub_nanos, unit_id, scope_id, device_key,
+                     value, provider_id, raw_record_id, import_batch_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)
+                 ON CONFLICT DO NOTHING",
+            )?
+            .execute(params![
+                dictionary_id(conn, "metric_names", &mut self.metrics, &sample.metric)?,
+                sample.timestamp.timestamp(),
+                sample.timestamp.timestamp_subsec_nanos(),
+                dictionary_id(conn, "metric_units", &mut self.units, &sample.unit)?,
+                dictionary_id(
+                    conn,
+                    "source_scopes",
+                    &mut self.scopes,
+                    sample.source_scope.as_str()
+                )?,
+                dictionary_id(conn, "device_names", &mut self.devices, device)?,
+                numeric_value(sample.value),
+                dictionary_id(conn, "providers", &mut self.providers, "legacy")?,
+                import_batch_id,
+            ])?;
+        Ok(changed > 0)
+    }
+}
+
+const SAMPLE_INSERT_SQL: &str = "INSERT INTO samples
+        (metric_id, epoch_seconds, sub_nanos, unit_id, scope_id, device_key,
+         value, provider_id, raw_record_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+     ON CONFLICT DO UPDATE SET
+        value = excluded.value,
+        raw_record_id = COALESCE(excluded.raw_record_id, samples.raw_record_id)";
+
+fn load_dictionary(conn: &Connection, table: &str) -> Result<HashMap<String, i64>> {
+    let mut stmt = conn.prepare(&format!("SELECT name, id FROM {table}"))?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })?;
+    rows.collect::<std::result::Result<_, _>>()
+        .map_err(Into::into)
+}
+
+fn dictionary_id(
+    conn: &Connection,
+    table: &str,
+    cache: &mut HashMap<String, i64>,
+    name: &str,
+) -> Result<i64> {
+    if let Some(id) = cache.get(name) {
+        return Ok(*id);
+    }
+    conn.execute(
+        &format!("INSERT OR IGNORE INTO {table}(name) VALUES(?1)"),
+        [name],
+    )?;
+    let id = conn.query_row(
+        &format!("SELECT id FROM {table} WHERE name = ?1"),
+        [name],
+        |row| row.get(0),
+    )?;
+    cache.insert(name.to_string(), id);
+    Ok(id)
+}
+
+/// 整数样本按 i64 绑定，SQLite 只存 1-2 字节；非整数仍是 f64。读取时统一按 f64。
+fn numeric_value(value: f64) -> rusqlite::types::Value {
+    if value.is_finite()
+        && value.fract() == 0.0
+        && value >= i64::MIN as f64
+        && value <= i64::MAX as f64
+    {
+        rusqlite::types::Value::Integer(value as i64)
+    } else {
+        rusqlite::types::Value::Real(value)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct StoredWorkoutType {
     pub(super) normalized_type: String,
@@ -115,31 +263,28 @@ impl Database {
         self.insert_metric_sample_with_raw(sample, None)
     }
 
-    /// 逐行写，一次归一化动辄几千行，所以语句走连接的缓存：同一句 SQL 只解析一次。
+    /// 逐行写。字典在第一次写入时加载一次；批量路径用
+    /// [`Self::insert_metric_samples_with_raw`] 共用同一份字典。
     pub fn insert_metric_sample_with_raw(
         &self,
         sample: &MetricSample,
         raw_record_id: Option<i64>,
     ) -> Result<()> {
-        self.conn
-            .prepare_cached(
-                "INSERT INTO metric_samples
-                (metric, timestamp, value, unit, source_scope, device_id, raw_record_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT DO UPDATE SET
-                value = excluded.value,
-                source_scope = excluded.source_scope,
-                raw_record_id = COALESCE(excluded.raw_record_id, metric_samples.raw_record_id)",
-            )?
-            .execute(params![
-                sample.metric,
-                sample.timestamp.to_rfc3339(),
-                sample.value,
-                sample.unit,
-                sample.source_scope.as_str(),
-                sample.device_id,
-                raw_record_id,
-            ])?;
+        let mut dictionary = SampleDictionary::load(&self.conn)?;
+        dictionary.insert(&self.conn, sample, raw_record_id)
+    }
+
+    /// 一次归一化会产出几千行：共用一份字典、一条语句、一个事务。
+    pub fn insert_metric_samples_with_raw(
+        &self,
+        samples: &[MetricSample],
+        raw_record_id: Option<i64>,
+    ) -> Result<()> {
+        let mut dictionary = SampleDictionary::load(&self.conn)?;
+        let mut statement = self.conn.prepare_cached(SAMPLE_INSERT_SQL)?;
+        for sample in samples {
+            dictionary.insert_with(&self.conn, &mut statement, sample, raw_record_id)?;
+        }
         Ok(())
     }
 

@@ -4,7 +4,7 @@ use crate::models::{error::*, *};
 
 use crate::normalizer::Normalizer;
 
-use chrono::{DateTime, Duration, Local, NaiveDate, Utc};
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveDateTime, Utc};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 /// 当前 SQLite schema 版本（`PRAGMA user_version`）。加新版本只能追加迁移
 /// 步骤，不要改已有 DDL。
-pub const CURRENT_SCHEMA_VERSION: i64 = 55;
+pub const CURRENT_SCHEMA_VERSION: i64 = 56;
 
 /// 写进备份 manifest 的应用版本。Core 是独立 crate，用它自己的包版本。
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -96,6 +96,42 @@ const LAST_LOCAL_REPROCESS_AT_KEY: &str = "last_local_reprocess_at";
 const REPLAY_LAST_FAILURES_KEY: &str = "replay_last_failures";
 
 const RETENTION_DAYS_KEY: &str = "retention_days";
+
+/// 迁移或大批量删除之后，文件里的空闲页要等 VACUUM 才会真正释放。
+/// 这个标记由后台维护 worker 消费，打开数据库的线程不在这里做重活。
+pub(crate) const STORAGE_VACUUM_PENDING_KEY: &str = "storage_vacuum_pending";
+
+/// `samples` 把样本时刻存成 Unix 秒 + 纳秒；对外的时刻仍是 RFC3339 文本。
+/// `to_rfc3339()` 的排版（`+00:00` 结尾，0/3/6/9 位小数）与旧列和视图一致。
+pub(super) fn sample_timestamp_text(epoch_seconds: i64, sub_nanos: i64) -> String {
+    DateTime::from_timestamp(epoch_seconds, sub_nanos.clamp(0, 999_999_999) as u32)
+        .map(|at| at.to_rfc3339())
+        .unwrap_or_default()
+}
+
+/// 只读查字典 id。读路径不该往字典里插名字，查不到就是 `None`。
+///
+/// `table` 只接受本模块里的表名常量。
+pub(super) fn lookup_dictionary_id(
+    conn: &Connection,
+    table: &str,
+    name: &str,
+) -> Result<Option<i64>> {
+    conn.query_row(
+        &format!("SELECT id FROM {table} WHERE name = ?1"),
+        [name],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+/// `utc_bounds_or_unbounded` 给出的 UTC 宽限界（`YYYY-MM-DDTHH:MM:SS`）→ Unix 秒。
+pub(crate) fn epoch_of_utc_bound(value: &str) -> Option<i64> {
+    NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S")
+        .ok()
+        .map(|at| at.and_utc().timestamp())
+}
 
 const HISTORY_SYNC_DAYS_KEY: &str = "history_sync_days";
 

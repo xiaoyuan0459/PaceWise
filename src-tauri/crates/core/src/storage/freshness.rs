@@ -27,28 +27,32 @@ pub struct LocalCoverage {
 impl Database {
     pub fn heart_rate_series(&self, hours: i64) -> Result<Vec<HeartRatePoint>> {
         let hours = hours.clamp(1, 24 * 14);
-        let cutoff = (Utc::now() - chrono::Duration::hours(hours)).to_rfc3339();
+        let cutoff = (Utc::now() - chrono::Duration::hours(hours)).timestamp();
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", "heart_rate")?
+        else {
+            return Ok(Vec::new());
+        };
+        let user_fused = lookup_dictionary_id(&self.conn, "source_scopes", "user_fused")?;
+        let device = lookup_dictionary_id(&self.conn, "source_scopes", "device")?;
         // Two sources (band_data device rows, heartRate API user_fused
         // rows) can hold the same minute; collapse to one row per timestamp
         // preferring user_fused so charts never draw duplicate points.
         let mut stmt = self.conn.prepare(
-            "SELECT m.timestamp, m.value
-             FROM metric_samples m
-             WHERE m.metric = 'heart_rate' AND m.timestamp >= ?1
-               AND m.id = (
-                   SELECT id FROM metric_samples
-                   WHERE metric = 'heart_rate' AND timestamp = m.timestamp
-                   ORDER BY CASE source_scope
-                       WHEN 'user_fused' THEN 0
-                       WHEN 'device' THEN 1
-                       ELSE 2 END, id
-                   LIMIT 1)
-             ORDER BY m.timestamp ASC",
+            "SELECT epoch_seconds, sub_nanos, value FROM (
+                 SELECT epoch_seconds, sub_nanos, value,
+                        ROW_NUMBER() OVER (
+                            PARTITION BY epoch_seconds, sub_nanos
+                            ORDER BY CASE scope_id WHEN ?2 THEN 0 WHEN ?3 THEN 1 ELSE 2 END,
+                                     unit_id, device_key) AS rank
+                 FROM samples
+                 WHERE metric_id = ?1 AND epoch_seconds >= ?4
+             ) WHERE rank = 1
+             ORDER BY epoch_seconds ASC, sub_nanos ASC",
         )?;
-        let rows = stmt.query_map([cutoff], |row| {
+        let rows = stmt.query_map(params![metric_id, user_fused, device, cutoff], |row| {
             Ok(HeartRatePoint {
-                timestamp: row.get(0)?,
-                value: row.get(1)?,
+                timestamp: sample_timestamp_text(row.get(0)?, row.get(1)?),
+                value: row.get(2)?,
             })
         })?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
@@ -65,16 +69,19 @@ impl Database {
     /// 会让人以为那几个小时特别放松。
     pub fn stress_series(&self, hours: i64) -> Result<Vec<StressPoint>> {
         let hours = hours.clamp(1, 24 * 14);
-        let cutoff = (Utc::now() - chrono::Duration::hours(hours)).to_rfc3339();
+        let cutoff = (Utc::now() - chrono::Duration::hours(hours)).timestamp();
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", "stress")? else {
+            return Ok(Vec::new());
+        };
         let mut stmt = self.conn.prepare(
-            "SELECT timestamp, value FROM metric_samples
-             WHERE metric = 'stress' AND timestamp >= ?1
-             ORDER BY timestamp ASC",
+            "SELECT epoch_seconds, sub_nanos, value FROM samples
+             WHERE metric_id = ?1 AND epoch_seconds >= ?2
+             ORDER BY epoch_seconds ASC, sub_nanos ASC",
         )?;
-        let rows = stmt.query_map([cutoff], |row| {
+        let rows = stmt.query_map(params![metric_id, cutoff], |row| {
             Ok(StressPoint {
-                timestamp: row.get(0)?,
-                value: row.get(1)?,
+                timestamp: sample_timestamp_text(row.get(0)?, row.get(1)?),
+                value: row.get(2)?,
             })
         })?;
         rows.collect::<std::result::Result<Vec<_>, _>>()
@@ -106,18 +113,23 @@ impl Database {
             }
         }
 
+        // 从别的应用导入的不算「云端拉到哪了」：同步前的探测拿心率最新时刻比云端。
+        for metric in ["heart_rate", "hrv"] {
+            let newest = match lookup_dictionary_id(&self.conn, "metric_names", metric)? {
+                Some(metric_id) => self
+                    .conn
+                    .query_row(
+                        "SELECT MAX(epoch_seconds) FROM samples
+                         WHERE metric_id = ?1 AND import_batch_id IS NULL",
+                        [metric_id],
+                        |row| row.get::<_, Option<i64>>(0),
+                    )?
+                    .map(|seconds| sample_timestamp_text(seconds, 0)),
+                None => None,
+            };
+            freshness.entry(metric.into()).or_default().newest_sample_at = newest;
+        }
         for (stream, query) in [
-            (
-                "heart_rate",
-                "SELECT MAX(timestamp) FROM metric_samples
-                 WHERE metric = 'heart_rate' AND import_batch_id IS NULL",
-            ),
-            (
-                "hrv",
-                "SELECT MAX(timestamp) FROM metric_samples
-                 WHERE metric = 'hrv' AND import_batch_id IS NULL",
-            ),
-            // 从别的应用导入的不算「云端拉到哪了」：同步前的探测拿心率最新时刻比云端。
             (
                 "daily_summary",
                 "SELECT MAX(date) FROM daily_metrics WHERE import_batch_id IS NULL",
@@ -246,26 +258,20 @@ impl Database {
 
     /// 样本表里出现过的指标名，升序。
     ///
-    /// 手写的跳跃扫描：每一步在唯一索引 `(metric, timestamp, …)` 上找「比上一个
-    /// 大的下一个指标」，只做「指标个数 + 1」次索引查找。`SELECT DISTINCT`
-    /// 会把三十多万行的索引从头读到尾。
+    /// 字典表很小，逐个名字问一句「`samples` 里有没有这个指标」即可：
+    /// 每一次都是一次主键前缀查找，不再扫样本表。
     pub(super) fn sample_metric_names(&self) -> Result<Vec<String>> {
         let mut statement = self.conn.prepare_cached(
-            "SELECT metric FROM metric_samples WHERE metric > ?1 ORDER BY metric LIMIT 1",
+            "SELECT name FROM metric_names mn
+             WHERE EXISTS (SELECT 1 FROM samples s WHERE s.metric_id = mn.id)
+             ORDER BY name",
         )?;
-        let mut names = Vec::new();
-        let mut cursor = String::new();
-        while let Some(next) = statement
-            .query_row([&cursor], |row| row.get::<_, String>(0))
-            .optional()?
-        {
-            cursor.clone_from(&next);
-            names.push(next);
-        }
-        Ok(names)
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(Into::into)
     }
 
-    /// 整张样本表最早 / 最晚的时间戳，逐指标在索引两端各取一次。
+    /// 整张样本表最早 / 最晚的时间戳，逐指标在主键两端各取一次。
     /// 以前一句 `MIN(timestamp), MAX(timestamp)` 要扫完整个索引（真实库约 50 ms）。
     pub(super) fn sample_timestamp_bounds(&self) -> Result<(Option<String>, Option<String>)> {
         let mut low: Option<String> = None;
@@ -274,14 +280,18 @@ impl Database {
         // MIN 或 MAX」，写在同一句里就退化成把这个指标的所有行扫一遍。
         let mut first_of = self
             .conn
-            .prepare_cached("SELECT MIN(timestamp) FROM metric_samples WHERE metric = ?1")?;
+            .prepare_cached("SELECT MIN(epoch_seconds) FROM samples WHERE metric_id = ?1")?;
         let mut last_of = self
             .conn
-            .prepare_cached("SELECT MAX(timestamp) FROM metric_samples WHERE metric = ?1")?;
-        for metric in self.sample_metric_names()? {
-            let first: Option<String> = first_of.query_row([&metric], |row| row.get(0))?;
-            let last: Option<String> = last_of.query_row([&metric], |row| row.get(0))?;
+            .prepare_cached("SELECT MAX(epoch_seconds) FROM samples WHERE metric_id = ?1")?;
+        for name in self.sample_metric_names()? {
+            let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", &name)? else {
+                continue;
+            };
+            let first: Option<i64> = first_of.query_row([metric_id], |row| row.get(0))?;
+            let last: Option<i64> = last_of.query_row([metric_id], |row| row.get(0))?;
             if let Some(first) = first {
+                let first = sample_timestamp_text(first, 0);
                 if low
                     .as_deref()
                     .is_none_or(|current| first.as_str() < current)
@@ -290,6 +300,7 @@ impl Database {
                 }
             }
             if let Some(last) = last {
+                let last = sample_timestamp_text(last, 0);
                 if high
                     .as_deref()
                     .is_none_or(|current| last.as_str() > current)

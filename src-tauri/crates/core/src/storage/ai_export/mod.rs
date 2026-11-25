@@ -293,9 +293,9 @@ pub(in crate::storage) fn export_sample_matched_type(
 
 /// `build_ai_export` / `estimate_ai_export` 共用的 WHERE 尾巴。
 ///
-/// `metric IN` 是让 uq_metric_sample_key（前导列 metric）生效的关键：
+/// `metric_id IN` 让 `samples` 的主键前缀（`metric_id, epoch_seconds`）生效：
 /// 之前 WHERE 只带时间界，metric 谓词缺位，每次导出都是全表扫。参数排在
-/// IN 列表之后：单条运动取它的真实起止（运动可以跨过本地零点，右端
+/// 指标名列表之后：单条运动取它的真实起止（运动可以跨过本地零点，右端
 /// 用 `<=`），日期区间用 UTC 宽限界收敛、再以本地日谓词精修。
 pub(in crate::storage) fn ai_export_samples_where_tail(
     metric_count: usize,
@@ -309,14 +309,17 @@ pub(in crate::storage) fn ai_export_samples_where_tail(
     let lower = metric_count + 1;
     let upper = metric_count + 2;
     if single_workout {
-        format!("metric IN ({in_list}) AND timestamp >= ?{lower} AND timestamp <= ?{upper}")
+        format!(
+            "metric_id IN (SELECT id FROM metric_names WHERE name IN ({in_list}))
+             AND epoch_seconds >= ?{lower} AND epoch_seconds <= ?{upper}"
+        )
     } else {
         let day_start = metric_count + 3;
         let day_end = metric_count + 4;
         format!(
-            "metric IN ({in_list})
-               AND timestamp >= ?{lower} AND timestamp < ?{upper}
-               AND date(timestamp, 'localtime') BETWEEN ?{day_start} AND ?{day_end}"
+            "metric_id IN (SELECT id FROM metric_names WHERE name IN ({in_list}))
+               AND epoch_seconds >= ?{lower} AND epoch_seconds < ?{upper}
+               AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?{day_start} AND ?{day_end}"
         )
     }
 }
@@ -447,11 +450,11 @@ impl Database {
         Ok(analysis)
     }
 
-    /// 把勾选的导出类型展开成 `metric_samples` 里真实存在的指标名。
+    /// 把勾选的导出类型展开成 `samples` 里真实存在的指标名。
     ///
-    /// `SELECT DISTINCT metric` 只走 uq_metric_sample_key 的前导列（覆盖
-    /// 索引，行数等于指标名个数），换来主查询的 `metric IN (...)` ——这是
-    /// 让导出不再全表扫 metric_samples 的那一步。归型判定与行循环共用
+    /// 字典表本来就只有指标名那么多行；逐个名字问一句「样本表里有没有它」
+    /// 是一次主键前缀查找，不再扫样本表。换来主查询的 `metric_id IN (...)`，
+    /// 这是让导出不再全表扫 `samples` 的那一步。归型判定与行循环共用
     /// `export_sample_matched_type`；`single_workout` 在这里就把日级类型的
     /// 指标名排除掉，行循环里无需再判一次。
     pub(in crate::storage) fn export_sample_metric_names(
@@ -459,9 +462,11 @@ impl Database {
         selected: &BTreeSet<String>,
         single_workout: bool,
     ) -> Result<Vec<String>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT DISTINCT metric FROM metric_samples ORDER BY metric")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT name FROM metric_names mn
+             WHERE EXISTS (SELECT 1 FROM samples s WHERE s.metric_id = mn.id)
+             ORDER BY name",
+        )?;
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         let mut names = Vec::new();
         for row in rows {

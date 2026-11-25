@@ -328,19 +328,32 @@ impl Database {
     }
 
     pub(super) fn get_latest_heart_rate_sample(&self) -> Result<Option<(i32, String)>> {
-        let value: Option<(f64, String)> = self
+        let Some(metric_id) = lookup_dictionary_id(&self.conn, "metric_names", "heart_rate")?
+        else {
+            return Ok(None);
+        };
+        let user_fused = lookup_dictionary_id(&self.conn, "source_scopes", "user_fused")?;
+        let device = lookup_dictionary_id(&self.conn, "source_scopes", "device")?;
+        // 先取最新一秒（主键前缀上一跳），再在这一秒里按来源优先级取一行：
+        // 直接 `ORDER BY epoch_seconds DESC, …` 会把该指标的全部行排一遍。
+        let value: Option<(f64, i64, i64)> = self
             .conn
             .query_row(
-                "SELECT value, timestamp FROM metric_samples
-                 WHERE metric = 'heart_rate'
-                 ORDER BY timestamp DESC,
-                    CASE source_scope WHEN 'user_fused' THEN 0 WHEN 'device' THEN 1 ELSE 2 END,
-                    id DESC LIMIT 1",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                "SELECT value, epoch_seconds, sub_nanos FROM samples
+                 WHERE metric_id = ?1
+                   AND epoch_seconds = (
+                       SELECT MAX(epoch_seconds) FROM samples WHERE metric_id = ?1)
+                 ORDER BY sub_nanos DESC,
+                    CASE scope_id WHEN ?2 THEN 0 WHEN ?3 THEN 1 ELSE 2 END,
+                    unit_id, device_key
+                 LIMIT 1",
+                params![metric_id, user_fused, device],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
-        Ok(value.map(|(value, timestamp)| (value.round() as i32, timestamp)))
+        Ok(value.map(|(value, seconds, nanos)| {
+            (value.round() as i32, sample_timestamp_text(seconds, nanos))
+        }))
     }
 }
 

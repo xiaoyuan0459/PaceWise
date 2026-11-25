@@ -389,11 +389,13 @@ impl Database {
     pub(super) fn normalized_stream_count(&self, stream: &str) -> Result<Option<i64>> {
         let (query, parameter): (&str, Option<&str>) = match stream {
             "heart_rate" => (
-                "SELECT COUNT(*) FROM metric_samples WHERE metric = ?1",
+                "SELECT COUNT(*) FROM samples
+                 WHERE metric_id = (SELECT id FROM metric_names WHERE name = ?1)",
                 Some("heart_rate"),
             ),
             "hrv" => (
-                "SELECT COUNT(*) FROM metric_samples WHERE metric = ?1",
+                "SELECT COUNT(*) FROM samples
+                 WHERE metric_id = (SELECT id FROM metric_names WHERE name = ?1)",
                 Some("hrv"),
             ),
             // 按流数，不是整表数：wellness 也往 daily_metrics 里写日行，
@@ -413,7 +415,7 @@ impl Database {
             // 不数它的话，一次只重放 wellness 的升级会向用户报「0 条」，而
             // 那次升级的全部意义恰恰就是这条流。
             "wellness" => (
-                "SELECT (SELECT COUNT(*) FROM metric_samples s
+                "SELECT (SELECT COUNT(*) FROM samples s
                            JOIN raw_records r ON r.id = s.raw_record_id
                           WHERE r.stream = 'wellness')
                       + (SELECT COUNT(*) FROM daily_metrics d
@@ -421,11 +423,11 @@ impl Database {
                           WHERE r.stream = 'wellness')",
                 None,
             ),
-            // 体重同样没有自己的表，它写进 metric_samples。不数它的话，一次
+            // 体重同样没有自己的表，它写进 samples。不数它的话，一次
             // 只重放 weight 的升级会向用户报「0 条」，而那次升级的全部意义
             // 恰恰就是这条流。
             "weight" => (
-                "SELECT COUNT(*) FROM metric_samples s
+                "SELECT COUNT(*) FROM samples s
                    JOIN raw_records r ON r.id = s.raw_record_id
                   WHERE r.stream = 'weight'",
                 None,

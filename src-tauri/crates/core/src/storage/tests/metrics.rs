@@ -664,7 +664,7 @@ fn daily_heart_rate_extremes_keeps_local_day_semantics_with_utc_bounds() {
 }
 
 /// 分日在 Rust 里做（不再逐行调 `date(x, 'localtime')`）：本地午夜前后一分钟的样本分进
-/// 两天，平均是那一天全部样本的和除以个数；不是规范 UTC 写法的时刻逐条换算，也落对日子。
+/// 两天，平均是那一天全部样本的和除以个数；带本地偏移的时刻按它真正的时刻落对日子。
 #[test]
 fn daily_heart_rate_extremes_splits_at_local_midnight_and_reads_offset_timestamps() {
     let db = Database::in_memory().unwrap();
@@ -691,14 +691,16 @@ fn daily_heart_rate_extremes_splits_at_local_midnight_and_reads_offset_timestamp
         })
         .unwrap();
     }
-    // 带本地偏移写的时刻（规范写法是 +00:00）：按它真正的时刻算本地日。
-    db.conn
-        .execute(
-            "INSERT INTO metric_samples(metric, timestamp, value, unit, source_scope)
-             VALUES ('heart_rate', ?1, 90, 'bpm', 'device')",
-            [local_at(today, 0, 2).to_rfc3339()],
-        )
-        .unwrap();
+    // 带本地偏移的时刻：落库换算成同一时刻，本地日仍按本机时区算。
+    db.insert_metric_sample(&MetricSample {
+        metric: "heart_rate".into(),
+        timestamp: local_at(today, 0, 2).with_timezone(&Utc),
+        value: 90.0,
+        unit: "bpm".into(),
+        source_scope: SourceScope::Device,
+        device_id: None,
+    })
+    .unwrap();
     let extremes = db.daily_heart_rate_extremes(7).unwrap();
     let by_day = |day: NaiveDate| {
         extremes

@@ -35,7 +35,8 @@ use zeppbridge_core::training_plan::{
     check_plan, standalone, PlanContext, PlanDocument, MAX_DAYS_AHEAD,
 };
 
-use zeppbridge_core::storage::{Database, CURRENT_SCHEMA_VERSION};
+use zeppbridge_core::storage::Database;
+pub use zeppbridge_core::storage::CURRENT_SCHEMA_VERSION;
 
 /// FFI 边界上的稳定错误。Dart 按 `code` 决定重试、重新授权还是去设置。
 #[derive(Debug, Clone, Serialize)]

@@ -25,16 +25,42 @@ const PENDING_RESTORE_FILE: &str = "restore-pending.json";
 /// 迁移前备份滚动保留几份。够回到几个版本以前，又不会把磁盘吃光。
 pub const MIGRATION_BACKUP_KEEP: usize = 5;
 
-/// manifest 里统计哪几张表。顺序固定，便于 diff。
-const COUNTED_TABLES: [&str; 7] = [
-    "raw_records",
-    "metric_samples",
-    "daily_metrics",
-    "sleep_sessions",
-    "workouts",
-    "workout_samples",
-    "life_events",
+/// manifest 里统计哪几张表（键 → SQL）。顺序固定，便于 diff。
+///
+/// 键沿用用户认得的表名；v56 之后样本实际在 `samples` 里，统计走新表。
+/// 迁移前的快照仍是旧 schema，回退到同名旧表。
+const COUNTED_TABLES: [(&str, &str); 7] = [
+    ("raw_records", "SELECT COUNT(*) FROM raw_records"),
+    ("metric_samples", "SELECT COUNT(*) FROM samples"),
+    ("daily_metrics", "SELECT COUNT(*) FROM daily_metrics"),
+    ("sleep_sessions", "SELECT COUNT(*) FROM sleep_sessions"),
+    ("workouts", "SELECT COUNT(*) FROM workouts"),
+    ("workout_samples", "SELECT COUNT(*) FROM workout_samples"),
+    ("life_events", "SELECT COUNT(*) FROM life_events"),
 ];
+
+/// 按库里实际的 schema 统计这几张表；缺表记 0，绝不因为统计失败而拒绝备份。
+fn counted_table_rows(conn: &rusqlite::Connection) -> BTreeMap<String, i64> {
+    let has_samples = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'samples'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        > 0;
+    let mut counts = BTreeMap::new();
+    for (key, sql) in COUNTED_TABLES {
+        let sql = if key == "metric_samples" && !has_samples {
+            "SELECT COUNT(*) FROM metric_samples"
+        } else {
+            sql
+        };
+        let count: i64 = conn.query_row(sql, [], |row| row.get(0)).unwrap_or(0);
+        counts.insert(key.to_string(), count);
+    }
+    counts
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -250,14 +276,8 @@ pub fn create_backup(
             .conn
             .query_row("PRAGMA user_version", [], |row| row.get(0))?;
         let mut table_counts = BTreeMap::new();
-        for table in COUNTED_TABLES {
-            let count: i64 = snapshot
-                .conn
-                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                    row.get(0)
-                })
-                .unwrap_or(0);
-            table_counts.insert(table.to_string(), count);
+        for (key, count) in counted_table_rows(&snapshot.conn) {
+            table_counts.insert(key, count);
         }
         let coverage = BackupCoverage {
             earliest_sample_at: snapshot

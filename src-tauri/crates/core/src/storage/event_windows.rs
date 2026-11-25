@@ -309,7 +309,7 @@ impl Database {
         let deleted = self.conn.execute(
             "DELETE FROM raw_records
              WHERE id = ?1
-               AND NOT EXISTS (SELECT 1 FROM metric_samples m WHERE m.raw_record_id = ?1)
+               AND NOT EXISTS (SELECT 1 FROM samples m WHERE m.raw_record_id = ?1)
                AND NOT EXISTS (SELECT 1 FROM daily_metrics d WHERE d.raw_record_id = ?1)
                AND NOT EXISTS (SELECT 1 FROM sleep_sessions s WHERE s.raw_record_id = ?1)
                AND NOT EXISTS (SELECT 1 FROM workouts w WHERE w.raw_record_id = ?1)",

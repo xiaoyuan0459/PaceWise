@@ -1,5 +1,5 @@
 use super::*;
-use crate::models::{DailyMetric, SleepSession, SourceScope, Workout};
+use crate::models::{DailyMetric, MetricSample, SleepSession, SourceScope, Workout};
 use chrono::{Datelike, TimeZone};
 
 fn base() -> DateTime<Utc> {
@@ -744,14 +744,17 @@ fn hrv_samples_stored_under_the_rmssd_name_feed_the_weekly_report() {
     let db = db();
     for day in 0..7 {
         let date = (base() - Duration::days(day)).date_naive();
-        db.conn
-            .execute(
-                "INSERT INTO metric_samples
-                        (metric, timestamp, value, unit, source_scope)
-                     VALUES ('hrv_rmssd', ?1, 45.0, 'ms', 'device')",
-                rusqlite::params![format!("{date}T08:00:00+00:00")],
-            )
-            .unwrap();
+        db.insert_metric_sample(&MetricSample {
+            metric: "hrv_rmssd".into(),
+            timestamp: Utc
+                .with_ymd_and_hms(date.year(), date.month(), date.day(), 8, 0, 0)
+                .unwrap(),
+            value: 45.0,
+            unit: "ms".into(),
+            source_scope: SourceScope::Device,
+            device_id: None,
+        })
+        .unwrap();
     }
     let report = db
         .weekly_report_for_day(base().date_naive(), base())

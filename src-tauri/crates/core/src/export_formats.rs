@@ -494,7 +494,7 @@ fn escape_xml(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{ExportDetail, ExportScope, ExportSelection};
+    use crate::models::{ExportDetail, ExportScope, ExportSelection, MetricSample, SourceScope};
     use crate::storage::Database;
     use serde_json::json;
 
@@ -601,10 +601,6 @@ mod tests {
                 "INSERT INTO device_identities (alias, serial, device_id, updated_at)
                  VALUES ('private-device-id', 'private-serial', 'private-device-id',
                          '2023-11-05T12:00:00+00:00');
-                 INSERT INTO metric_samples
-                     (metric, timestamp, value, unit, source_scope, device_id)
-                 VALUES ('heart_rate', '2023-11-05T12:00:00+00:00', 72, 'bpm',
-                         'device', 'private-device-id');
                  INSERT INTO daily_metrics
                      (date, metric, value, unit, source_scope, device_id)
                  VALUES ('2023-11-05', 'steps', 1234, 'steps', 'device', 'private-device-id');
@@ -619,6 +615,17 @@ mod tests {
                          '2023-11-05T13:00:00+00:00', 'device', 'private-device-id');",
             )
             .unwrap();
+        db.insert_metric_sample(&MetricSample {
+            metric: "heart_rate".into(),
+            timestamp: chrono::DateTime::parse_from_rfc3339("2023-11-05T12:00:00+00:00")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+            value: 72.0,
+            unit: "bpm".into(),
+            source_scope: SourceScope::Device,
+            device_id: Some("private-device-id".into()),
+        })
+        .unwrap();
         let selection = ExportSelection {
             scope: Some(ExportScope::date_range("2023-11-01", "2023-11-30")),
             start_date: None,

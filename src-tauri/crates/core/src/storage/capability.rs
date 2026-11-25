@@ -128,6 +128,10 @@ impl Database {
             // idx_workouts_start。sleep_sessions 还没有 start_time 索引，界对
             // 它只是无害的附加谓词——形状保持一致，等它有索引那天自动受益。
             let (utc_lower, utc_upper) = utc_bounds_or_unbounded(&start_text, &end_text);
+            let (lower_epoch, upper_epoch) = (
+                epoch_of_utc_bound(&utc_lower).unwrap_or(i64::MIN),
+                epoch_of_utc_bound(&utc_upper).unwrap_or(i64::MAX),
+            );
             let (records, latest, unit) = match evidence {
                 CapabilityEvidence::DailyPrefix(prefix) => {
                     let pattern = format!("{prefix}%");
@@ -140,15 +144,20 @@ impl Database {
                     (row.0, row.1, ("天", "days"))
                 }
                 CapabilityEvidence::Samples(metric) => {
-                    let row = self.conn.query_row(
-                        "SELECT COUNT(*), MAX(date(timestamp, 'localtime')) FROM metric_samples
-                         WHERE metric = ?1
-                           AND timestamp >= ?4 AND timestamp < ?5
-                           AND date(timestamp, 'localtime') BETWEEN ?2 AND ?3",
-                        params![metric, start_text, end_text, utc_lower, utc_upper],
-                        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
-                    )?;
-                    (row.0, row.1, ("条", "records"))
+                    let latest = match lookup_dictionary_id(&self.conn, "metric_names", metric)? {
+                        Some(metric_id) => self.conn.query_row(
+                            "SELECT COUNT(*), MAX(date(epoch_seconds, 'unixepoch', 'localtime'))
+                             FROM samples
+                             WHERE metric_id = ?1
+                               AND epoch_seconds >= ?4 AND epoch_seconds < ?5
+                               AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?2 AND ?3",
+                            params![metric_id, start_text, end_text, lower_epoch, upper_epoch],
+                            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+                        )?,
+                        // 字典里没有这个名字：这个指标从来没落过库。
+                        None => (0, None),
+                    };
+                    (latest.0, latest.1, ("条", "records"))
                 }
                 CapabilityEvidence::Table(table, column) => {
                     let sql = format!(
@@ -216,9 +225,11 @@ impl Database {
         for stream in PROBE_ONLY_CAPABILITIES {
             if stream == "blood_pressure" {
                 let (records, latest): (i64, Option<String>) = self.conn.query_row(
-                    "SELECT COUNT(*), MAX(date(timestamp, 'localtime')) FROM metric_samples
-                     WHERE metric = 'blood_pressure_systolic'
-                     AND date(timestamp, 'localtime') BETWEEN ?1 AND ?2",
+                    "SELECT COUNT(*), MAX(date(epoch_seconds, 'unixepoch', 'localtime'))
+                     FROM samples
+                     WHERE metric_id = (SELECT id FROM metric_names
+                                        WHERE name = 'blood_pressure_systolic')
+                       AND date(epoch_seconds, 'unixepoch', 'localtime') BETWEEN ?1 AND ?2",
                     params![
                         (today - Duration::days(PROBE_WINDOW_DAYS - 1)).to_string(),
                         today.to_string()

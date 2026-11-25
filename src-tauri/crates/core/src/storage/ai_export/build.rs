@@ -2,6 +2,8 @@
 
 use super::*;
 
+use crate::storage::epoch_of_utc_bound;
+
 impl Database {
     /// 导出成 JSON 字符串（CLI、MCP、交给 AI 的「只复制」都用这个）。
     pub fn build_ai_export(&self, selection: &ExportSelection) -> Result<(String, usize)> {
@@ -128,56 +130,84 @@ impl Database {
             let where_tail =
                 ai_export_samples_where_tail(sample_metric_names.len(), single_workout);
             let provider = if sample_source.is_some() {
-                "CASE WHEN import_batch_id IS NOT NULL THEN 'imported' ELSE provider END"
+                "CASE WHEN s.import_batch_id IS NOT NULL THEN 'imported' ELSE pv.name END"
             } else {
                 "NULL"
             };
             let fetched = if sample_source == Some(true) {
-                "(SELECT fetched_at FROM raw_records WHERE id = metric_samples.raw_record_id)"
+                "(SELECT fetched_at FROM raw_records WHERE id = s.raw_record_id)"
             } else {
                 "NULL"
             };
             let mut stmt = self.conn.prepare(&format!(
-                "SELECT metric, timestamp, value, unit, source_scope, device_id, {provider}, {fetched}
-                 FROM metric_samples
+                "SELECT mn.name, s.epoch_seconds, s.sub_nanos, s.value,
+                        un.name, sc.name,
+                        CASE WHEN dv.name = '' THEN NULL ELSE dv.name END,
+                        {provider}, {fetched}
+                 FROM samples s
+                 JOIN metric_names mn ON mn.id = s.metric_id
+                 JOIN metric_units un ON un.id = s.unit_id
+                 JOIN source_scopes sc ON sc.id = s.scope_id
+                 JOIN device_names dv ON dv.id = s.device_key
+                 JOIN providers pv ON pv.id = s.provider_id
                  WHERE {where_tail}
-                 ORDER BY timestamp"
+                 ORDER BY s.epoch_seconds, s.sub_nanos,
+                          s.metric_id, s.unit_id, s.scope_id, s.device_key"
             ))?;
             let (utc_lower, utc_upper) = utc_bounds_or_unbounded(&start_text, &end_text);
-            let mut bindings: Vec<&dyn rusqlite::ToSql> =
+            let (lower_epoch, upper_epoch) = match &workout_window {
+                Some((started_at, ended_at)) => (
+                    DateTime::parse_from_rfc3339(started_at)
+                        .map(|at| at.timestamp())
+                        .unwrap_or(i64::MIN),
+                    DateTime::parse_from_rfc3339(ended_at)
+                        .map(|at| at.timestamp())
+                        .unwrap_or(i64::MAX),
+                ),
+                None => (
+                    epoch_of_utc_bound(&utc_lower).unwrap_or(i64::MIN),
+                    epoch_of_utc_bound(&utc_upper).unwrap_or(i64::MAX),
+                ),
+            };
+            let mut bindings: Vec<rusqlite::types::Value> =
                 Vec::with_capacity(sample_metric_names.len() + 4);
             for name in &sample_metric_names {
-                bindings.push(name);
+                bindings.push(rusqlite::types::Value::Text(name.clone()));
             }
-            match &workout_window {
-                Some((started_at, ended_at)) => {
-                    bindings.push(started_at);
-                    bindings.push(ended_at);
-                }
-                None => {
-                    bindings.push(&utc_lower);
-                    bindings.push(&utc_upper);
-                    bindings.push(&start_text);
-                    bindings.push(&end_text);
-                }
+            bindings.push(rusqlite::types::Value::Integer(lower_epoch));
+            bindings.push(rusqlite::types::Value::Integer(upper_epoch));
+            if workout_window.is_none() {
+                bindings.push(rusqlite::types::Value::Text(start_text.clone()));
+                bindings.push(rusqlite::types::Value::Text(end_text.clone()));
             }
-            let rows = stmt.query_map(bindings.as_slice(), |row| {
+            let rows = stmt.query_map(rusqlite::params_from_iter(bindings.iter()), |row| {
                 Ok((
                     row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, f64>(2)?,
-                    row.get::<_, String>(3)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, f64>(3)?,
                     row.get::<_, String>(4)?,
-                    row.get::<_, Option<String>>(5)?,
+                    row.get::<_, String>(5)?,
                     row.get::<_, Option<String>>(6)?,
                     row.get::<_, Option<String>>(7)?,
+                    row.get::<_, Option<String>>(8)?,
                 ))
             })?;
             let mut sources = BTreeMap::<_, crate::records::ProviderFlags>::new();
             let mut buckets: BTreeMap<(String, String, String), HourBucket> = BTreeMap::new();
             for row in rows {
-                let (metric, timestamp, value, unit, source_scope, device_id, provider, fetched_at) =
-                    row?;
+                let (
+                    metric,
+                    epoch_seconds,
+                    sub_nanos,
+                    value,
+                    unit,
+                    source_scope,
+                    device_id,
+                    provider,
+                    fetched_at,
+                ) = row?;
+                let timestamp = sample_timestamp_text(epoch_seconds, sub_nanos);
                 // 行级归型与 IN 列表的展开是同一个映射；单条运动时日级
                 // 类型的指标名根本没进 IN 列表，这里无需再判一次。
                 let Some(matched_type) = export_sample_matched_type(&metric, &selected) else {
