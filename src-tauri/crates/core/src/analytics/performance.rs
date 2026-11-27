@@ -25,8 +25,19 @@ pub const PERFORMANCE_WINDOW_DAYS: i64 = 180;
 pub const PERFORMANCE_DISTANCE_5K_M: f64 = 5_000.0;
 pub const PERFORMANCE_DISTANCE_10K_M: f64 = 10_000.0;
 
+/// 从训练分段里找成绩证据的距离。3K / 15K 让短距离和长距离之间都有锚点，
+/// 半马和全马则直接对应比赛距离。
+pub const PERFORMANCE_EVIDENCE_DISTANCES_M: [f64; 6] =
+    [3_000.0, 5_000.0, 10_000.0, 15_000.0, 21_097.5, 42_195.0];
+
 /// 比分预测的四个常用距离。
 pub const RACE_DISTANCES_M: [f64; 4] = [5_000.0, 10_000.0, 21_097.5, 42_195.0];
+
+/// Riegel 耐力换算的默认指数。距离越长，配速衰减越明显。
+pub const RIEGEL_DEFAULT_EXPONENT: f64 = 1.06;
+/// 个性化指数的合理范围；超出范围说明证据本身不可靠。
+pub const RIEGEL_MIN_EXPONENT: f64 = 1.03;
+pub const RIEGEL_MAX_EXPONENT: f64 = 1.12;
 
 /// 合法的 VDOT 区间。低于 10 的输入基本是走路，高于 95 只可能是数据错误。
 const MIN_VDOT: f64 = 10.0;
@@ -80,6 +91,79 @@ fn raw_vdot(distance_m: f64, duration_seconds: f64) -> Option<f64> {
         return None;
     }
     Some(oxygen / percent)
+}
+
+/// Riegel 耐力换算：`T2 = T1 * (D2 / D1)^b`。
+///
+/// 它不解释生理机制，只描述「同一个人从短距离搬到长距离时配速会掉多少」。
+/// 我们用个性化指数（见 [`riegel_exponent`]）把近期成绩外推到半马、全马，
+/// 再和 Daniels 的 VDOT 预测取较慢值，避免只拿 5K 成绩高估全马。
+pub fn riegel_time(
+    distance_m: f64,
+    duration_seconds: f64,
+    target_m: f64,
+    exponent: f64,
+) -> Option<f64> {
+    if !distance_m.is_finite()
+        || !duration_seconds.is_finite()
+        || !target_m.is_finite()
+        || !(1_000.0..=50_000.0).contains(&distance_m)
+        || !(1_000.0..=50_000.0).contains(&target_m)
+        || !(300.0..=21_600.0).contains(&duration_seconds)
+    {
+        return None;
+    }
+    let exponent = exponent.clamp(RIEGEL_MIN_EXPONENT, RIEGEL_MAX_EXPONENT);
+    let seconds = duration_seconds * (target_m / distance_m).powf(exponent);
+    (seconds.is_finite() && seconds > 0.0).then_some(seconds)
+}
+
+/// 从多次成绩里拟合个性化 Riegel 指数。
+///
+/// 输入是 `(距离米, 用时秒)`，调用方只传每个距离的最好一次。两两组合里距离
+/// 至少相差 20% 才参与，取中位数，避免一两个异常成绩把指数带偏。证据不足
+/// 时退回 1.06。
+pub fn riegel_exponent(efforts: &[(f64, f64)]) -> f64 {
+    let mut exponents = Vec::new();
+    for (index, left) in efforts.iter().enumerate() {
+        for right in &efforts[index + 1..] {
+            let (short, long) = if left.0 <= right.0 {
+                (*left, *right)
+            } else {
+                (*right, *left)
+            };
+            if !short.0.is_finite()
+                || !short.1.is_finite()
+                || !long.0.is_finite()
+                || !long.1.is_finite()
+                || short.0 <= 0.0
+                || short.1 <= 0.0
+                || long.0 <= 0.0
+                || long.1 <= 0.0
+            {
+                continue;
+            }
+            let ratio = long.0 / short.0;
+            if ratio < 1.2 {
+                continue;
+            }
+            let exponent = (long.1 / short.1).ln() / ratio.ln();
+            if exponent.is_finite() && (0.8..=1.3).contains(&exponent) {
+                exponents.push(exponent);
+            }
+        }
+    }
+    if exponents.is_empty() {
+        return RIEGEL_DEFAULT_EXPONENT;
+    }
+    exponents.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
+    let middle = exponents.len() / 2;
+    let median = if exponents.len() % 2 == 1 {
+        exponents[middle]
+    } else {
+        (exponents[middle - 1] + exponents[middle]) / 2.0
+    };
+    round3(median.clamp(RIEGEL_MIN_EXPONENT, RIEGEL_MAX_EXPONENT))
 }
 
 /// 用 VDOT 预测某个距离的成绩（秒）。二分求解 `vdot(distance, t) == power`。
@@ -166,6 +250,48 @@ pub fn training_paces(power: f64) -> Vec<TrainingPaceZone> {
     zones
 }
 
+/// 一次跑步的平均配速落在哪个训练区间。
+///
+/// 区间按 Daniels 强度从慢到快排列。落在两段之间的空档时，取更近的那一段；
+/// 比最慢区间还慢归入第一段，比最快区间还快归入最后一段。
+pub fn pace_zone_index(zones: &[TrainingPaceZone], pace_sec_km: f64) -> Option<usize> {
+    if zones.is_empty() || !pace_sec_km.is_finite() || pace_sec_km <= 0.0 {
+        return None;
+    }
+    if let Some(index) = zones
+        .iter()
+        .position(|zone| pace_sec_km >= zone.fast_sec_km && pace_sec_km <= zone.slow_sec_km)
+    {
+        return Some(index);
+    }
+    if zones
+        .last()
+        .is_some_and(|zone| pace_sec_km < zone.fast_sec_km)
+    {
+        return Some(zones.len() - 1);
+    }
+    if zones
+        .first()
+        .is_some_and(|zone| pace_sec_km > zone.slow_sec_km)
+    {
+        return Some(0);
+    }
+    for (index, pair) in zones.windows(2).enumerate() {
+        let slower = pair[0];
+        let faster = pair[1];
+        if pace_sec_km < slower.fast_sec_km && pace_sec_km > faster.slow_sec_km {
+            let to_slower = slower.fast_sec_km - pace_sec_km;
+            let to_faster = pace_sec_km - faster.slow_sec_km;
+            return Some(if to_slower <= to_faster {
+                index
+            } else {
+                index + 1
+            });
+        }
+    }
+    Some(0)
+}
+
 fn pace_at_intensity(power: f64, intensity: f64) -> Option<f64> {
     let oxygen = power * intensity;
     let a = 0.000104;
@@ -226,4 +352,8 @@ pub fn best_window(splits: &[SplitEffort], target_m: f64) -> Option<(f64, f64)> 
 
 fn round1(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
+}
+
+fn round3(value: f64) -> f64 {
+    (value * 1_000.0).round() / 1_000.0
 }

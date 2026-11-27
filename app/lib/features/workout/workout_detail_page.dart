@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/workout_display.dart';
@@ -53,6 +54,13 @@ class _DetailBody extends StatelessWidget {
         _InstantPowerCard(detail: detail),
         const SizedBox(height: 12),
         _StatsCard(detail: detail),
+        if (_isRunning(detail.workoutType)) ...[
+          const SizedBox(height: 12),
+          _PerformanceToggleCard(
+            workoutId: detail.workoutId,
+            included: detail.performanceIncluded,
+          ),
+        ],
         const SizedBox(height: 12),
         _RouteCard(route: detail.route),
         const SizedBox(height: 12),
@@ -86,11 +94,7 @@ class _HeartRateZonesCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.favorite_border,
-                  size: 20,
-                  color: scheme.primary,
-                ),
+                Icon(Icons.favorite_border, size: 20, color: scheme.primary),
                 const SizedBox(width: 8),
                 Text(l10n.hrZones, style: theme.textTheme.titleMedium),
               ],
@@ -105,67 +109,77 @@ class _HeartRateZonesCard extends StatelessWidget {
               )
             else
               for (final zone in zones)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 34,
-                        child: Text(
-                          'Z${zone.index + 1}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '≤ ${zone.upperBoundBpm} bpm',
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                                Text(
-                                  zone.seconds <= 0
-                                      ? '0:00'
-                                      : formatDuration(zone.seconds),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(3),
-                              child: LinearProgressIndicator(
-                                value: maxSeconds <= 0
-                                    ? 0
-                                    : zone.seconds / maxSeconds,
-                                minHeight: 6,
-                                backgroundColor:
-                                    scheme.surfaceContainerHighest,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _HrZoneRow(zone: zone, maxSeconds: maxSeconds),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HrZoneRow extends StatelessWidget {
+  const _HrZoneRow({required this.zone, required this.maxSeconds});
+
+  final rust.HeartRateZoneDto zone;
+  final int maxSeconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final color = AppPalette.zone(context, zone.index);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 34,
+            child: Text(
+              'Z${zone.index + 1}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '≤ ${zone.upperBoundBpm} bpm',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      zone.seconds <= 0 ? '0:00' : formatDuration(zone.seconds),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: maxSeconds <= 0 ? 0 : zone.seconds / maxSeconds,
+                    minHeight: 6,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -195,7 +209,7 @@ class _HeaderCard extends StatelessWidget {
                 Icon(
                   workoutTypeIcon(detail.workoutType),
                   size: 22,
-                  color: scheme.primary,
+                  color: workoutTypeColor(context, detail.workoutType),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -299,7 +313,7 @@ class _InstantPowerCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.bolt, size: 20, color: scheme.primary),
+                Icon(Icons.bolt, size: 20, color: AppPalette.power(context)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -311,6 +325,7 @@ class _InstantPowerCard extends StatelessWidget {
                   Text(
                     formatDecimal(power),
                     style: theme.textTheme.headlineSmall?.copyWith(
+                      color: AppPalette.power(context),
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -355,6 +370,9 @@ class _InstantPowerCard extends StatelessWidget {
   }
 }
 
+bool _isRunning(String type) =>
+    type == 'run' || type == 'running' || type == 'treadmill';
+
 class _StatsCard extends StatelessWidget {
   const _StatsCard({required this.detail});
 
@@ -364,55 +382,69 @@ class _StatsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final stats = <({String label, String value})>[
-      (label: l10n.detailMovingTime, value: formatDuration(detail.movingSeconds)),
+    final stats = <({String label, String value, Color color})>[
+      (
+        label: l10n.detailMovingTime,
+        value: formatDuration(detail.movingSeconds),
+        color: AppPalette.pace(context),
+      ),
       (
         label: l10n.detailAvgHr,
         value: detail.avgHr == null ? '--' : '${detail.avgHr} bpm',
+        color: AppPalette.heartRate(context),
       ),
       (
         label: l10n.detailMaxHr,
         value: detail.maxHr == null ? '--' : '${detail.maxHr} bpm',
+        color: AppPalette.heartRate(context),
       ),
       (
         label: l10n.detailCadence,
         value: detail.avgCadenceSpm == null
             ? '--'
             : '${detail.avgCadenceSpm!.round()} spm',
+        color: AppPalette.cadence(context),
       ),
       if (detail.avgStrideCm != null)
         (
           label: l10n.detailStride,
           value: '${detail.avgStrideCm!.round()} cm',
+          color: AppPalette.cadence(context),
         ),
       if (detail.avgGroundContactMs != null)
         (
           label: l10n.detailGroundContact,
           value: '${detail.avgGroundContactMs!.round()} ms',
+          color: AppPalette.cadence(context),
         ),
       if (detail.avgVerticalOscillationMm != null)
         (
           label: l10n.detailVerticalOscillation,
           value: '${detail.avgVerticalOscillationMm!.round()} mm',
+          color: AppPalette.cadence(context),
         ),
       if (detail.avgVerticalRatioPct != null)
         (
           label: l10n.detailVerticalRatio,
           value: '${detail.avgVerticalRatioPct!.toStringAsFixed(1)}%',
+          color: AppPalette.cadence(context),
         ),
       (
         label: l10n.detailElevation,
         value: detail.elevationGainM == null
             ? '--'
             : '${detail.elevationGainM!.round()} m',
+        color: AppPalette.recovery(context),
       ),
       (
         label: l10n.detailCalories,
         value: detail.calories == null ? '--' : '${detail.calories} kcal',
+        color: AppPalette.load(context),
       ),
       (
         label: l10n.detailTrainingLoad,
         value: formatDecimal(detail.trainingLoad),
+        color: AppPalette.load(context),
       ),
     ];
     return Card(
@@ -452,6 +484,7 @@ class _StatsCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleSmall?.copyWith(
+                                color: stat.color,
                                 fontWeight: FontWeight.w600,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
@@ -467,6 +500,73 @@ class _StatsCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PerformanceToggleCard extends ConsumerStatefulWidget {
+  const _PerformanceToggleCard({
+    required this.workoutId,
+    required this.included,
+  });
+
+  final String workoutId;
+  final bool included;
+
+  @override
+  ConsumerState<_PerformanceToggleCard> createState() =>
+      _PerformanceToggleCardState();
+}
+
+class _PerformanceToggleCardState
+    extends ConsumerState<_PerformanceToggleCard> {
+  late bool _included = widget.included;
+  bool _saving = false;
+
+  Future<void> _toggle(bool value) async {
+    final previous = _included;
+    setState(() {
+      _included = value;
+      _saving = true;
+    });
+    try {
+      rust.setWorkoutPerformanceIncluded(
+        workoutId: widget.workoutId,
+        included: value,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _included = previous;
+        _saving = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).performanceIncludedFailed),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    invalidateAnalytics(ref);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Card(
+      child: SwitchListTile(
+        secondary: Icon(
+          Icons.insights_outlined,
+          color: AppPalette.power(context),
+        ),
+        title: Text(l10n.performanceIncluded),
+        subtitle: Text(l10n.performanceIncludedNote),
+        value: _included,
+        onChanged: _saving ? null : _toggle,
       ),
     );
   }
@@ -695,10 +795,9 @@ class _SplitsCard extends StatelessWidget {
                         child: Text(
                           '${formatPace(split.paceSecPerKm)} /km',
                           style: theme.textTheme.bodyMedium?.copyWith(
+                            color: AppPalette.pace(context),
                             fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -708,9 +807,8 @@ class _SplitsCard extends StatelessWidget {
                           split.avgHr == null ? '--' : '${split.avgHr}',
                           textAlign: TextAlign.end,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            color: AppPalette.heartRate(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -722,9 +820,8 @@ class _SplitsCard extends StatelessWidget {
                               : '+${split.elevationGainM!.round()} m',
                           textAlign: TextAlign.end,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            color: AppPalette.recovery(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

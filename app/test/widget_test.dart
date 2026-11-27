@@ -14,6 +14,7 @@ import 'package:pacebridge/features/plan/plan_day_page.dart';
 import 'package:pacebridge/features/plan/plan_page.dart';
 import 'package:pacebridge/features/races/races_page.dart';
 import 'package:pacebridge/features/settings/settings_page.dart';
+import 'package:pacebridge/features/statistics/statistics_page.dart';
 import 'package:pacebridge/features/workout/workout_detail_page.dart';
 import 'package:pacebridge/features/workout/workouts_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
@@ -129,9 +130,33 @@ Widget wrapAnalytics(Widget child, {Locale locale = const Locale('en')}) {
         };
       }),
       performanceSummaryProvider.overrideWith((ref) async => fakePerformance()),
+      performancePowerTrendProvider.overrideWith(
+        (ref, days) async => [
+          for (var index = 0; index < 20; index++)
+            rust.TrendPointDto(
+              date: fakeDay(19 - index),
+              value: 48 + index * 0.2,
+            ),
+        ],
+      ),
       personalRecordsProvider.overrideWith((ref) async => fakeRecords()),
       trainingZonesProvider.overrideWith((ref) async => fakeZones()),
       loadStateProvider.overrideWith((ref, days) async => fakeLoadState()),
+      technicalStatsProvider.overrideWith(
+        (ref, days) async => fakeTechnicalStats(),
+      ),
+      periodStatsProvider.overrideWith(
+        (ref, query) async => fakePeriodStats(query.period),
+      ),
+      workoutMonthsProvider.overrideWith(
+        (ref) async => [
+          rust.WorkoutMonthSummaryDto(
+            month: fakeDay(1).substring(0, 7),
+            workouts: 2,
+            distanceMeters: 12400,
+          ),
+        ],
+      ),
       loadDistributionProvider.overrideWith(
         (ref, days) async => [
           for (var index = 0; index < 30; index++)
@@ -206,37 +231,67 @@ rust.MetricSummaryDto fakeSummary() {
 }
 
 rust.PerformanceSummaryDto fakePerformance() {
+  final fiveK = rust.PerformanceEffortDto(
+    distanceMeters: 5000,
+    durationSeconds: 1290,
+    workoutId: 'w1',
+    date: fakeDay(3),
+    power: 52.3,
+    method: 'splits',
+  );
+  final tenK = rust.PerformanceEffortDto(
+    distanceMeters: 10000,
+    durationSeconds: 2680,
+    workoutId: 'w1',
+    date: fakeDay(3),
+    power: 52.0,
+    method: 'splits',
+  );
   return rust.PerformanceSummaryDto(
     windowDays: 180,
     power: 52.3,
     previousPower: 50.1,
-    best5K: rust.PerformanceEffortDto(
-      distanceMeters: 5000,
-      durationSeconds: 1290,
-      workoutId: 'w1',
-      date: fakeDay(3),
-      power: 52.3,
-    ),
+    best5K: fiveK,
+    best10K: tenK,
+    efforts: [fiveK, tenK],
+    confidence: 'high',
+    riegelExponent: 1.055,
     predictions: const [
       rust.RacePredictionDto(
         distanceMeters: 5000,
         timeSeconds: 1290,
         paceSecPerKm: 258,
+        lowSeconds: 1271,
+        highSeconds: 1309,
+        source: 'recent',
+        confidence: 'high',
       ),
       rust.RacePredictionDto(
         distanceMeters: 10000,
         timeSeconds: 2680,
         paceSecPerKm: 268,
+        lowSeconds: 2640,
+        highSeconds: 2720,
+        source: 'recent',
+        confidence: 'high',
       ),
       rust.RacePredictionDto(
         distanceMeters: 21097.5,
         timeSeconds: 6000,
         paceSecPerKm: 284.4,
+        lowSeconds: 5910,
+        highSeconds: 6090,
+        source: 'model',
+        confidence: 'medium',
       ),
       rust.RacePredictionDto(
         distanceMeters: 42195,
         timeSeconds: 12600,
         paceSecPerKm: 298.6,
+        lowSeconds: 12411,
+        highSeconds: 12789,
+        source: 'model',
+        confidence: 'low',
       ),
     ],
   );
@@ -328,6 +383,61 @@ List<rust.LoadStatePointDto> fakeLoadState() {
   ];
 }
 
+rust.PeriodStatsDto fakePeriodStats(String period) {
+  final today = dateOnly(DateTime.now());
+  final buckets = [
+    for (var index = 6; index >= 0; index--)
+      rust.PeriodBucketDto(
+        start: formatIsoDate(today.subtract(Duration(days: index))),
+        end: formatIsoDate(today.subtract(Duration(days: index))),
+        distanceMeters: (7 - index) * 1200,
+        movingSeconds: (7 - index) * 360,
+      ),
+  ];
+  return rust.PeriodStatsDto(
+    period: period,
+    start: buckets.first.start,
+    end: buckets.last.end,
+    granularity: 'day',
+    hasPrevious: true,
+    hasNext: false,
+    workouts: 3,
+    distanceMeters: 25200,
+    movingSeconds: 7560,
+    avgPaceSecPerKm: 300,
+    trainingLoad: 138,
+    avgHr: 149,
+    currentPower: 48,
+    buckets: buckets,
+  );
+}
+
+rust.TechnicalStatsDto fakeTechnicalStats() {
+  return const rust.TechnicalStatsDto(
+    windowDays: 90,
+    power: 52.3,
+    source: 'current',
+    zones: [
+      rust.TechnicalZoneStatsDto(
+        key: 'easy',
+        workouts: 6,
+        cadenceSpm: 176.4,
+        strideCm: 108.2,
+      ),
+      rust.TechnicalZoneStatsDto(
+        key: 'marathon',
+        workouts: 3,
+        cadenceSpm: 181.2,
+        strideCm: 115.6,
+      ),
+      rust.TechnicalZoneStatsDto(key: 'threshold', workouts: 0),
+      rust.TechnicalZoneStatsDto(key: 'anaerobic', workouts: 0),
+      rust.TechnicalZoneStatsDto(key: 'interval', workouts: 0),
+      rust.TechnicalZoneStatsDto(key: 'repetition', workouts: 0),
+    ],
+  );
+}
+
 rust.WorkoutDetailDto fakeDetail() {
   final start = DateTime.now().subtract(const Duration(days: 1, hours: 2));
   return rust.WorkoutDetailDto(
@@ -394,6 +504,7 @@ rust.WorkoutDetailDto fakeDetail() {
         segmentStart: false,
       ),
     ],
+    performanceIncluded: true,
   );
 }
 
@@ -425,6 +536,7 @@ void main() {
     expect(find.text('Current power'), findsOneWidget);
     expect(find.text('30-day distance'), findsOneWidget);
     expect(find.text('Average pace'), findsOneWidget);
+    expect(find.text('Races'), findsOneWidget);
   });
 
   testWidgets('compare switches windows and shows all metrics', (tester) async {
@@ -443,6 +555,82 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('180 days'), findsOneWidget);
     expect(find.text('Training load'), findsOneWidget);
+  });
+
+  testWidgets('statistics page shows calendar periods and summary', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrapAnalytics(const StatisticsPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Training stats'), findsOneWidget);
+    expect(find.text('Week'), findsOneWidget);
+    expect(find.text('Period summary'), findsOneWidget);
+    expect(find.text('3 runs in total'), findsOneWidget);
+
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(find.text('Month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compare shows technical stats and training trend', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(wrapAnalytics(const ComparePage()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Power change'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Power change'), findsOneWidget);
+    expect(find.text('Power level'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Training trend'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Training trend'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Cadence and stride'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Cadence and stride'), findsOneWidget);
+    expect(find.text('176.4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('race predictions show basis, source and range', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(wrapAnalytics(const ComparePage()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Race predictions'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(find.text('HR power'), findsOneWidget);
+    expect(find.text('Result power'), findsOneWidget);
+    expect(find.text('Result power trend'), findsOneWidget);
+    expect(find.text('Basis'), findsOneWidget);
+    expect(find.text('Predicted time'), findsOneWidget);
+    expect(find.text('Confidence'), findsOneWidget);
+    expect(find.text('21:30'), findsWidgets);
+    expect(find.text('Recent effort'), findsWidgets);
+    expect(find.text('Model'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('races shows the empty state and opens the form', (tester) async {
@@ -547,9 +735,9 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Race predictions'), findsOneWidget);
-    expect(find.text('Race power'), findsOneWidget);
+    expect(find.text('Result power'), findsOneWidget);
     expect(find.text('52.3'), findsOneWidget);
-    expect(find.text('21:30'), findsOneWidget);
+    expect(find.text('21:30'), findsWidgets);
     expect(find.text('Marathon'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Training pace zones'),
@@ -591,6 +779,7 @@ void main() {
     expect(find.text('8.4'), findsOneWidget);
     expect(find.text('Instant power'), findsOneWidget);
     expect(find.text('51.2'), findsOneWidget);
+    expect(find.text('Include in power calculation'), findsOneWidget);
     expect(find.text('112 cm'), findsOneWidget);
     expect(find.textContaining('Confidence High'), findsOneWidget);
     await tester.scrollUntilVisible(

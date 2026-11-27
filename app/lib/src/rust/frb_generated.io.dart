@@ -90,6 +90,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LoadStatePointDto> dco_decode_list_load_state_point_dto(dynamic raw);
 
   @protected
+  List<PerformanceEffortDto> dco_decode_list_performance_effort_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<PeriodBucketDto> dco_decode_list_period_bucket_dto(dynamic raw);
+
+  @protected
   List<PersonalRecordDto> dco_decode_list_personal_record_dto(dynamic raw);
 
   @protected
@@ -113,10 +121,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TechnicalZoneStatsDto> dco_decode_list_technical_zone_stats_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<TrainingPaceZoneDto> dco_decode_list_training_pace_zone_dto(dynamic raw);
 
   @protected
   List<TrendPointDto> dco_decode_list_trend_point_dto(dynamic raw);
+
+  @protected
+  List<WorkoutMonthSummaryDto> dco_decode_list_workout_month_summary_dto(
+    dynamic raw,
+  );
 
   @protected
   List<WorkoutSplitDto> dco_decode_list_workout_split_dto(dynamic raw);
@@ -169,6 +187,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PerformanceSummaryDto dco_decode_performance_summary_dto(dynamic raw);
 
   @protected
+  PeriodBucketDto dco_decode_period_bucket_dto(dynamic raw);
+
+  @protected
+  PeriodStatsDto dco_decode_period_stats_dto(dynamic raw);
+
+  @protected
   PersonalRecordDto dco_decode_personal_record_dto(dynamic raw);
 
   @protected
@@ -193,6 +217,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SyncStreamSummaryDto dco_decode_sync_stream_summary_dto(dynamic raw);
 
   @protected
+  TechnicalStatsDto dco_decode_technical_stats_dto(dynamic raw);
+
+  @protected
+  TechnicalZoneStatsDto dco_decode_technical_zone_stats_dto(dynamic raw);
+
+  @protected
   TrainingPaceZoneDto dco_decode_training_pace_zone_dto(dynamic raw);
 
   @protected
@@ -215,6 +245,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WorkoutDetailDto dco_decode_workout_detail_dto(dynamic raw);
+
+  @protected
+  WorkoutMonthSummaryDto dco_decode_workout_month_summary_dto(dynamic raw);
 
   @protected
   WorkoutSplitDto dco_decode_workout_split_dto(dynamic raw);
@@ -299,6 +332,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PerformanceEffortDto> sse_decode_list_performance_effort_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PeriodBucketDto> sse_decode_list_period_bucket_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PersonalRecordDto> sse_decode_list_personal_record_dto(
     SseDeserializer deserializer,
   );
@@ -332,12 +375,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TechnicalZoneStatsDto> sse_decode_list_technical_zone_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<TrainingPaceZoneDto> sse_decode_list_training_pace_zone_dto(
     SseDeserializer deserializer,
   );
 
   @protected
   List<TrendPointDto> sse_decode_list_trend_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WorkoutMonthSummaryDto> sse_decode_list_workout_month_summary_dto(
     SseDeserializer deserializer,
   );
 
@@ -406,6 +459,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PeriodBucketDto sse_decode_period_bucket_dto(SseDeserializer deserializer);
+
+  @protected
+  PeriodStatsDto sse_decode_period_stats_dto(SseDeserializer deserializer);
+
+  @protected
   PersonalRecordDto sse_decode_personal_record_dto(
     SseDeserializer deserializer,
   );
@@ -440,6 +499,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TechnicalStatsDto sse_decode_technical_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TechnicalZoneStatsDto sse_decode_technical_zone_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TrainingPaceZoneDto sse_decode_training_pace_zone_dto(
     SseDeserializer deserializer,
   );
@@ -464,6 +533,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WorkoutDetailDto sse_decode_workout_detail_dto(SseDeserializer deserializer);
+
+  @protected
+  WorkoutMonthSummaryDto sse_decode_workout_month_summary_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WorkoutSplitDto sse_decode_workout_split_dto(SseDeserializer deserializer);
@@ -567,6 +641,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_performance_effort_dto(
+    List<PerformanceEffortDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_period_bucket_dto(
+    List<PeriodBucketDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_personal_record_dto(
     List<PersonalRecordDto> self,
     SseSerializer serializer,
@@ -609,6 +695,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_technical_zone_stats_dto(
+    List<TechnicalZoneStatsDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_training_pace_zone_dto(
     List<TrainingPaceZoneDto> self,
     SseSerializer serializer,
@@ -617,6 +709,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_trend_point_dto(
     List<TrendPointDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_workout_month_summary_dto(
+    List<WorkoutMonthSummaryDto> self,
     SseSerializer serializer,
   );
 
@@ -699,6 +797,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_period_bucket_dto(
+    PeriodBucketDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_period_stats_dto(
+    PeriodStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_personal_record_dto(
     PersonalRecordDto self,
     SseSerializer serializer,
@@ -744,6 +854,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_technical_stats_dto(
+    TechnicalStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_technical_zone_stats_dto(
+    TechnicalZoneStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_training_pace_zone_dto(
     TrainingPaceZoneDto self,
     SseSerializer serializer,
@@ -773,6 +895,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_workout_detail_dto(
     WorkoutDetailDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workout_month_summary_dto(
+    WorkoutMonthSummaryDto self,
     SseSerializer serializer,
   );
 

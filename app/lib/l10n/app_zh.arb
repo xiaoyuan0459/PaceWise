@@ -86,7 +86,7 @@
   "metricPace": "平均配速",
   "metricLoad": "训练负荷",
   "metricRecovery": "恢复状态",
-  "metricPowerInfo": "当前跑力是每次训练即时跑力的 42 天滚动值；竞赛跑力和成绩预测用最近最佳 5K/10K。",
+  "metricPowerInfo": "当前跑力是每次训练即时跑力的 42 天滚动值，主要看心率与稳定段；成绩跑力用最近各距离最好成绩综合，两者用途不同。",
   "metricDistanceInfo": "所选周期内跑步（含越野、跑步机）的距离总和。",
   "metricPaceInfo": "按运动时间与距离计算的加权平均配速，越低越好。",
   "metricLoadInfo": "由心率与运动时长计算的 TRIMP 累加，周均映射到 0–1000 分。",
@@ -276,7 +276,7 @@
   "authDenied": "授权被拒绝",
   "authExpired": "授权已过期，请重试",
   "authFailed": "授权失败，请重试",
-  "performancePowerEmpty": "完成一次 5K 或 10K 后可查看成绩跑力。",
+  "performancePowerEmpty": "跑出 3K 到全马的有效成绩后，这里会给出成绩跑力。",
   "performanceWindowNote": "最近 180 天对比前 180 天",
   "powerEstimated": "心率估算",
   "performanceBasis": "基于 {distance} {time}",
@@ -291,12 +291,40 @@
     }
   },
   "racePredictions": "成绩预测",
-  "racePredictionNote": "按 Daniels 模型由最近最好成绩推算的等效成绩。",
+  "racePredictionNote": "按近期成绩与 Daniels / Riegel 模型推算的等效成绩。",
+  "racePredictionBasis": "预测依据：{basis}",
+  "@racePredictionBasis": {
+    "placeholders": {
+      "basis": {
+        "type": "String"
+      }
+    }
+  },
+  "racePredictionModelInfo": "同距离近期成绩优先；没有时用 Daniels 跑力推算，半马和全马再用 Riegel 模型取更慢的值。区间按证据新旧给出，不是成绩保证。",
+  "racePredictionSourceRace": "比赛成绩",
+  "racePredictionSourceRecent": "近期成绩",
+  "racePredictionSourceModel": "模型推算",
+  "predictionDistanceColumn": "距离",
+  "predictionTimeColumn": "预测成绩",
+  "predictionPaceColumn": "配速",
+  "predictionConfidenceColumn": "可信度",
+  "predictionRange": "区间 {range}",
+  "@predictionRange": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "predictionBasisTitle": "预测依据",
+  "performancePowerTrend": "成绩跑力趋势",
+  "racePowerHr": "心率跑力",
+  "racePowerResult": "成绩跑力",
   "racePrediction5K": "5K",
   "racePrediction10K": "10K",
   "racePredictionHalf": "半程马拉松",
   "racePredictionMarathon": "全程马拉松",
-  "racePredictionEmpty": "完成一次 5K 或 10K 后解锁成绩预测。",
+  "racePredictionEmpty": "跑出 3K 到全马的有效成绩后解锁成绩预测。",
   "workoutDetailTitle": "训练详情",
   "instantPower": "即时跑力",
   "instantPowerInfo": "由这次训练稳定段的配速、心率和坡度估算，只代表当天的状态。",
@@ -320,8 +348,8 @@
   "confidenceHigh": "高",
   "confidenceMedium": "中",
   "confidenceLow": "低",
-  "racePower": "竞赛跑力",
-  "racePowerInfo": "用最近最佳 5K/10K 按 Daniels VDOT 计算，用于成绩预测。",
+  "racePower": "成绩跑力",
+  "racePowerInfo": "用最近 180 天各距离最好成绩综合出的 Daniels VDOT，优先使用近期和 5K–10K 证据。",
   "personalRecords": "个人纪录",
   "personalRecordsNote": "从本机训练里找出的最快成绩。",
   "personalRecordEmpty": "暂无有效成绩",
@@ -340,8 +368,8 @@
   "recordDistanceHalf": "半程马拉松",
   "recordDistanceMarathon": "全程马拉松",
   "paceZones": "配速区间",
-  "paceZonesNote": "根据当前跑力换算的 Daniels 训练强度，配速为参考范围。",
-  "paceZonesBasis": "基于当前跑力 {power}",
+  "paceZonesNote": "根据成绩跑力换算的 Daniels 训练强度；没有成绩时用心率当前跑力兜底。配速为参考范围。",
+  "paceZonesBasis": "基于心率当前跑力 {power}",
   "@paceZonesBasis": {
     "placeholders": {
       "power": {
@@ -349,7 +377,7 @@
       }
     }
   },
-  "paceZonesRaceBasis": "基于竞赛跑力 {power}",
+  "paceZonesRaceBasis": "基于成绩跑力 {power}",
   "@paceZonesRaceBasis": {
     "placeholders": {
       "power": {
@@ -571,7 +599,18 @@
   "weekdaySat": "周六",
   "weekdaySun": "周日",
   "navAi": "AI",
-  "settingsRacesHint": "比赛目标、日期与目标配速",
+  "racesEntryNote": "比赛目标、日期与目标配速",
+  "performanceIncluded": "纳入跑力计算",
+  "performanceIncludedNote": "关闭后，这次训练不会参与成绩跑力、比赛预测和技术统计，原始记录仍保留。",
+  "performanceIncludedFailed": "保存失败，请重试",
+  "powerProgressTitle": "跑力变化",
+  "powerProgressInfo": "即时跑力来自单次训练，当前跑力按最近训练平滑。",
+  "powerLevel": "跑力水平",
+  "powerLevelBeginner": "入门",
+  "powerLevelBasic": "基础",
+  "powerLevelAdvanced": "进阶",
+  "powerLevelStrong": "强健",
+  "powerLevelElite": "精英",
   "aiTitle": "AI 教练",
   "expertCoach": "训练教练",
   "expertPlanner": "课表设计师",
@@ -633,5 +672,42 @@
   "aiPlanImportConfirm": "载入",
   "aiPlanImported": "已载入课表，检查后即可推送",
   "aiPlanEmpty": "生成的课表没有落在今天起 28 天内的训练",
-  "aiDroppedDays": "有 {count} 天超出范围，已忽略。"
+  "aiDroppedDays": "有 {count} 天超出范围，已忽略。",
+  "statisticsTitle": "运动统计",
+  "statisticsEntryNote": "按周、月、年查看跑量与训练负荷",
+  "statisticsWeek": "周",
+  "statisticsMonth": "月",
+  "statisticsYear": "年",
+  "statisticsAll": "总",
+  "statisticsAllTime": "全部时间",
+  "statisticsDistance": "距离",
+  "statisticsDuration": "时长",
+  "statisticsDistanceChart": "跑步距离（公里）",
+  "statisticsDurationChart": "训练时长（分钟）",
+  "statisticsSummary": "本期统计",
+  "statisticsCount": "共计跑步 {count} 次",
+  "@statisticsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "statisticsEmpty": "所选周期还没有跑步数据。",
+  "statisticsLoadNote": "训练负荷为所选周期内每日 TRIMP 之和。",
+  "technicalTitle": "步频与步幅",
+  "technicalNote": "按配速区间汇总；只统计带步频或步幅数据的跑步。",
+  "technicalIntensity": "强度",
+  "technicalCadence": "步频（spm）",
+  "technicalStride": "步幅（cm）",
+  "technicalEmpty": "还没有步频或步幅数据。",
+  "trainingTrend": "训练趋势",
+  "trainingTrendNote": "状态 = 体能 − 疲劳；数值越高越适合训练。",
+  "trainingAdviceReady": "状态良好，可以按计划训练。",
+  "trainingAdviceNormal": "正常训练，注意休息与恢复。",
+  "trainingAdviceTired": "疲劳偏高，建议减量恢复。",
+  "weeklyTraining": "过去四周",
+  "weeklyDistance": "周均跑量",
+  "weeklyLoad": "周均负荷",
+  "weeklyAverageNote": "近 28 天平均到每周。"
 }

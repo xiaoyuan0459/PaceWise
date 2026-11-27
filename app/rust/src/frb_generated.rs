@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1081470759;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1050429974;
 
 // Section: executor
 
@@ -462,6 +462,39 @@ fn wire__crate__api__app__performance_summary_impl(
         },
     )
 }
+fn wire__crate__api__app__period_stats_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "period_stats",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_period = <String>::sse_decode(&mut deserializer);
+            let api_offset = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::app::period_stats(api_period, api_offset)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__app__personal_records_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -824,6 +857,42 @@ fn wire__crate__api__app__recovery_days_impl(
         },
     )
 }
+fn wire__crate__api__app__set_workout_performance_included_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_workout_performance_included",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_workout_id = <String>::sse_decode(&mut deserializer);
+            let api_included = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::app::set_workout_performance_included(
+                        api_workout_id,
+                        api_included,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__app__sync_official_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -856,6 +925,38 @@ fn wire__crate__api__app__sync_official_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__app__technical_stats_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "technical_stats",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_window_days = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::app::technical_stats(api_window_days)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -916,6 +1017,37 @@ fn wire__crate__api__app__workout_detail_impl(
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
                     let output_ok = crate::api::app::workout_detail(api_workout_id)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__app__workout_months_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "workout_months",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::app::workout_months()?;
                     std::result::Result::Ok(output_ok)
                 })(),
             )
@@ -1118,6 +1250,32 @@ impl SseDecode for Vec<crate::api::app::LoadStatePointDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::app::PerformanceEffortDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app::PerformanceEffortDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::app::PeriodBucketDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app::PeriodBucketDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::app::PersonalRecordDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1208,6 +1366,20 @@ impl SseDecode for Vec<crate::api::app::SyncStreamSummaryDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::app::TechnicalZoneStatsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app::TechnicalZoneStatsDto>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::app::TrainingPaceZoneDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1229,6 +1401,20 @@ impl SseDecode for Vec<crate::api::app::TrendPointDto> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::app::TrendPointDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::app::WorkoutMonthSummaryDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::app::WorkoutMonthSummaryDto>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -1439,12 +1625,16 @@ impl SseDecode for crate::api::app::PerformanceEffortDto {
         let mut var_workoutId = <String>::sse_decode(deserializer);
         let mut var_date = <String>::sse_decode(deserializer);
         let mut var_power = <f64>::sse_decode(deserializer);
+        let mut var_method = <String>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
         return crate::api::app::PerformanceEffortDto {
             distance_meters: var_distanceMeters,
             duration_seconds: var_durationSeconds,
             workout_id: var_workoutId,
             date: var_date,
             power: var_power,
+            method: var_method,
+            name: var_name,
         };
     }
 }
@@ -1459,6 +1649,10 @@ impl SseDecode for crate::api::app::PerformanceSummaryDto {
             <Option<crate::api::app::PerformanceEffortDto>>::sse_decode(deserializer);
         let mut var_best10K =
             <Option<crate::api::app::PerformanceEffortDto>>::sse_decode(deserializer);
+        let mut var_efforts =
+            <Vec<crate::api::app::PerformanceEffortDto>>::sse_decode(deserializer);
+        let mut var_confidence = <String>::sse_decode(deserializer);
+        let mut var_riegelExponent = <Option<f64>>::sse_decode(deserializer);
         let mut var_predictions =
             <Vec<crate::api::app::RacePredictionDto>>::sse_decode(deserializer);
         return crate::api::app::PerformanceSummaryDto {
@@ -1467,7 +1661,62 @@ impl SseDecode for crate::api::app::PerformanceSummaryDto {
             previous_power: var_previousPower,
             best_5k: var_best5K,
             best_10k: var_best10K,
+            efforts: var_efforts,
+            confidence: var_confidence,
+            riegel_exponent: var_riegelExponent,
             predictions: var_predictions,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::PeriodBucketDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_start = <String>::sse_decode(deserializer);
+        let mut var_end = <String>::sse_decode(deserializer);
+        let mut var_distanceMeters = <f64>::sse_decode(deserializer);
+        let mut var_movingSeconds = <i64>::sse_decode(deserializer);
+        return crate::api::app::PeriodBucketDto {
+            start: var_start,
+            end: var_end,
+            distance_meters: var_distanceMeters,
+            moving_seconds: var_movingSeconds,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::PeriodStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_period = <String>::sse_decode(deserializer);
+        let mut var_start = <String>::sse_decode(deserializer);
+        let mut var_end = <String>::sse_decode(deserializer);
+        let mut var_granularity = <String>::sse_decode(deserializer);
+        let mut var_hasPrevious = <bool>::sse_decode(deserializer);
+        let mut var_hasNext = <bool>::sse_decode(deserializer);
+        let mut var_workouts = <i64>::sse_decode(deserializer);
+        let mut var_distanceMeters = <f64>::sse_decode(deserializer);
+        let mut var_movingSeconds = <i64>::sse_decode(deserializer);
+        let mut var_avgPaceSecPerKm = <Option<f64>>::sse_decode(deserializer);
+        let mut var_trainingLoad = <Option<f64>>::sse_decode(deserializer);
+        let mut var_avgHr = <Option<f64>>::sse_decode(deserializer);
+        let mut var_currentPower = <Option<f64>>::sse_decode(deserializer);
+        let mut var_buckets = <Vec<crate::api::app::PeriodBucketDto>>::sse_decode(deserializer);
+        return crate::api::app::PeriodStatsDto {
+            period: var_period,
+            start: var_start,
+            end: var_end,
+            granularity: var_granularity,
+            has_previous: var_hasPrevious,
+            has_next: var_hasNext,
+            workouts: var_workouts,
+            distance_meters: var_distanceMeters,
+            moving_seconds: var_movingSeconds,
+            avg_pace_sec_per_km: var_avgPaceSecPerKm,
+            training_load: var_trainingLoad,
+            avg_hr: var_avgHr,
+            current_power: var_currentPower,
+            buckets: var_buckets,
         };
     }
 }
@@ -1506,10 +1755,18 @@ impl SseDecode for crate::api::app::RacePredictionDto {
         let mut var_distanceMeters = <f64>::sse_decode(deserializer);
         let mut var_timeSeconds = <i64>::sse_decode(deserializer);
         let mut var_paceSecPerKm = <f64>::sse_decode(deserializer);
+        let mut var_lowSeconds = <i64>::sse_decode(deserializer);
+        let mut var_highSeconds = <i64>::sse_decode(deserializer);
+        let mut var_source = <String>::sse_decode(deserializer);
+        let mut var_confidence = <String>::sse_decode(deserializer);
         return crate::api::app::RacePredictionDto {
             distance_meters: var_distanceMeters,
             time_seconds: var_timeSeconds,
             pace_sec_per_km: var_paceSecPerKm,
+            low_seconds: var_lowSeconds,
+            high_seconds: var_highSeconds,
+            source: var_source,
+            confidence: var_confidence,
         };
     }
 }
@@ -1597,6 +1854,38 @@ impl SseDecode for crate::api::app::SyncStreamSummaryDto {
             status: var_status,
             records_written: var_recordsWritten,
             message: var_message,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::TechnicalStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_windowDays = <i64>::sse_decode(deserializer);
+        let mut var_power = <Option<f64>>::sse_decode(deserializer);
+        let mut var_source = <String>::sse_decode(deserializer);
+        let mut var_zones = <Vec<crate::api::app::TechnicalZoneStatsDto>>::sse_decode(deserializer);
+        return crate::api::app::TechnicalStatsDto {
+            window_days: var_windowDays,
+            power: var_power,
+            source: var_source,
+            zones: var_zones,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::TechnicalZoneStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_key = <String>::sse_decode(deserializer);
+        let mut var_workouts = <i64>::sse_decode(deserializer);
+        let mut var_cadenceSpm = <Option<f64>>::sse_decode(deserializer);
+        let mut var_strideCm = <Option<f64>>::sse_decode(deserializer);
+        return crate::api::app::TechnicalZoneStatsDto {
+            key: var_key,
+            workouts: var_workouts,
+            cadence_spm: var_cadenceSpm,
+            stride_cm: var_strideCm,
         };
     }
 }
@@ -1697,6 +1986,7 @@ impl SseDecode for crate::api::app::WorkoutDetailDto {
         let mut var_hrZones = <Vec<crate::api::app::HeartRateZoneDto>>::sse_decode(deserializer);
         let mut var_splits = <Vec<crate::api::app::WorkoutSplitDto>>::sse_decode(deserializer);
         let mut var_route = <Vec<crate::api::app::RoutePointDto>>::sse_decode(deserializer);
+        let mut var_performanceIncluded = <bool>::sse_decode(deserializer);
         return crate::api::app::WorkoutDetailDto {
             workout_id: var_workoutId,
             workout_type: var_workoutType,
@@ -1725,6 +2015,21 @@ impl SseDecode for crate::api::app::WorkoutDetailDto {
             hr_zones: var_hrZones,
             splits: var_splits,
             route: var_route,
+            performance_included: var_performanceIncluded,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::WorkoutMonthSummaryDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_month = <String>::sse_decode(deserializer);
+        let mut var_workouts = <i64>::sse_decode(deserializer);
+        let mut var_distanceMeters = <f64>::sse_decode(deserializer);
+        return crate::api::app::WorkoutMonthSummaryDto {
+            month: var_month,
+            workouts: var_workouts,
+            distance_meters: var_distanceMeters,
         };
     }
 }
@@ -1793,12 +2098,12 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         6 => wire__crate__api__app__init_app_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__app__plan_publish_json_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__app__plan_save_draft_json_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        20 => wire__crate__api__app__plan_publish_json_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__app__plan_save_draft_json_impl(port, ptr, rust_vec_len, data_len),
+        24 => {
             wire__crate__api__app__recompute_analytics_async_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__app__sync_official_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__app__sync_official_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1823,17 +2128,25 @@ fn pde_ffi_dispatcher_sync_impl(
         11 => wire__crate__api__app__open_impl(ptr, rust_vec_len, data_len),
         12 => wire__crate__api__app__performance_power_trend_impl(ptr, rust_vec_len, data_len),
         13 => wire__crate__api__app__performance_summary_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__app__personal_records_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__app__plan_check_json_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__app__plan_document_json_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__app__plan_overview_json_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__app__plan_preview_json_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__app__recent_workouts_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__app__recompute_analytics_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__app__recovery_days_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__app__training_zones_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__app__workout_detail_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__app__workouts_page_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__app__period_stats_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__app__personal_records_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__app__plan_check_json_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__app__plan_document_json_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__app__plan_overview_json_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__app__plan_preview_json_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__app__recent_workouts_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__app__recompute_analytics_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__app__recovery_days_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__app__set_workout_performance_included_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        28 => wire__crate__api__app__technical_stats_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__app__training_zones_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__app__workout_detail_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__app__workout_months_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__app__workouts_page_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2031,6 +2344,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::PerformanceEffortDto {
             self.workout_id.into_into_dart().into_dart(),
             self.date.into_into_dart().into_dart(),
             self.power.into_into_dart().into_dart(),
+            self.method.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2055,6 +2370,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::PerformanceSummaryDto {
             self.previous_power.into_into_dart().into_dart(),
             self.best_5k.into_into_dart().into_dart(),
             self.best_10k.into_into_dart().into_dart(),
+            self.efforts.into_into_dart().into_dart(),
+            self.confidence.into_into_dart().into_dart(),
+            self.riegel_exponent.into_into_dart().into_dart(),
             self.predictions.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -2068,6 +2386,62 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::PerformanceSummaryDto>
     for crate::api::app::PerformanceSummaryDto
 {
     fn into_into_dart(self) -> crate::api::app::PerformanceSummaryDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::PeriodBucketDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.start.into_into_dart().into_dart(),
+            self.end.into_into_dart().into_dart(),
+            self.distance_meters.into_into_dart().into_dart(),
+            self.moving_seconds.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app::PeriodBucketDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::PeriodBucketDto>
+    for crate::api::app::PeriodBucketDto
+{
+    fn into_into_dart(self) -> crate::api::app::PeriodBucketDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::PeriodStatsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.period.into_into_dart().into_dart(),
+            self.start.into_into_dart().into_dart(),
+            self.end.into_into_dart().into_dart(),
+            self.granularity.into_into_dart().into_dart(),
+            self.has_previous.into_into_dart().into_dart(),
+            self.has_next.into_into_dart().into_dart(),
+            self.workouts.into_into_dart().into_dart(),
+            self.distance_meters.into_into_dart().into_dart(),
+            self.moving_seconds.into_into_dart().into_dart(),
+            self.avg_pace_sec_per_km.into_into_dart().into_dart(),
+            self.training_load.into_into_dart().into_dart(),
+            self.avg_hr.into_into_dart().into_dart(),
+            self.current_power.into_into_dart().into_dart(),
+            self.buckets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app::PeriodStatsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::PeriodStatsDto>
+    for crate::api::app::PeriodStatsDto
+{
+    fn into_into_dart(self) -> crate::api::app::PeriodStatsDto {
         self
     }
 }
@@ -2122,6 +2496,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::RacePredictionDto {
             self.distance_meters.into_into_dart().into_dart(),
             self.time_seconds.into_into_dart().into_dart(),
             self.pace_sec_per_km.into_into_dart().into_dart(),
+            self.low_seconds.into_into_dart().into_dart(),
+            self.high_seconds.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.confidence.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2256,6 +2634,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::SyncStreamSummaryDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::TechnicalStatsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.window_days.into_into_dart().into_dart(),
+            self.power.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.zones.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app::TechnicalStatsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::TechnicalStatsDto>
+    for crate::api::app::TechnicalStatsDto
+{
+    fn into_into_dart(self) -> crate::api::app::TechnicalStatsDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::TechnicalZoneStatsDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.key.into_into_dart().into_dart(),
+            self.workouts.into_into_dart().into_dart(),
+            self.cadence_spm.into_into_dart().into_dart(),
+            self.stride_cm.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app::TechnicalZoneStatsDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::TechnicalZoneStatsDto>
+    for crate::api::app::TechnicalZoneStatsDto
+{
+    fn into_into_dart(self) -> crate::api::app::TechnicalZoneStatsDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::app::TrainingPaceZoneDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2353,6 +2777,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::WorkoutDetailDto {
             self.hr_zones.into_into_dart().into_dart(),
             self.splits.into_into_dart().into_dart(),
             self.route.into_into_dart().into_dart(),
+            self.performance_included.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2365,6 +2790,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::WorkoutDetailDto>
     for crate::api::app::WorkoutDetailDto
 {
     fn into_into_dart(self) -> crate::api::app::WorkoutDetailDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::WorkoutMonthSummaryDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.month.into_into_dart().into_dart(),
+            self.workouts.into_into_dart().into_dart(),
+            self.distance_meters.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::app::WorkoutMonthSummaryDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::WorkoutMonthSummaryDto>
+    for crate::api::app::WorkoutMonthSummaryDto
+{
+    fn into_into_dart(self) -> crate::api::app::WorkoutMonthSummaryDto {
         self
     }
 }
@@ -2546,6 +2993,26 @@ impl SseEncode for Vec<crate::api::app::LoadStatePointDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::app::PerformanceEffortDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app::PerformanceEffortDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::app::PeriodBucketDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app::PeriodBucketDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::app::PersonalRecordDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2616,6 +3083,16 @@ impl SseEncode for Vec<crate::api::app::SyncStreamSummaryDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::app::TechnicalZoneStatsDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app::TechnicalZoneStatsDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::app::TrainingPaceZoneDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2632,6 +3109,16 @@ impl SseEncode for Vec<crate::api::app::TrendPointDto> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::app::TrendPointDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::app::WorkoutMonthSummaryDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::app::WorkoutMonthSummaryDto>::sse_encode(item, serializer);
         }
     }
 }
@@ -2794,6 +3281,8 @@ impl SseEncode for crate::api::app::PerformanceEffortDto {
         <String>::sse_encode(self.workout_id, serializer);
         <String>::sse_encode(self.date, serializer);
         <f64>::sse_encode(self.power, serializer);
+        <String>::sse_encode(self.method, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
     }
 }
 
@@ -2805,7 +3294,40 @@ impl SseEncode for crate::api::app::PerformanceSummaryDto {
         <Option<f64>>::sse_encode(self.previous_power, serializer);
         <Option<crate::api::app::PerformanceEffortDto>>::sse_encode(self.best_5k, serializer);
         <Option<crate::api::app::PerformanceEffortDto>>::sse_encode(self.best_10k, serializer);
+        <Vec<crate::api::app::PerformanceEffortDto>>::sse_encode(self.efforts, serializer);
+        <String>::sse_encode(self.confidence, serializer);
+        <Option<f64>>::sse_encode(self.riegel_exponent, serializer);
         <Vec<crate::api::app::RacePredictionDto>>::sse_encode(self.predictions, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::PeriodBucketDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.start, serializer);
+        <String>::sse_encode(self.end, serializer);
+        <f64>::sse_encode(self.distance_meters, serializer);
+        <i64>::sse_encode(self.moving_seconds, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::PeriodStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.period, serializer);
+        <String>::sse_encode(self.start, serializer);
+        <String>::sse_encode(self.end, serializer);
+        <String>::sse_encode(self.granularity, serializer);
+        <bool>::sse_encode(self.has_previous, serializer);
+        <bool>::sse_encode(self.has_next, serializer);
+        <i64>::sse_encode(self.workouts, serializer);
+        <f64>::sse_encode(self.distance_meters, serializer);
+        <i64>::sse_encode(self.moving_seconds, serializer);
+        <Option<f64>>::sse_encode(self.avg_pace_sec_per_km, serializer);
+        <Option<f64>>::sse_encode(self.training_load, serializer);
+        <Option<f64>>::sse_encode(self.avg_hr, serializer);
+        <Option<f64>>::sse_encode(self.current_power, serializer);
+        <Vec<crate::api::app::PeriodBucketDto>>::sse_encode(self.buckets, serializer);
     }
 }
 
@@ -2833,6 +3355,10 @@ impl SseEncode for crate::api::app::RacePredictionDto {
         <f64>::sse_encode(self.distance_meters, serializer);
         <i64>::sse_encode(self.time_seconds, serializer);
         <f64>::sse_encode(self.pace_sec_per_km, serializer);
+        <i64>::sse_encode(self.low_seconds, serializer);
+        <i64>::sse_encode(self.high_seconds, serializer);
+        <String>::sse_encode(self.source, serializer);
+        <String>::sse_encode(self.confidence, serializer);
     }
 }
 
@@ -2886,6 +3412,26 @@ impl SseEncode for crate::api::app::SyncStreamSummaryDto {
         <String>::sse_encode(self.status, serializer);
         <i64>::sse_encode(self.records_written, serializer);
         <Option<String>>::sse_encode(self.message, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::TechnicalStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.window_days, serializer);
+        <Option<f64>>::sse_encode(self.power, serializer);
+        <String>::sse_encode(self.source, serializer);
+        <Vec<crate::api::app::TechnicalZoneStatsDto>>::sse_encode(self.zones, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::TechnicalZoneStatsDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.key, serializer);
+        <i64>::sse_encode(self.workouts, serializer);
+        <Option<f64>>::sse_encode(self.cadence_spm, serializer);
+        <Option<f64>>::sse_encode(self.stride_cm, serializer);
     }
 }
 
@@ -2971,6 +3517,16 @@ impl SseEncode for crate::api::app::WorkoutDetailDto {
         <Vec<crate::api::app::HeartRateZoneDto>>::sse_encode(self.hr_zones, serializer);
         <Vec<crate::api::app::WorkoutSplitDto>>::sse_encode(self.splits, serializer);
         <Vec<crate::api::app::RoutePointDto>>::sse_encode(self.route, serializer);
+        <bool>::sse_encode(self.performance_included, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::WorkoutMonthSummaryDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.month, serializer);
+        <i64>::sse_encode(self.workouts, serializer);
+        <f64>::sse_encode(self.distance_meters, serializer);
     }
 }
 

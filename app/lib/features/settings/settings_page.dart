@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/core.dart';
@@ -29,14 +29,10 @@ class SettingsPage extends ConsumerWidget {
             const _AccountTile(),
             const _SyncTile(),
             ListTile(
-              leading: const Icon(Icons.flag_outlined),
-              title: Text(l10n.navRaces),
-              subtitle: Text(l10n.settingsRacesHint),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => context.push('/races'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_outlined),
+              leading: Icon(
+                Icons.folder_outlined,
+                color: AppPalette.distance(context),
+              ),
               title: Text(l10n.settingsDataDir),
               subtitle: Text(
                 appInfo.dataDir.isEmpty
@@ -46,7 +42,10 @@ class SettingsPage extends ConsumerWidget {
             ),
             const _PrivacyTile(),
             ListTile(
-              leading: const Icon(Icons.info_outline),
+              leading: Icon(
+                Icons.info_outline,
+                color: AppPalette.cadence(context),
+              ),
               title: Text(l10n.settingsAbout),
               subtitle: Text(
                 '${l10n.version} 3.2.1 · schema ${appInfo.schemaVersion}',
@@ -131,6 +130,9 @@ class _AccountTile extends ConsumerWidget {
     return ListTile(
       leading: Icon(
         connected ? Icons.account_circle : Icons.account_circle_outlined,
+        color: connected
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       title: Text(l10n.settingsAccount),
       subtitle: Text(subtitle),
@@ -203,7 +205,7 @@ class _SyncTileState extends ConsumerState<_SyncTile> {
         : '${l10n.lastSyncAt(formatSyncTime(lastSync))} · ${l10n.syncWindowIncremental}';
 
     return ListTile(
-      leading: const Icon(Icons.sync),
+      leading: Icon(Icons.sync, color: AppPalette.distance(context)),
       title: Text(l10n.syncNow),
       subtitle: Text(subtitle),
       trailing: _syncing
@@ -225,7 +227,7 @@ class _PrivacyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListTile(
-      leading: const Icon(Icons.lock_outline),
+      leading: Icon(Icons.lock_outline, color: AppPalette.recovery(context)),
       title: Text(l10n.settingsPrivacy),
       subtitle: Text(l10n.localOnly),
       onTap: () {

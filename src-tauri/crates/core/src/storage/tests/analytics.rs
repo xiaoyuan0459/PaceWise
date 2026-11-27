@@ -1,6 +1,6 @@
 use super::*;
 
-use chrono::{Duration as ChronoDuration, Local, TimeZone};
+use chrono::{Datelike, Duration as ChronoDuration, Local, TimeZone};
 
 fn local_start(days_ago: i64) -> DateTime<Utc> {
     let date = Local::now().date_naive() - ChronoDuration::days(days_ago);
@@ -78,6 +78,16 @@ fn seed_daily_context(db: &Database) {
             )
             .unwrap();
     }
+}
+
+fn set_technique(db: &Database, workout_id: &str, cadence: f64, stride: f64) {
+    db.conn
+        .execute(
+            "UPDATE workouts SET avg_cadence_spm = ?1, avg_stride_cm = ?2
+             WHERE workout_id = ?3",
+            params![cadence, stride, workout_id],
+        )
+        .unwrap();
 }
 
 /// 插入一段按整公里切好分段的跑，`splits` 是每公里的秒数。
@@ -189,17 +199,230 @@ fn performance_power_uses_the_best_recent_five_kilometres() {
 
     let performance = db.performance_summary().unwrap();
     let power = performance.power.expect("a recent 5K effort");
-    assert!((power - 49.8).abs() < 0.5, "unexpected power {power}");
+    assert!((power - 49.3).abs() < 0.5, "unexpected power {power}");
     let best_5k = performance.best_5k.expect("best 5K");
     assert_eq!(best_5k.duration_seconds, 1200);
     assert!((best_5k.distance_m - 5000.0).abs() < 0.01);
     let best_10k = performance.best_10k.expect("10K from the steady run");
     assert_eq!(best_10k.duration_seconds, 2500);
+    assert_eq!(performance.efforts.len(), 3);
+    assert_eq!(performance.confidence, "high");
+    assert!(performance.riegel_exponent.is_some());
     assert_eq!(performance.predictions.len(), 4);
+    assert!(performance
+        .predictions
+        .iter()
+        .all(
+            |prediction| prediction.low_seconds <= prediction.time_seconds
+                && prediction.time_seconds <= prediction.high_seconds
+        ));
     assert!(performance.previous_power.is_none());
 
     let trend = db.metric_trend("performance_power", 30).unwrap();
     assert!(!trend.is_empty());
+}
+
+#[test]
+fn performance_predictions_use_a_recent_race_result() {
+    let db = Database::in_memory().unwrap();
+    let race_date = (Local::now().date_naive() - ChronoDuration::days(10)).to_string();
+    let now = Utc::now().to_rfc3339();
+    db.conn
+        .execute(
+            "INSERT INTO races
+                (name, race_date, sport, distance_m, priority, result_seconds, notes,
+                 created_at, updated_at)
+             VALUES('Test 10K', ?1, 'running', 10000.0, 'a', 2700, '', ?2, ?2)",
+            params![race_date, now],
+        )
+        .unwrap();
+
+    let performance = db.performance_summary().unwrap();
+    assert_eq!(performance.efforts.len(), 1);
+    assert_eq!(performance.efforts[0].method, "race");
+    let ten_k = performance
+        .predictions
+        .iter()
+        .find(|prediction| (prediction.distance_m - 10000.0).abs() < 0.01)
+        .expect("10K prediction");
+    assert_eq!(ten_k.time_seconds, 2700);
+    assert_eq!(ten_k.source, "race");
+    assert_eq!(ten_k.confidence, "high");
+    assert!(ten_k.low_seconds < ten_k.time_seconds);
+    assert!(ten_k.high_seconds > ten_k.time_seconds);
+    assert_eq!(performance.confidence, "high");
+}
+
+#[test]
+fn performance_predictions_keep_long_distances_conservative() {
+    let db = Database::in_memory().unwrap();
+    insert_split_run(&db, "recent-half", 5, &[300; 22]);
+
+    let performance = db.performance_summary().unwrap();
+    let half = performance
+        .predictions
+        .iter()
+        .find(|prediction| (prediction.distance_m - 21_097.5).abs() < 0.01)
+        .expect("half marathon prediction");
+    assert_eq!(half.source, "recent");
+    assert!((half.time_seconds - 6_329).abs() <= 2);
+    let marathon = performance
+        .predictions
+        .iter()
+        .find(|prediction| (prediction.distance_m - 42_195.0).abs() < 0.01)
+        .expect("marathon prediction");
+    assert_eq!(marathon.source, "model");
+    assert!(
+        marathon.time_seconds > half.time_seconds * 2,
+        "marathon {} should be slower than 2x half {}",
+        marathon.time_seconds,
+        half.time_seconds
+    );
+    assert!(performance.riegel_exponent.is_some());
+}
+
+#[test]
+fn training_zones_prefer_result_power_over_heart_rate_power() {
+    let db = Database::in_memory().unwrap();
+    insert_split_run(&db, "recent-5k", 3, &[240, 239, 238, 241, 242]);
+
+    let zones = db.training_zones().unwrap();
+    assert_eq!(zones.source, "race");
+    assert!(zones.power.is_some());
+    assert_eq!(zones.zones.len(), 6);
+}
+
+#[test]
+fn excluding_a_workout_removes_it_from_power_and_technical_stats() {
+    let db = Database::in_memory().unwrap();
+    insert_split_run(&db, "fast-5k", 3, &[240, 239, 238, 241, 242]);
+    db.conn
+        .execute(
+            "UPDATE workouts SET avg_cadence_spm = 180.0, avg_stride_cm = 110.0
+             WHERE workout_id = 'fast-5k'",
+            [],
+        )
+        .unwrap();
+
+    assert!(db.workout_performance_included("fast-5k").unwrap());
+    let before = db.performance_summary().unwrap();
+    assert!(before.power.is_some());
+    assert!(!before.efforts.is_empty());
+    assert!(db
+        .technical_stats(30)
+        .unwrap()
+        .zones
+        .iter()
+        .any(|zone| zone.cadence_spm.is_some()));
+
+    db.set_workout_performance_included("fast-5k", false)
+        .unwrap();
+    assert!(!db.workout_performance_included("fast-5k").unwrap());
+    let after = db.performance_summary().unwrap();
+    assert!(after.power.is_none());
+    assert!(after.efforts.is_empty());
+    assert!(db
+        .technical_stats(30)
+        .unwrap()
+        .zones
+        .iter()
+        .all(|zone| zone.cadence_spm.is_none()));
+
+    db.set_workout_performance_included("fast-5k", true)
+        .unwrap();
+    assert!(db.performance_summary().unwrap().power.is_some());
+}
+
+#[test]
+fn period_stats_use_calendar_week_and_fill_buckets() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    let monday_days_ago = Local::now().date_naive().weekday().num_days_from_monday() as i64;
+    let previous_monday = monday_days_ago + 7;
+    insert_run(&db, "week-run-1", previous_monday, true);
+    insert_run(&db, "week-run-2", previous_monday - 2, true);
+    insert_run(&db, "current-run", 0, true);
+
+    let stats = db.period_stats("week", -1).unwrap();
+    assert_eq!(stats.period, "week");
+    assert_eq!(stats.granularity, "day");
+    assert_eq!(stats.workouts, 2);
+    assert!((stats.distance_meters - 3600.0).abs() < 0.1);
+    assert_eq!(stats.moving_seconds, 1200);
+    assert_eq!(stats.buckets.len(), 7);
+    assert!(stats.has_next);
+    assert!((stats.buckets[0].distance_meters - 1800.0).abs() < 0.1);
+    assert!((stats.buckets[2].distance_meters - 1800.0).abs() < 0.1);
+    assert!(stats.avg_hr.is_some());
+
+    let current = db.period_stats("week", 0).unwrap();
+    assert_eq!(current.workouts, 1);
+    assert!(!current.has_next);
+}
+
+#[test]
+fn period_stats_all_starts_at_the_earliest_run() {
+    let db = Database::in_memory().unwrap();
+    insert_run(&db, "old-run", 400, true);
+    insert_run(&db, "recent-run", 10, true);
+
+    let stats = db.period_stats("all", 0).unwrap();
+    assert_eq!(stats.period, "all");
+    assert_eq!(stats.workouts, 2);
+    assert!((stats.distance_meters - 3600.0).abs() < 0.1);
+    assert!(!stats.has_previous);
+    assert!(!stats.has_next);
+    assert!(!stats.buckets.is_empty());
+    assert_eq!(
+        stats.start,
+        (Local::now().date_naive() - ChronoDuration::days(400)).to_string()
+    );
+
+    let year = db.period_stats("year", 0).unwrap();
+    assert_eq!(year.granularity, "month");
+    assert_eq!(year.buckets.len(), 12);
+    assert!(year.workouts <= 2);
+}
+
+#[test]
+fn workout_months_group_runs_by_local_month() {
+    let db = Database::in_memory().unwrap();
+    insert_run(&db, "run-today", 0, true);
+    insert_run(&db, "run-yesterday", 1, true);
+    insert_run(&db, "run-old", 40, true);
+
+    let months = db.workout_months().unwrap();
+    assert_eq!(months.iter().map(|month| month.workouts).sum::<i64>(), 3);
+    let distance: f64 = months.iter().map(|month| month.distance_meters).sum();
+    assert!((distance - 5400.0).abs() < 0.1);
+    assert!(months.windows(2).all(|pair| pair[0].month >= pair[1].month));
+}
+
+#[test]
+fn technical_stats_group_cadence_and_stride_by_pace_zone() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    for (index, days_ago) in [1, 7, 14, 21].into_iter().enumerate() {
+        let workout_id = format!("technique-{index}");
+        insert_run(&db, &workout_id, days_ago, true);
+        set_technique(&db, &workout_id, 176.0 + index as f64, 98.0 + index as f64);
+    }
+    db.recompute_analytics(30).unwrap();
+
+    let stats = db.technical_stats(30).unwrap();
+    assert_eq!(stats.window_days, 30);
+    assert_eq!(stats.zones.len(), 6);
+    assert!(stats.power.is_some());
+    assert_eq!(stats.zones.iter().map(|zone| zone.workouts).sum::<i64>(), 4);
+    let used: Vec<_> = stats
+        .zones
+        .iter()
+        .filter(|zone| zone.workouts > 0)
+        .collect();
+    assert!(!used.is_empty());
+    assert!(used
+        .iter()
+        .all(|zone| zone.cadence_spm.is_some() && zone.stride_cm.is_some()));
 }
 
 #[test]

@@ -233,7 +233,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get metricPowerInfo =>
-      'Current power is the 42-day rolling average of each workout\'s instant power. Race power and predictions use your best recent 5K/10K.';
+      'Current power is the 42-day rolling average of each workout\'s instant power, based on heart rate and stable segments. Result power blends recent best efforts across distances; they serve different purposes.';
 
   @override
   String get metricDistanceInfo =>
@@ -502,7 +502,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performancePowerEmpty =>
-      'Run a 5K or 10K to see performance power.';
+      'Run a valid effort from 3K to marathon to see result power.';
 
   @override
   String get performanceWindowNote => 'Last 180 days vs previous 180 days';
@@ -520,7 +520,54 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get racePredictionNote =>
-      'Equivalent times from your best recent effort, using the Daniels model.';
+      'Equivalent times from recent results and the Daniels / Riegel models.';
+
+  @override
+  String racePredictionBasis(String basis) {
+    return 'Based on $basis';
+  }
+
+  @override
+  String get racePredictionModelInfo =>
+      'A recent result at the same distance comes first. Otherwise Daniels VDOT is used, and half/marathon predictions take the slower of Daniels and Riegel. The range reflects evidence freshness; it is not a guarantee.';
+
+  @override
+  String get racePredictionSourceRace => 'Race result';
+
+  @override
+  String get racePredictionSourceRecent => 'Recent effort';
+
+  @override
+  String get racePredictionSourceModel => 'Model';
+
+  @override
+  String get predictionDistanceColumn => 'Distance';
+
+  @override
+  String get predictionTimeColumn => 'Predicted time';
+
+  @override
+  String get predictionPaceColumn => 'Pace';
+
+  @override
+  String get predictionConfidenceColumn => 'Confidence';
+
+  @override
+  String predictionRange(String range) {
+    return 'Range $range';
+  }
+
+  @override
+  String get predictionBasisTitle => 'Basis';
+
+  @override
+  String get performancePowerTrend => 'Result power trend';
+
+  @override
+  String get racePowerHr => 'HR power';
+
+  @override
+  String get racePowerResult => 'Result power';
 
   @override
   String get racePrediction5K => '5K';
@@ -536,7 +583,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get racePredictionEmpty =>
-      'Complete a 5K or 10K to unlock race predictions.';
+      'Run a valid effort from 3K to marathon to unlock race predictions.';
 
   @override
   String get workoutDetailTitle => 'Workout details';
@@ -572,11 +619,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confidenceLow => 'Low';
 
   @override
-  String get racePower => 'Race power';
+  String get racePower => 'Result power';
 
   @override
   String get racePowerInfo =>
-      'Daniels VDOT from your best recent 5K/10K. It feeds the race predictions.';
+      'A Daniels VDOT blended from your best efforts at each distance in the last 180 days, weighted toward recent 5K–10K evidence.';
 
   @override
   String get personalRecords => 'Personal records';
@@ -616,16 +663,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paceZonesNote =>
-      'Daniels intensities derived from your current power. Ranges are for guidance.';
+      'Daniels intensities derived from result power, falling back to HR current power when there is no result evidence. Ranges are for guidance.';
 
   @override
   String paceZonesBasis(String power) {
-    return 'Based on current power $power';
+    return 'Based on HR current power $power';
   }
 
   @override
   String paceZonesRaceBasis(String power) {
-    return 'Based on race power $power';
+    return 'Based on result power $power';
   }
 
   @override
@@ -1197,7 +1244,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navAi => 'AI';
 
   @override
-  String get settingsRacesHint => 'Race goals, dates and target pace';
+  String get racesEntryNote => 'Race goals, dates and target pace';
+
+  @override
+  String get performanceIncluded => 'Include in power calculation';
+
+  @override
+  String get performanceIncludedNote =>
+      'Turn off to keep this workout out of performance power, race predictions and technical stats. The original record stays.';
+
+  @override
+  String get performanceIncludedFailed => 'Could not save. Please try again.';
+
+  @override
+  String get powerProgressTitle => 'Power change';
+
+  @override
+  String get powerProgressInfo =>
+      'Instant power comes from a single workout; current power is smoothed over recent training.';
+
+  @override
+  String get powerLevel => 'Power level';
+
+  @override
+  String get powerLevelBeginner => 'Starter';
+
+  @override
+  String get powerLevelBasic => 'Basic';
+
+  @override
+  String get powerLevelAdvanced => 'Advanced';
+
+  @override
+  String get powerLevelStrong => 'Strong';
+
+  @override
+  String get powerLevelElite => 'Elite';
 
   @override
   String get aiTitle => 'AI Coach';
@@ -1405,4 +1487,99 @@ class AppLocalizationsEn extends AppLocalizations {
   String aiDroppedDays(int count) {
     return '$count days fell outside the range and were ignored.';
   }
+
+  @override
+  String get statisticsTitle => 'Training stats';
+
+  @override
+  String get statisticsEntryNote => 'Distance and load by week, month, or year';
+
+  @override
+  String get statisticsWeek => 'Week';
+
+  @override
+  String get statisticsMonth => 'Month';
+
+  @override
+  String get statisticsYear => 'Year';
+
+  @override
+  String get statisticsAll => 'All';
+
+  @override
+  String get statisticsAllTime => 'All time';
+
+  @override
+  String get statisticsDistance => 'Distance';
+
+  @override
+  String get statisticsDuration => 'Duration';
+
+  @override
+  String get statisticsDistanceChart => 'Running distance (km)';
+
+  @override
+  String get statisticsDurationChart => 'Training time (min)';
+
+  @override
+  String get statisticsSummary => 'Period summary';
+
+  @override
+  String statisticsCount(int count) {
+    return '$count runs in total';
+  }
+
+  @override
+  String get statisticsEmpty => 'No runs in this period.';
+
+  @override
+  String get statisticsLoadNote =>
+      'Training load is the sum of daily TRIMP in the period.';
+
+  @override
+  String get technicalTitle => 'Cadence and stride';
+
+  @override
+  String get technicalNote =>
+      'Grouped by pace zone; only runs with cadence or stride data are included.';
+
+  @override
+  String get technicalIntensity => 'Zone';
+
+  @override
+  String get technicalCadence => 'Cadence (spm)';
+
+  @override
+  String get technicalStride => 'Stride (cm)';
+
+  @override
+  String get technicalEmpty => 'No cadence or stride data yet.';
+
+  @override
+  String get trainingTrend => 'Training trend';
+
+  @override
+  String get trainingTrendNote => 'Form = fitness − fatigue; higher is better.';
+
+  @override
+  String get trainingAdviceReady => 'You\'re in good shape — follow your plan.';
+
+  @override
+  String get trainingAdviceNormal => 'Keep training, and watch your recovery.';
+
+  @override
+  String get trainingAdviceTired =>
+      'Fatigue is high — reduce load and recover.';
+
+  @override
+  String get weeklyTraining => 'Last four weeks';
+
+  @override
+  String get weeklyDistance => 'Weekly distance';
+
+  @override
+  String get weeklyLoad => 'Weekly load';
+
+  @override
+  String get weeklyAverageNote => 'Average per week over the last 28 days.';
 }

@@ -46,31 +46,64 @@ final recentWorkoutsProvider =
     });
 
 /// 成绩预测与竞赛跑力（Daniels VDOT）。
-final performanceSummaryProvider =
-    FutureProvider<rust.PerformanceSummaryDto?>((ref) async {
-      return bridgeCall(() => rust.performanceSummary());
+final performanceSummaryProvider = FutureProvider<rust.PerformanceSummaryDto?>((
+  ref,
+) async {
+  return bridgeCall(() => rust.performanceSummary());
+});
+
+/// 逐日成绩跑力趋势。
+final performancePowerTrendProvider =
+    FutureProvider.family<List<rust.TrendPointDto>, int>((ref, days) async {
+      return bridgeCall(() => rust.performancePowerTrend(windowDays: days)) ??
+          const [];
     });
 
 /// 各距离的历史最佳与次佳成绩。
-final personalRecordsProvider =
-    FutureProvider<rust.PersonalRecordsDto?>((ref) async {
-      return bridgeCall(() => rust.personalRecords());
-    });
+final personalRecordsProvider = FutureProvider<rust.PersonalRecordsDto?>((
+  ref,
+) async {
+  return bridgeCall(() => rust.personalRecords());
+});
 
 /// 当前跑力对应的训练配速区间。
-final trainingZonesProvider =
-    FutureProvider<rust.TrainingZonesDto?>((ref) async {
-      return bridgeCall(() => rust.trainingZones());
-    });
+final trainingZonesProvider = FutureProvider<rust.TrainingZonesDto?>((
+  ref,
+) async {
+  return bridgeCall(() => rust.trainingZones());
+});
 
 /// 逐日体能 / 疲劳 / 状况。
 final loadStateProvider =
-    FutureProvider.family<List<rust.LoadStatePointDto>, int>((
-      ref,
-      days,
-    ) async {
+    FutureProvider.family<List<rust.LoadStatePointDto>, int>((ref, days) async {
       return bridgeCall(() => rust.loadState(windowDays: days)) ?? const [];
     });
+
+typedef PeriodStatsQuery = ({String period, int offset});
+
+/// 自然周 / 月 / 年 / 全部的跑步汇总。
+final periodStatsProvider =
+    FutureProvider.family<rust.PeriodStatsDto?, PeriodStatsQuery>((
+      ref,
+      query,
+    ) async {
+      return bridgeCall(
+        () => rust.periodStats(period: query.period, offset: query.offset),
+      );
+    });
+
+/// 按配速区间汇总的步频 / 步幅。
+final technicalStatsProvider =
+    FutureProvider.family<rust.TechnicalStatsDto?, int>((ref, days) async {
+      return bridgeCall(() => rust.technicalStats(windowDays: days));
+    });
+
+/// 训练记录按月汇总，列表页的月份标题用。
+final workoutMonthsProvider = FutureProvider<List<rust.WorkoutMonthSummaryDto>>(
+  (ref) async {
+    return bridgeCall(() => rust.workoutMonths()) ?? const [];
+  },
+);
 
 /// 单条训练详情：汇总、每公里分段和降采样轨迹。
 final workoutDetailProvider =
@@ -88,8 +121,12 @@ void invalidateAnalytics(WidgetRef ref) {
   ref.invalidate(recoveryDaysProvider);
   ref.invalidate(recentWorkoutsProvider);
   ref.invalidate(performanceSummaryProvider);
+  ref.invalidate(performancePowerTrendProvider);
   ref.invalidate(personalRecordsProvider);
   ref.invalidate(trainingZonesProvider);
   ref.invalidate(loadStateProvider);
+  ref.invalidate(periodStatsProvider);
+  ref.invalidate(technicalStatsProvider);
+  ref.invalidate(workoutMonthsProvider);
   ref.invalidate(workoutDetailProvider);
 }

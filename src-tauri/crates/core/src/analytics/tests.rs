@@ -47,6 +47,31 @@ fn flat_run_gets_high_confidence_power() {
 }
 
 #[test]
+fn pace_zone_index_picks_containing_or_nearest_zone() {
+    let zones = training_paces(50.0);
+    assert_eq!(zones.len(), 6);
+    let easy = zones[0];
+    let repetition = zones[5];
+    assert_eq!(
+        pace_zone_index(&zones, (easy.fast_sec_km + easy.slow_sec_km) / 2.0),
+        Some(0)
+    );
+    assert_eq!(
+        pace_zone_index(
+            &zones,
+            (repetition.fast_sec_km + repetition.slow_sec_km) / 2.0
+        ),
+        Some(5)
+    );
+    assert_eq!(pace_zone_index(&zones, easy.slow_sec_km + 120.0), Some(0));
+    assert_eq!(
+        pace_zone_index(&zones, repetition.fast_sec_km - 30.0),
+        Some(5)
+    );
+    assert_eq!(pace_zone_index(&[], 300.0), None);
+}
+
+#[test]
 fn unstable_run_has_no_power() {
     let mut samples = Vec::new();
     for offset in (0..=600).step_by(5) {
@@ -275,6 +300,33 @@ fn race_predictions_are_monotonic_and_cover_four_distances() {
         assert!(pair[1].time_seconds > pair[0].time_seconds);
     }
     assert!(predictions.iter().all(|item| item.pace_sec_per_km > 120.0));
+}
+
+#[test]
+fn riegel_exponent_follows_the_athletes_own_curve() {
+    // 5K 20:00 -> 10K 41:30，配速衰减约比对固定 1.06 更适合这名跑者。
+    let exponent = riegel_exponent(&[(5_000.0, 1_200.0), (10_000.0, 2_490.0)]);
+    assert!((1.03..=1.12).contains(&exponent));
+    assert!(exponent < 1.06);
+
+    // 证据不足时退回默认值。
+    assert_eq!(riegel_exponent(&[(5_000.0, 1_200.0)]), 1.06);
+
+    // 异常衰减被夹到合理范围。
+    let clamped = riegel_exponent(&[(5_000.0, 1_200.0), (10_000.0, 6_000.0)]);
+    assert!(clamped <= 1.12);
+}
+
+#[test]
+fn riegel_time_extrapolates_longer_distances_conservatively() {
+    let half = riegel_time(10_000.0, 2_400.0, 21_097.5, 1.06).expect("half marathon");
+    assert!(
+        (5_000.0..=5_600.0).contains(&half),
+        "unexpected half {half}"
+    );
+    let same = riegel_time(10_000.0, 2_400.0, 10_000.0, 1.06).expect("same distance");
+    assert_close(same, 2_400.0, 0.01);
+    assert!(riegel_time(10_000.0, 2_400.0, 100_000.0, 1.06).is_none());
 }
 
 #[test]

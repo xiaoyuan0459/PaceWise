@@ -232,7 +232,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get metricRecovery => '恢复状态';
 
   @override
-  String get metricPowerInfo => '当前跑力是每次训练即时跑力的 42 天滚动值；竞赛跑力和成绩预测用最近最佳 5K/10K。';
+  String get metricPowerInfo =>
+      '当前跑力是每次训练即时跑力的 42 天滚动值，主要看心率与稳定段；成绩跑力用最近各距离最好成绩综合，两者用途不同。';
 
   @override
   String get metricDistanceInfo => '所选周期内跑步（含越野、跑步机）的距离总和。';
@@ -491,7 +492,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authFailed => '授权失败，请重试';
 
   @override
-  String get performancePowerEmpty => '完成一次 5K 或 10K 后可查看成绩跑力。';
+  String get performancePowerEmpty => '跑出 3K 到全马的有效成绩后，这里会给出成绩跑力。';
 
   @override
   String get performanceWindowNote => '最近 180 天对比前 180 天';
@@ -508,7 +509,54 @@ class AppLocalizationsZh extends AppLocalizations {
   String get racePredictions => '成绩预测';
 
   @override
-  String get racePredictionNote => '按 Daniels 模型由最近最好成绩推算的等效成绩。';
+  String get racePredictionNote => '按近期成绩与 Daniels / Riegel 模型推算的等效成绩。';
+
+  @override
+  String racePredictionBasis(String basis) {
+    return '预测依据：$basis';
+  }
+
+  @override
+  String get racePredictionModelInfo =>
+      '同距离近期成绩优先；没有时用 Daniels 跑力推算，半马和全马再用 Riegel 模型取更慢的值。区间按证据新旧给出，不是成绩保证。';
+
+  @override
+  String get racePredictionSourceRace => '比赛成绩';
+
+  @override
+  String get racePredictionSourceRecent => '近期成绩';
+
+  @override
+  String get racePredictionSourceModel => '模型推算';
+
+  @override
+  String get predictionDistanceColumn => '距离';
+
+  @override
+  String get predictionTimeColumn => '预测成绩';
+
+  @override
+  String get predictionPaceColumn => '配速';
+
+  @override
+  String get predictionConfidenceColumn => '可信度';
+
+  @override
+  String predictionRange(String range) {
+    return '区间 $range';
+  }
+
+  @override
+  String get predictionBasisTitle => '预测依据';
+
+  @override
+  String get performancePowerTrend => '成绩跑力趋势';
+
+  @override
+  String get racePowerHr => '心率跑力';
+
+  @override
+  String get racePowerResult => '成绩跑力';
 
   @override
   String get racePrediction5K => '5K';
@@ -523,7 +571,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get racePredictionMarathon => '全程马拉松';
 
   @override
-  String get racePredictionEmpty => '完成一次 5K 或 10K 后解锁成绩预测。';
+  String get racePredictionEmpty => '跑出 3K 到全马的有效成绩后解锁成绩预测。';
 
   @override
   String get workoutDetailTitle => '训练详情';
@@ -557,10 +605,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confidenceLow => '低';
 
   @override
-  String get racePower => '竞赛跑力';
+  String get racePower => '成绩跑力';
 
   @override
-  String get racePowerInfo => '用最近最佳 5K/10K 按 Daniels VDOT 计算，用于成绩预测。';
+  String get racePowerInfo =>
+      '用最近 180 天各距离最好成绩综合出的 Daniels VDOT，优先使用近期和 5K–10K 证据。';
 
   @override
   String get personalRecords => '个人纪录';
@@ -598,16 +647,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get paceZones => '配速区间';
 
   @override
-  String get paceZonesNote => '根据当前跑力换算的 Daniels 训练强度，配速为参考范围。';
+  String get paceZonesNote => '根据成绩跑力换算的 Daniels 训练强度；没有成绩时用心率当前跑力兜底。配速为参考范围。';
 
   @override
   String paceZonesBasis(String power) {
-    return '基于当前跑力 $power';
+    return '基于心率当前跑力 $power';
   }
 
   @override
   String paceZonesRaceBasis(String power) {
-    return '基于竞赛跑力 $power';
+    return '基于成绩跑力 $power';
   }
 
   @override
@@ -1169,7 +1218,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navAi => 'AI';
 
   @override
-  String get settingsRacesHint => '比赛目标、日期与目标配速';
+  String get racesEntryNote => '比赛目标、日期与目标配速';
+
+  @override
+  String get performanceIncluded => '纳入跑力计算';
+
+  @override
+  String get performanceIncludedNote => '关闭后，这次训练不会参与成绩跑力、比赛预测和技术统计，原始记录仍保留。';
+
+  @override
+  String get performanceIncludedFailed => '保存失败，请重试';
+
+  @override
+  String get powerProgressTitle => '跑力变化';
+
+  @override
+  String get powerProgressInfo => '即时跑力来自单次训练，当前跑力按最近训练平滑。';
+
+  @override
+  String get powerLevel => '跑力水平';
+
+  @override
+  String get powerLevelBeginner => '入门';
+
+  @override
+  String get powerLevelBasic => '基础';
+
+  @override
+  String get powerLevelAdvanced => '进阶';
+
+  @override
+  String get powerLevelStrong => '强健';
+
+  @override
+  String get powerLevelElite => '精英';
 
   @override
   String get aiTitle => 'AI 教练';
@@ -1365,4 +1447,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String aiDroppedDays(int count) {
     return '有 $count 天超出范围，已忽略。';
   }
+
+  @override
+  String get statisticsTitle => '运动统计';
+
+  @override
+  String get statisticsEntryNote => '按周、月、年查看跑量与训练负荷';
+
+  @override
+  String get statisticsWeek => '周';
+
+  @override
+  String get statisticsMonth => '月';
+
+  @override
+  String get statisticsYear => '年';
+
+  @override
+  String get statisticsAll => '总';
+
+  @override
+  String get statisticsAllTime => '全部时间';
+
+  @override
+  String get statisticsDistance => '距离';
+
+  @override
+  String get statisticsDuration => '时长';
+
+  @override
+  String get statisticsDistanceChart => '跑步距离（公里）';
+
+  @override
+  String get statisticsDurationChart => '训练时长（分钟）';
+
+  @override
+  String get statisticsSummary => '本期统计';
+
+  @override
+  String statisticsCount(int count) {
+    return '共计跑步 $count 次';
+  }
+
+  @override
+  String get statisticsEmpty => '所选周期还没有跑步数据。';
+
+  @override
+  String get statisticsLoadNote => '训练负荷为所选周期内每日 TRIMP 之和。';
+
+  @override
+  String get technicalTitle => '步频与步幅';
+
+  @override
+  String get technicalNote => '按配速区间汇总；只统计带步频或步幅数据的跑步。';
+
+  @override
+  String get technicalIntensity => '强度';
+
+  @override
+  String get technicalCadence => '步频（spm）';
+
+  @override
+  String get technicalStride => '步幅（cm）';
+
+  @override
+  String get technicalEmpty => '还没有步频或步幅数据。';
+
+  @override
+  String get trainingTrend => '训练趋势';
+
+  @override
+  String get trainingTrendNote => '状态 = 体能 − 疲劳；数值越高越适合训练。';
+
+  @override
+  String get trainingAdviceReady => '状态良好，可以按计划训练。';
+
+  @override
+  String get trainingAdviceNormal => '正常训练，注意休息与恢复。';
+
+  @override
+  String get trainingAdviceTired => '疲劳偏高，建议减量恢复。';
+
+  @override
+  String get weeklyTraining => '过去四周';
+
+  @override
+  String get weeklyDistance => '周均跑量';
+
+  @override
+  String get weeklyLoad => '周均负荷';
+
+  @override
+  String get weeklyAverageNote => '近 28 天平均到每周。';
 }

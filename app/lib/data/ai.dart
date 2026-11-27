@@ -70,7 +70,8 @@ const String _commonRules = '''
 - 涉及伤病、疼痛、胸闷等健康问题时，提醒用户就医，不要给诊断。
 ''';
 
-const String _coachPrompt = '''
+const String _coachPrompt =
+    '''
 $_commonRules
 你的角色是「训练教练」，负责评估训练状态：
 - 结合训练负荷、体能/疲劳/状况、恢复分和最近训练，判断用户当前是偏疲劳、维持还是可以加量。
@@ -79,7 +80,8 @@ $_commonRules
 - 用户没有要求时不要输出课表 JSON；如果要排课，提示切换到「课表设计师」。
 ''';
 
-const String _plannerPrompt = '''
+const String _plannerPrompt =
+    '''
 $_commonRules
 你的角色是「课表设计师」，负责生成可以直接推到 Zepp 手表的训练计划。
 
@@ -125,7 +127,8 @@ $_commonRules
 在 JSON 前后用简短中文说明思路（周跑量、强度分布、关键课）。用户确认后，应用会把这段 JSON 载入课表编辑器，再由用户手动推送。
 ''';
 
-const String _analystPrompt = '''
+const String _analystPrompt =
+    '''
 $_commonRules
 你的角色是「跑步数据分析师」，负责看记录：
 - 逐条分析用户最近几次训练：配速、心率、步频、即时跑力、负荷，找出进步和异常。
@@ -134,7 +137,8 @@ $_commonRules
 - 需要时引用记录里的日期和 id，方便用户回到训练详情核对。
 ''';
 
-const String _racePrompt = '''
+const String _racePrompt =
+    '''
 $_commonRules
 你的角色是「比赛策略师」，负责比赛：
 - 结合跑力、各距离最佳成绩和成绩预测，判断目标成绩是否现实，给出目标配速区间。
@@ -351,9 +355,7 @@ Future<String> buildAiContext(Ref ref, AiSettings settings) async {
   if (settings.scopes.contains(AiScope.workouts)) {
     final workouts =
         bridgeCall(
-          () => rust.recentWorkouts(
-            limit: settings.lookbackDays.clamp(7, 60),
-          ),
+          () => rust.recentWorkouts(limit: settings.lookbackDays.clamp(7, 60)),
         ) ??
         const <rust.WorkoutSummaryDto>[];
     if (workouts.isNotEmpty) {
@@ -416,22 +418,25 @@ Future<String> buildAiContext(Ref ref, AiSettings settings) async {
     final performance = bridgeCall(() => rust.performanceSummary());
     if (performance != null) {
       parts.add('## 跑力与成绩预测');
-      parts.add('成绩跑力 ${formatDecimal(performance.power)}');
-      final best5k = performance.best5K;
-      final best10k = performance.best10K;
-      if (best5k != null) {
-        parts.add('5K 最佳 ${formatDuration(best5k.durationSeconds)}（${best5k.date}）');
-      }
-      if (best10k != null) {
+      parts.add(
+        '成绩跑力 ${formatDecimal(performance.power)} · '
+        '可信度 ${performance.confidence}',
+      );
+      for (final effort in performance.efforts) {
         parts.add(
-          '10K 最佳 ${formatDuration(best10k.durationSeconds)}（${best10k.date}）',
+          '- ${formatKilometers(effort.distanceMeters, digits: 2)} km '
+          '${formatDuration(effort.durationSeconds)}'
+          '（${effort.method} · ${effort.date}）',
         );
       }
       for (final prediction in performance.predictions) {
         parts.add(
           '- ${formatKilometers(prediction.distanceMeters)} km 预测 '
-          '${formatDuration(prediction.timeSeconds)} · '
-          '配速 ${formatPace(prediction.paceSecPerKm)}/km',
+          '${formatDuration(prediction.timeSeconds)} '
+          '（${formatDuration(prediction.lowSeconds)}–'
+          '${formatDuration(prediction.highSeconds)}）· '
+          '配速 ${formatPace(prediction.paceSecPerKm)}/km · '
+          '${prediction.source}',
         );
       }
     }
@@ -459,7 +464,8 @@ Future<String> buildAiContext(Ref ref, AiSettings settings) async {
     }
   }
 
-  if (settings.scopes.contains(AiScope.goal) && settings.goal.trim().isNotEmpty) {
+  if (settings.scopes.contains(AiScope.goal) &&
+      settings.goal.trim().isNotEmpty) {
     parts.add('## 用户的目标与偏好');
     parts.add(settings.goal.trim());
   }
@@ -617,7 +623,10 @@ class AiChatNotifier extends Notifier<AiChatState> {
         baseUrl: settings.baseUrl,
         apiKey: apiKey,
         model: settings.model,
-        messages: [{'role': 'system', 'content': system}, ...trimmedHistory],
+        messages: [
+          {'role': 'system', 'content': system},
+          ...trimmedHistory,
+        ],
       )) {
         buffer.write(chunk);
         state = state.copyWith(streaming: buffer.toString());
@@ -657,7 +666,9 @@ class AiChatNotifier extends Notifier<AiChatState> {
 
 /// 从回复里找出课表 JSON；找不到返回 null。
 PlanDraftDocument? extractPlanDocument(String text) {
-  for (final match in RegExp(r'```[a-zA-Z]*\s*([\s\S]*?)```').allMatches(text)) {
+  for (final match in RegExp(
+    r'```[a-zA-Z]*\s*([\s\S]*?)```',
+  ).allMatches(text)) {
     final document = _tryPlan(match.group(1));
     if (document != null) return document;
   }

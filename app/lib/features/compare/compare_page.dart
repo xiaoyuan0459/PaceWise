@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/deltas.dart';
 import 'package:pacebridge/data/format.dart';
@@ -37,8 +39,21 @@ class _ComparePageState extends ConsumerState<ComparePage> {
         const [];
     final recoveryDays =
         ref.watch(recoveryDaysProvider(_windowDays)).asData?.value ?? const [];
+    final loadState =
+        ref.watch(loadStateProvider(_windowDays)).asData?.value ?? const [];
+    final fourWeeks = ref.watch(metricSummaryProvider(28)).asData?.value;
+    final technical = ref
+        .watch(technicalStatsProvider(_windowDays))
+        .asData
+        ?.value;
+    final performanceTrend =
+        ref.watch(performancePowerTrendProvider(_windowDays)).asData?.value ??
+        const [];
     final races = ref.watch(racePlansProvider).asData?.value ?? const [];
     final upcomingRace = nearestUpcomingRace(races);
+    final recentWorkouts =
+        ref.watch(recentWorkoutsProvider(50)).asData?.value ?? const [];
+    final instantPowerPoints = _instantPowerPoints(recentWorkouts);
     final insight = _buildInsight(l10n, summary, upcomingRace);
     final incomplete = _isIncomplete(distanceTrend);
 
@@ -46,6 +61,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       _MetricCard(
         title: l10n.metricPower,
         info: l10n.metricPowerInfo,
+        accent: AppPalette.power(context),
         value: power == null ? '--' : formatDecimal(power),
         unit: '',
         delta: higherIsBetter(l10n, power, previousPower),
@@ -54,6 +70,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             : TrendLineChart(
                 points: _linePoints(powerTrend.current),
                 previousPoints: _linePoints(powerTrend.previous),
+                color: AppPalette.power(context),
                 valueFormatter: (value) => formatDecimal(value),
               ),
         extra: _SeriesLegend(
@@ -69,6 +86,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       _MetricCard(
         title: l10n.metricDistance,
         info: l10n.metricDistanceInfo,
+        accent: AppPalette.distance(context),
         value: formatKilometers(summary?.distanceMeters),
         unit: 'km',
         delta: moreIsBetter(
@@ -81,6 +99,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             ? const ChartEmpty()
             : TrendBarChart(
                 points: _barPoints(distanceTrend, scale: .001),
+                color: AppPalette.distance(context),
                 valueFormatter: (value) => formatDecimal(value),
               ),
         footer: _periodFooter(
@@ -92,6 +111,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       _MetricCard(
         title: l10n.metricPace,
         info: l10n.metricPaceInfo,
+        accent: AppPalette.pace(context),
         value: formatPace(summary?.avgPaceSecPerKm),
         unit: '/km',
         delta: lowerIsBetter(
@@ -104,7 +124,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             : TrendLineChart(
                 points: _linePoints(paceTrend.current),
                 previousPoints: _linePoints(paceTrend.previous),
-                color: theme.colorScheme.tertiary,
+                color: AppPalette.pace(context),
                 valueFormatter: (value) => formatPace(value),
               ),
         extra: _SeriesLegend(
@@ -120,6 +140,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       _MetricCard(
         title: l10n.metricLoad,
         info: l10n.metricLoadInfo,
+        accent: AppPalette.load(context),
         value: summary?.trainingLoadScore == null
             ? '--'
             : '${summary!.trainingLoadScore}',
@@ -145,6 +166,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
       _MetricCard(
         title: l10n.metricRecovery,
         info: l10n.metricRecoveryInfo,
+        accent: AppPalette.recovery(context),
         value: formatPercent(_ratio(summary?.recoveryRatio)),
         unit: '',
         delta: percentPoints(
@@ -157,6 +179,7 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             ratio: _ratio(summary?.recoveryRatio),
             centerLabel: formatPercent(_ratio(summary?.recoveryRatio)),
             caption: l10n.fullyRecovered,
+            color: AppPalette.recovery(context),
           ),
         ),
         footer: _recoveryFooter(l10n, recoveryDays),
@@ -165,7 +188,17 @@ class _ComparePageState extends ConsumerState<ComparePage> {
 
     return CustomScrollView(
       slivers: [
-        SliverAppBar.large(title: Text(l10n.navCompare)),
+        SliverAppBar.large(
+          title: Text(l10n.navCompare),
+          actions: [
+            IconButton(
+              tooltip: l10n.statisticsTitle,
+              onPressed: () => context.push('/statistics'),
+              icon: const Icon(Icons.bar_chart),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
           sliver: SliverList(
@@ -219,10 +252,26 @@ class _ComparePageState extends ConsumerState<ComparePage> {
                   );
                 },
               ),
+              if ((summary?.workouts ?? 0) > 0) ...[
+                const SizedBox(height: 16),
+                _TrainingStatusCard(points: loadState, fourWeeks: fourWeeks),
+              ],
               const SizedBox(height: 16),
-              _RacePredictionsCard(performance: performance),
+              _PowerProgressCard(
+                power: power,
+                instantPoints: instantPowerPoints,
+                currentPoints: _linePoints(powerTrend.current),
+              ),
+              const SizedBox(height: 16),
+              _RacePredictionsCard(
+                performance: performance,
+                currentPower: power,
+                trend: performanceTrend,
+              ),
               const SizedBox(height: 16),
               _PaceZonesCard(zones: zones),
+              const SizedBox(height: 16),
+              _TechnicalCard(stats: technical),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -300,6 +349,23 @@ class _ComparePageState extends ConsumerState<ComparePage> {
     ];
   }
 
+  /// 每次跑步的即时跑力，按当前窗口过滤后按日期排好。
+  List<ChartPoint> _instantPowerPoints(List<rust.WorkoutSummaryDto> workouts) {
+    final windowStart = dateOnly(DateTime.now())
+        .subtract(Duration(days: _windowDays - 1));
+    final points = <ChartPoint>[];
+    for (final workout in workouts) {
+      if (!_isRunType(workout.workoutType)) continue;
+      final value = workout.instantPower;
+      if (value == null) continue;
+      final date = DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs);
+      if (dateOnly(date).isBefore(windowStart)) continue;
+      points.add(ChartPoint(date: date, value: value));
+    }
+    points.sort((left, right) => left.date.compareTo(right.date));
+    return points;
+  }
+
   List<ChartPoint> _barPoints(
     List<rust.TrendPointDto> points, {
     double scale = 1,
@@ -317,7 +383,6 @@ class _ComparePageState extends ConsumerState<ComparePage> {
     BuildContext context,
     List<rust.LoadDayDto> days,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     return [
       for (final day in days)
         if (day.displayLoad != null)
@@ -325,10 +390,10 @@ class _ComparePageState extends ConsumerState<ComparePage> {
             date: DateTime.parse(day.date),
             value: day.displayLoad!.toDouble(),
             color: day.displayLoad! <= 200
-                ? scheme.tertiary
+                ? AppPalette.recovery(context)
                 : day.displayLoad! <= 500
-                ? scheme.secondary
-                : scheme.primary,
+                ? AppPalette.load(context)
+                : AppPalette.heartRate(context),
           ),
     ];
   }
@@ -415,10 +480,278 @@ class _ComparePageState extends ConsumerState<ComparePage> {
   }
 }
 
+bool _isRunType(String type) =>
+    type == 'run' || type == 'running' || type == 'treadmill';
+
+List<({String label, Color color})> _powerLevels(
+  BuildContext context,
+  AppLocalizations l10n,
+) {
+  return [
+    (
+      label: l10n.powerLevelBeginner,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    (label: l10n.powerLevelBasic, color: AppPalette.distance(context)),
+    (label: l10n.powerLevelAdvanced, color: AppPalette.recovery(context)),
+    (label: l10n.powerLevelStrong, color: AppPalette.load(context)),
+    (label: l10n.powerLevelElite, color: AppPalette.heartRate(context)),
+  ];
+}
+
+int _powerLevelIndex(double? power) {
+  if (power == null) return -1;
+  if (power < 30) return 0;
+  if (power < 40) return 1;
+  if (power < 50) return 2;
+  if (power < 60) return 3;
+  return 4;
+}
+
+class _PowerProgressCard extends StatelessWidget {
+  const _PowerProgressCard({
+    required this.power,
+    required this.instantPoints,
+    required this.currentPoints,
+  });
+
+  final double? power;
+  final List<ChartPoint> instantPoints;
+  final List<ChartPoint> currentPoints;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final levels = _powerLevels(context, l10n);
+    final levelIndex = _powerLevelIndex(power);
+    final series = [
+      if (instantPoints.isNotEmpty)
+        ChartSeries(
+          label: l10n.instantPower,
+          color: AppPalette.distance(context),
+          points: instantPoints,
+        ),
+      if (currentPoints.isNotEmpty)
+        ChartSeries(
+          label: l10n.currentPower,
+          color: AppPalette.power(context),
+          points: currentPoints,
+        ),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.show_chart,
+                  size: 20,
+                  color: AppPalette.power(context),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.powerProgressTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                MetricInfoButton(
+                  title: l10n.powerProgressTitle,
+                  body: l10n.powerProgressInfo,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  power == null ? '--' : formatDecimal(power),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: power == null
+                        ? scheme.onSurfaceVariant
+                        : AppPalette.power(context),
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (levelIndex >= 0)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: _LevelPill(
+                      label: levels[levelIndex].label,
+                      color: levels[levelIndex].color,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.powerLevel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            _PowerLevelGauge(power: power, levels: levels),
+            const SizedBox(height: 12),
+            if (series.isEmpty)
+              const ChartEmpty()
+            else
+              MultiSeriesLineChart(
+                series: series,
+                height: 150,
+                valueFormatter: formatDecimal,
+              ),
+            if (series.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  for (final item in series)
+                    _LegendDot(color: item.color, label: item.label),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LevelPill extends StatelessWidget {
+  const _LevelPill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class _PowerLevelGauge extends StatelessWidget {
+  const _PowerLevelGauge({required this.power, required this.levels});
+
+  final double? power;
+  final List<({String label, Color color})> levels;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ratio = power == null ? null : ((power! - 20) / 50).clamp(0.0, 1.0);
+    final levelIndex = _powerLevelIndex(power);
+    return Column(
+      children: [
+        SizedBox(
+          height: 20,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 7,
+                    child: Row(
+                      children: [
+                        for (var index = 0; index < levels.length; index++) ...[
+                          if (index > 0) const SizedBox(width: 2),
+                          Expanded(
+                            child: Container(
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: levels[index].color.withValues(
+                                  alpha: levelIndex == index ? 1 : .35,
+                                ),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (ratio != null)
+                    Positioned(
+                      left: (ratio * width - 1.5).clamp(0.0, width - 3),
+                      top: 3,
+                      child: Container(
+                        width: 3,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: scheme.onSurface,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            for (var index = 0; index < levels.length; index++)
+              Expanded(
+                child: Text(
+                  levels[index].label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    letterSpacing: 0,
+                    color: levelIndex == index
+                        ? levels[index].color
+                        : scheme.onSurfaceVariant,
+                    fontWeight: levelIndex == index
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _RacePredictionsCard extends StatelessWidget {
-  const _RacePredictionsCard({required this.performance});
+  const _RacePredictionsCard({
+    required this.performance,
+    required this.currentPower,
+    required this.trend,
+  });
 
   final rust.PerformanceSummaryDto? performance;
+  final double? currentPower;
+  final List<rust.TrendPointDto> trend;
 
   @override
   Widget build(BuildContext context) {
@@ -427,15 +760,10 @@ class _RacePredictionsCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final predictions = performance?.predictions ?? const [];
     final performancePower = performance?.power;
-    final efforts = [
-      performance?.best5K,
-      performance?.best10K,
-    ].whereType<rust.PerformanceEffortDto>().toList();
-    final best = efforts.isEmpty
-        ? null
-        : efforts.reduce(
-            (left, right) => left.power >= right.power ? left : right,
-          );
+    final confidence = performance?.confidence;
+    final efforts = performance?.efforts ?? const <rust.PerformanceEffortDto>[];
+    final hasEvidence = efforts.isNotEmpty || performancePower != null;
+    final basisEfforts = _basisEfforts(efforts);
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
@@ -452,40 +780,95 @@ class _RacePredictionsCard extends StatelessWidget {
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
+                if (confidence != null && hasEvidence)
+                  DeltaChip(
+                    label: _confidenceLabel(l10n, confidence),
+                    tone: DeltaTone.neutral,
+                  ),
+                const SizedBox(width: 4),
+                MetricInfoButton(
+                  title: l10n.racePredictions,
+                  body: l10n.racePredictionModelInfo,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (currentPower != null)
+                  Expanded(
+                    child: _PowerTag(
+                      label: l10n.racePowerHr,
+                      value: formatDecimal(currentPower),
+                      color: AppPalette.power(context),
+                    ),
+                  ),
                 if (performancePower != null)
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        l10n.racePower,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        formatDecimal(performancePower),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                  Expanded(
+                    child: _PowerTag(
+                      label: l10n.racePowerResult,
+                      value: formatDecimal(performancePower),
+                      color: AppPalette.cadence(context),
+                    ),
                   ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              best == null
-                  ? l10n.racePredictionNote
-                  : l10n.performanceBasis(
-                      _predictionDistanceLabel(l10n, best.distanceMeters),
-                      formatDuration(best.durationSeconds),
-                    ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            if (hasEvidence) ...[
+              const SizedBox(height: 10),
+              Text(
+                l10n.predictionBasisTitle,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 4),
+              if (basisEfforts.isEmpty)
+                Text(
+                  l10n.racePredictionNote,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final effort in basisEfforts)
+                      _BasisChip(
+                        label: _effortDistanceLabel(
+                          l10n,
+                          effort.distanceMeters,
+                        ),
+                        value: formatDuration(effort.durationSeconds),
+                      ),
+                  ],
+                ),
+            ],
+            if (trend.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                l10n.performancePowerTrend,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              TrendLineChart(
+                points: [
+                  for (final point in trend)
+                    ChartPoint(
+                      date: DateTime.parse(point.date),
+                      value: point.value,
+                    ),
+                ],
+                height: 96,
+                color: scheme.tertiary,
+                valueFormatter: formatDecimal,
+              ),
+            ],
+            const SizedBox(height: 10),
             if (predictions.isEmpty)
               Text(
                 l10n.racePredictionEmpty,
@@ -493,49 +876,125 @@ class _RacePredictionsCard extends StatelessWidget {
                   color: scheme.onSurfaceVariant,
                 ),
               )
-            else
-              for (final prediction in predictions)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 116,
-                        child: Text(
-                          _predictionDistanceLabel(
-                            l10n,
-                            prediction.distanceMeters,
-                          ),
-                          style: theme.textTheme.bodyMedium,
-                        ),
+            else ...[
+              Row(
+                children: [
+                  SizedBox(
+                    width: 96,
+                    child: Text(
+                      l10n.predictionDistanceColumn,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
-                      Expanded(
-                        child: Text(
-                          formatDuration(prediction.timeSeconds),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      l10n.predictionTimeColumn,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
-                      Text(
-                        '${formatPace(prediction.paceSecPerKm)} /km',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontFeatures: const [
-                            FontFeature.tabularFigures(),
-                          ],
-                        ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 70,
+                    child: Text(
+                      l10n.predictionPaceColumn,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
-                    ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 58,
+                    child: Text(
+                      l10n.predictionConfidenceColumn,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              for (var index = 0; index < predictions.length; index++) ...[
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    color: scheme.outlineVariant.withValues(alpha: .45),
+                  ),
+                _PredictionRow(
+                  prediction: predictions[index],
+                  distanceLabel: _predictionDistanceLabel(
+                    l10n,
+                    predictions[index].distanceMeters,
+                  ),
+                  sourceLabel: _sourceLabel(l10n, predictions[index].source),
+                  confidenceLabel: _confidenceLabel(
+                    l10n,
+                    predictions[index].confidence,
+                  ),
+                  rangeLabel: l10n.predictionRange(
+                    '${formatDuration(predictions[index].lowSeconds)}–'
+                    '${formatDuration(predictions[index].highSeconds)}',
                   ),
                 ),
+              ],
+            ],
           ],
         ),
       ),
     );
+  }
+
+  List<rust.PerformanceEffortDto> _basisEfforts(
+    List<rust.PerformanceEffortDto> efforts,
+  ) {
+    final sorted = [...efforts]
+      ..sort(
+        (left, right) => left.distanceMeters.compareTo(right.distanceMeters),
+      );
+    final selected = <rust.PerformanceEffortDto>[];
+    for (final target in const [5_000.0, 10_000.0, 21_097.5, 42_195.0]) {
+      for (final effort in sorted) {
+        if ((effort.distanceMeters - target).abs() <= target * 0.01 &&
+            !selected.contains(effort)) {
+          selected.add(effort);
+        }
+      }
+    }
+    for (final effort in sorted) {
+      if (selected.length >= 4) break;
+      if (!selected.contains(effort)) selected.add(effort);
+    }
+    selected.sort(
+      (left, right) => left.distanceMeters.compareTo(right.distanceMeters),
+    );
+    return selected;
+  }
+
+  String _confidenceLabel(AppLocalizations l10n, String confidence) {
+    return switch (confidence) {
+      'high' => l10n.confidenceHigh,
+      'medium' => l10n.confidenceMedium,
+      _ => l10n.confidenceLow,
+    };
+  }
+
+  String _sourceLabel(AppLocalizations l10n, String source) {
+    return switch (source) {
+      'race' => l10n.racePredictionSourceRace,
+      'recent' => l10n.racePredictionSourceRecent,
+      _ => l10n.racePredictionSourceModel,
+    };
+  }
+
+  String _effortDistanceLabel(AppLocalizations l10n, double distanceMeters) {
+    if ((distanceMeters - 3_000.0).abs() < 1) return '3K';
+    if ((distanceMeters - 15_000.0).abs() < 1) return '15K';
+    return _predictionDistanceLabel(l10n, distanceMeters);
   }
 
   String _predictionDistanceLabel(
@@ -546,6 +1005,212 @@ class _RacePredictionsCard extends StatelessWidget {
     if (distanceMeters > 20_000) return l10n.racePredictionHalf;
     if (distanceMeters > 9_000) return l10n.racePrediction10K;
     return l10n.racePrediction5K;
+  }
+}
+
+class _PredictionRow extends StatelessWidget {
+  const _PredictionRow({
+    required this.prediction,
+    required this.distanceLabel,
+    required this.sourceLabel,
+    required this.confidenceLabel,
+    required this.rangeLabel,
+  });
+
+  final rust.RacePredictionDto prediction;
+  final String distanceLabel;
+  final String sourceLabel;
+  final String confidenceLabel;
+  final String rangeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 96,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  distanceLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                _TinyChip(label: sourceLabel),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  formatDuration(prediction.timeSeconds),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  rangeLabel,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    letterSpacing: 0,
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 70,
+            child: Text(
+              '${formatPace(prediction.paceSecPerKm)} /km',
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 58,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: _TinyChip(
+                label: confidenceLabel,
+                color: _confidenceColor(context, prediction.confidence),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TinyChip extends StatelessWidget {
+  const _TinyChip({required this.label, this.color});
+
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = color ?? theme.colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color == null
+            ? theme.colorScheme.surfaceContainerHighest
+            : accent.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontSize: 10,
+          color: color == null ? theme.colorScheme.onSurfaceVariant : accent,
+          fontWeight: color == null ? null : FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+Color _confidenceColor(BuildContext context, String confidence) {
+  return switch (confidence) {
+    'high' => AppPalette.recovery(context),
+    'medium' => AppPalette.load(context),
+    _ => AppPalette.heartRate(context),
+  };
+}
+
+class _BasisChip extends StatelessWidget {
+  const _BasisChip({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            value,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PowerTag extends StatelessWidget {
+  const _PowerTag({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -605,8 +1270,17 @@ class _PaceZonesCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     children: [
+                      Container(
+                        width: 3,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: _zoneColor(context, zone.key),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
                       SizedBox(
-                        width: 108,
+                        width: 101,
                         child: Text(
                           _zoneLabel(l10n, zone.key),
                           style: theme.textTheme.bodyMedium,
@@ -616,10 +1290,9 @@ class _PaceZonesCard extends StatelessWidget {
                         child: Text(
                           '${formatPace(zone.fastSecKm)}–${formatPace(zone.slowSecKm)} /km',
                           style: theme.textTheme.bodyMedium?.copyWith(
+                            color: _zoneColor(context, zone.key),
                             fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -640,22 +1313,454 @@ class _PaceZonesCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  String _zoneLabel(AppLocalizations l10n, String key) => switch (key) {
-    'easy' => l10n.paceZoneEasy,
-    'marathon' => l10n.paceZoneMarathon,
-    'threshold' => l10n.paceZoneThreshold,
-    'anaerobic' => l10n.paceZoneAnaerobic,
-    'interval' => l10n.paceZoneInterval,
-    'repetition' => l10n.paceZoneRepetition,
-    _ => key,
-  };
+Color _zoneColor(BuildContext context, String key) => switch (key) {
+  'easy' => AppPalette.distance(context),
+  'marathon' => AppPalette.recovery(context),
+  'threshold' => AppPalette.load(context),
+  'anaerobic' => AppPalette.power(context),
+  'interval' => AppPalette.heartRate(context),
+  'repetition' => AppPalette.cadence(context),
+  _ => Theme.of(context).colorScheme.primary,
+};
+
+String _zoneLabel(AppLocalizations l10n, String key) => switch (key) {
+  'easy' => l10n.paceZoneEasy,
+  'marathon' => l10n.paceZoneMarathon,
+  'threshold' => l10n.paceZoneThreshold,
+  'anaerobic' => l10n.paceZoneAnaerobic,
+  'interval' => l10n.paceZoneInterval,
+  'repetition' => l10n.paceZoneRepetition,
+  _ => key,
+};
+
+class _TrainingStatusCard extends StatelessWidget {
+  const _TrainingStatusCard({required this.points, required this.fourWeeks});
+
+  final List<rust.LoadStatePointDto> points;
+  final rust.MetricSummaryDto? fourWeeks;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final latest = points.isEmpty ? null : points.last;
+    final form = latest?.form;
+    final advice = switch (form) {
+      null => l10n.loadStateEmpty,
+      > 5 => l10n.trainingAdviceReady,
+      < -10 => l10n.trainingAdviceTired,
+      _ => l10n.trainingAdviceNormal,
+    };
+
+    ChartSeries series(
+      String label,
+      Color color,
+      double? Function(rust.LoadStatePointDto point) select,
+    ) {
+      final chartPoints = <ChartPoint>[];
+      for (final point in points) {
+        final value = select(point);
+        if (value != null) {
+          chartPoints.add(
+            ChartPoint(date: DateTime.parse(point.date), value: value),
+          );
+        }
+      }
+      return ChartSeries(label: label, color: color, points: chartPoints);
+    }
+
+    final seriesList = [
+      series(l10n.loadStateFitness, scheme.primary, (point) => point.fitness),
+      series(l10n.loadStateFatigue, scheme.error, (point) => point.fatigue),
+      series(l10n.loadStateForm, scheme.tertiary, (point) => point.form),
+    ];
+    final weeklyDistance = fourWeeks?.distanceMeters == null
+        ? '--'
+        : '${formatKilometers(fourWeeks!.distanceMeters / 4)} km';
+    final weeklyLoad = fourWeeks?.trainingLoad == null
+        ? '--'
+        : formatDecimal(fourWeeks!.trainingLoad! / 4);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.monitor_heart_outlined,
+                  size: 20,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.loadState,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                MetricInfoButton(
+                  title: l10n.loadState,
+                  body: l10n.loadStateInfo,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatTile(
+                    label: l10n.loadStateForm,
+                    value: form == null ? '--' : _signedValue(form),
+                    color: AppPalette.distance(context),
+                  ),
+                ),
+                Expanded(
+                  child: _StatTile(
+                    label: l10n.loadStateFitness,
+                    value: formatDecimal(latest?.fitness),
+                    color: AppPalette.recovery(context),
+                  ),
+                ),
+                Expanded(
+                  child: _StatTile(
+                    label: l10n.loadStateFatigue,
+                    value: formatDecimal(latest?.fatigue),
+                    color: AppPalette.heartRate(context),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              l10n.trainingTrend,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+            if (points.isEmpty)
+              const ChartEmpty(height: 132)
+            else
+              MultiSeriesLineChart(
+                series: seriesList,
+                height: 150,
+                valueFormatter: formatDecimal,
+              ),
+            if (points.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  for (final item in seriesList)
+                    _LegendDot(color: item.color, label: item.label),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.tips_and_updates_outlined,
+                  size: 16,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    advice,
+                    style: theme.textTheme.bodySmall?.copyWith(height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.trainingTrendNote,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Divider(
+              height: 1,
+              color: scheme.outlineVariant.withValues(alpha: .5),
+            ),
+            const SizedBox(height: 12),
+            Text(l10n.weeklyTraining, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 2),
+            Text(
+              l10n.weeklyAverageNote,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatTile(
+                    label: l10n.weeklyDistance,
+                    value: weeklyDistance,
+                    color: AppPalette.distance(context),
+                  ),
+                ),
+                Expanded(
+                  child: _StatTile(
+                    label: l10n.weeklyLoad,
+                    value: weeklyLoad,
+                    color: AppPalette.load(context),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _signedValue(double value) {
+    final text = formatDecimal(value);
+    return value > 0 ? '+$text' : text;
+  }
+}
+
+class _TechnicalCard extends StatelessWidget {
+  const _TechnicalCard({required this.stats});
+
+  final rust.TechnicalStatsDto? stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final zones = stats?.zones ?? const <rust.TechnicalZoneStatsDto>[];
+    final hasData = zones.any(
+      (zone) => zone.cadenceSpm != null || zone.strideCm != null,
+    );
+    final basis = stats?.power == null
+        ? null
+        : stats?.source == 'race'
+        ? l10n.paceZonesRaceBasis(formatDecimal(stats!.power))
+        : l10n.paceZonesBasis(formatDecimal(stats!.power));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.directions_run, size: 20, color: scheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.technicalTitle,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              basis ?? l10n.technicalNote,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (!hasData)
+              Text(
+                l10n.technicalEmpty,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else ...[
+              _TechnicalTable(
+                title: l10n.technicalCadence,
+                unit: 'spm',
+                zones: zones,
+                valueOf: (zone) => zone.cadenceSpm,
+              ),
+              const SizedBox(height: 14),
+              _TechnicalTable(
+                title: l10n.technicalStride,
+                unit: 'cm',
+                zones: zones,
+                valueOf: (zone) => zone.strideCm,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.technicalNote,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TechnicalTable extends StatelessWidget {
+  const _TechnicalTable({
+    required this.title,
+    required this.unit,
+    required this.zones,
+    required this.valueOf,
+  });
+
+  final String title;
+  final String unit;
+  final List<rust.TechnicalZoneStatsDto> zones;
+  final double? Function(rust.TechnicalZoneStatsDto zone) valueOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+            Text(
+              unit,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: .5),
+            ),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            children: [
+              for (var index = 0; index < zones.length; index++) ...[
+                if (index > 0)
+                  Divider(
+                    height: 1,
+                    color: scheme.outlineVariant.withValues(alpha: .4),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      _ZoneBadge(
+                        label: _zoneLabel(l10n, zones[index].key),
+                        color: _zoneColor(context, zones[index].key),
+                      ),
+                      const Spacer(),
+                      Text(
+                        formatDecimal(valueOf(zones[index])),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: valueOf(zones[index]) == null
+                              ? scheme.onSurfaceVariant
+                              : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ZoneBadge extends StatelessWidget {
+  const _ZoneBadge({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({required this.label, required this.value, this.color});
+
+  final String label;
+  final String value;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: value == '--' ? theme.colorScheme.onSurfaceVariant : color,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _MetricCard extends StatelessWidget {
   const _MetricCard({
     required this.title,
     required this.info,
+    required this.accent,
     required this.value,
     required this.unit,
     required this.delta,
@@ -666,6 +1771,7 @@ class _MetricCard extends StatelessWidget {
 
   final String title;
   final String info;
+  final Color accent;
   final String value;
   final String unit;
   final DeltaInfo? delta;
@@ -684,6 +1790,15 @@ class _MetricCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                Container(
+                  width: 3,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 7),
                 Expanded(
                   child: Text(title, style: theme.textTheme.titleMedium),
                 ),
@@ -700,6 +1815,9 @@ class _MetricCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineMedium?.copyWith(
+                      color: value == '--'
+                          ? theme.colorScheme.onSurfaceVariant
+                          : accent,
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -840,14 +1958,13 @@ class _LoadLegend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 12,
       runSpacing: 4,
       children: [
-        _LegendDot(color: scheme.tertiary, label: easy),
-        _LegendDot(color: scheme.secondary, label: moderate),
-        _LegendDot(color: scheme.primary, label: hard),
+        _LegendDot(color: AppPalette.recovery(context), label: easy),
+        _LegendDot(color: AppPalette.load(context), label: moderate),
+        _LegendDot(color: AppPalette.heartRate(context), label: hard),
       ],
     );
   }

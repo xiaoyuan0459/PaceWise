@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core`, `downsample_route`, `new`, `new`, `status`, `to_anyhow`, `workout_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AppInfo open({required String dataDir}) =>
     RustLib.instance.api.crateApiAppOpen(dataDir: dataDir);
@@ -80,6 +80,15 @@ List<WorkoutSummaryDto> workoutsPage({
 WorkoutDetailDto? workoutDetail({required String workoutId}) =>
     RustLib.instance.api.crateApiAppWorkoutDetail(workoutId: workoutId);
 
+/// 切换这次训练是否纳入成绩跑力、比赛预测和技术统计。
+void setWorkoutPerformanceIncluded({
+  required String workoutId,
+  required bool included,
+}) => RustLib.instance.api.crateApiAppSetWorkoutPerformanceIncluded(
+  workoutId: workoutId,
+  included: included,
+);
+
 /// 成绩跑力与比赛成绩预测。
 PerformanceSummaryDto performanceSummary() =>
     RustLib.instance.api.crateApiAppPerformanceSummary();
@@ -102,6 +111,21 @@ TrainingZonesDto trainingZones() =>
 /// 逐日体能 / 疲劳 / 状况。
 List<LoadStatePointDto> loadState({required PlatformInt64 windowDays}) =>
     RustLib.instance.api.crateApiAppLoadState(windowDays: windowDays);
+
+/// 自然周 / 月 / 年 / 全部的跑步汇总。
+PeriodStatsDto periodStats({
+  required String period,
+  required PlatformInt64 offset,
+}) =>
+    RustLib.instance.api.crateApiAppPeriodStats(period: period, offset: offset);
+
+/// 训练记录按月汇总，列表页的月份标题用。
+List<WorkoutMonthSummaryDto> workoutMonths() =>
+    RustLib.instance.api.crateApiAppWorkoutMonths();
+
+/// 最近 `window_days` 天按配速区间汇总的步频 / 步幅。
+TechnicalStatsDto technicalStats({required PlatformInt64 windowDays}) =>
+    RustLib.instance.api.crateApiAppTechnicalStats(windowDays: windowDays);
 
 /// 现有课表（今天起 `days` 天）的书写格式 JSON。
 String planDocumentJson({required PlatformInt64 days}) =>
@@ -397,12 +421,18 @@ class PerformanceEffortDto {
   final String date;
   final double power;
 
+  /// `race` / `splits` / `whole`。
+  final String method;
+  final String? name;
+
   const PerformanceEffortDto({
     required this.distanceMeters,
     required this.durationSeconds,
     required this.workoutId,
     required this.date,
     required this.power,
+    required this.method,
+    this.name,
   });
 
   @override
@@ -411,7 +441,9 @@ class PerformanceEffortDto {
       durationSeconds.hashCode ^
       workoutId.hashCode ^
       date.hashCode ^
-      power.hashCode;
+      power.hashCode ^
+      method.hashCode ^
+      name.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -422,7 +454,9 @@ class PerformanceEffortDto {
           durationSeconds == other.durationSeconds &&
           workoutId == other.workoutId &&
           date == other.date &&
-          power == other.power;
+          power == other.power &&
+          method == other.method &&
+          name == other.name;
 }
 
 class PerformanceSummaryDto {
@@ -431,6 +465,13 @@ class PerformanceSummaryDto {
   final double? previousPower;
   final PerformanceEffortDto? best5K;
   final PerformanceEffortDto? best10K;
+
+  /// 参与综合跑力的最好成绩，按距离从短到长。
+  final List<PerformanceEffortDto> efforts;
+
+  /// 综合可信度：`high` / `medium` / `low`。
+  final String confidence;
+  final double? riegelExponent;
   final List<RacePredictionDto> predictions;
 
   const PerformanceSummaryDto({
@@ -439,6 +480,9 @@ class PerformanceSummaryDto {
     this.previousPower,
     this.best5K,
     this.best10K,
+    required this.efforts,
+    required this.confidence,
+    this.riegelExponent,
     required this.predictions,
   });
 
@@ -449,6 +493,9 @@ class PerformanceSummaryDto {
       previousPower.hashCode ^
       best5K.hashCode ^
       best10K.hashCode ^
+      efforts.hashCode ^
+      confidence.hashCode ^
+      riegelExponent.hashCode ^
       predictions.hashCode;
 
   @override
@@ -461,7 +508,115 @@ class PerformanceSummaryDto {
           previousPower == other.previousPower &&
           best5K == other.best5K &&
           best10K == other.best10K &&
+          efforts == other.efforts &&
+          confidence == other.confidence &&
+          riegelExponent == other.riegelExponent &&
           predictions == other.predictions;
+}
+
+class PeriodBucketDto {
+  final String start;
+  final String end;
+  final double distanceMeters;
+  final PlatformInt64 movingSeconds;
+
+  const PeriodBucketDto({
+    required this.start,
+    required this.end,
+    required this.distanceMeters,
+    required this.movingSeconds,
+  });
+
+  @override
+  int get hashCode =>
+      start.hashCode ^
+      end.hashCode ^
+      distanceMeters.hashCode ^
+      movingSeconds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PeriodBucketDto &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end &&
+          distanceMeters == other.distanceMeters &&
+          movingSeconds == other.movingSeconds;
+}
+
+class PeriodStatsDto {
+  /// `week` / `month` / `year` / `all`。
+  final String period;
+  final String start;
+  final String end;
+
+  /// `day` / `month` / `year`。
+  final String granularity;
+  final bool hasPrevious;
+  final bool hasNext;
+  final PlatformInt64 workouts;
+  final double distanceMeters;
+  final PlatformInt64 movingSeconds;
+  final double? avgPaceSecPerKm;
+  final double? trainingLoad;
+  final double? avgHr;
+  final double? currentPower;
+  final List<PeriodBucketDto> buckets;
+
+  const PeriodStatsDto({
+    required this.period,
+    required this.start,
+    required this.end,
+    required this.granularity,
+    required this.hasPrevious,
+    required this.hasNext,
+    required this.workouts,
+    required this.distanceMeters,
+    required this.movingSeconds,
+    this.avgPaceSecPerKm,
+    this.trainingLoad,
+    this.avgHr,
+    this.currentPower,
+    required this.buckets,
+  });
+
+  @override
+  int get hashCode =>
+      period.hashCode ^
+      start.hashCode ^
+      end.hashCode ^
+      granularity.hashCode ^
+      hasPrevious.hashCode ^
+      hasNext.hashCode ^
+      workouts.hashCode ^
+      distanceMeters.hashCode ^
+      movingSeconds.hashCode ^
+      avgPaceSecPerKm.hashCode ^
+      trainingLoad.hashCode ^
+      avgHr.hashCode ^
+      currentPower.hashCode ^
+      buckets.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PeriodStatsDto &&
+          runtimeType == other.runtimeType &&
+          period == other.period &&
+          start == other.start &&
+          end == other.end &&
+          granularity == other.granularity &&
+          hasPrevious == other.hasPrevious &&
+          hasNext == other.hasNext &&
+          workouts == other.workouts &&
+          distanceMeters == other.distanceMeters &&
+          movingSeconds == other.movingSeconds &&
+          avgPaceSecPerKm == other.avgPaceSecPerKm &&
+          trainingLoad == other.trainingLoad &&
+          avgHr == other.avgHr &&
+          currentPower == other.currentPower &&
+          buckets == other.buckets;
 }
 
 class PersonalRecordDto {
@@ -520,16 +675,34 @@ class RacePredictionDto {
   final double distanceMeters;
   final PlatformInt64 timeSeconds;
   final double paceSecPerKm;
+  final PlatformInt64 lowSeconds;
+  final PlatformInt64 highSeconds;
+
+  /// `race` / `recent` / `model`。
+  final String source;
+
+  /// `high` / `medium` / `low`。
+  final String confidence;
 
   const RacePredictionDto({
     required this.distanceMeters,
     required this.timeSeconds,
     required this.paceSecPerKm,
+    required this.lowSeconds,
+    required this.highSeconds,
+    required this.source,
+    required this.confidence,
   });
 
   @override
   int get hashCode =>
-      distanceMeters.hashCode ^ timeSeconds.hashCode ^ paceSecPerKm.hashCode;
+      distanceMeters.hashCode ^
+      timeSeconds.hashCode ^
+      paceSecPerKm.hashCode ^
+      lowSeconds.hashCode ^
+      highSeconds.hashCode ^
+      source.hashCode ^
+      confidence.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -538,7 +711,11 @@ class RacePredictionDto {
           runtimeType == other.runtimeType &&
           distanceMeters == other.distanceMeters &&
           timeSeconds == other.timeSeconds &&
-          paceSecPerKm == other.paceSecPerKm;
+          paceSecPerKm == other.paceSecPerKm &&
+          lowSeconds == other.lowSeconds &&
+          highSeconds == other.highSeconds &&
+          source == other.source &&
+          confidence == other.confidence;
 }
 
 class RecordEffortDto {
@@ -712,6 +889,65 @@ class SyncStreamSummaryDto {
           message == other.message;
 }
 
+class TechnicalStatsDto {
+  final PlatformInt64 windowDays;
+  final double? power;
+  final String source;
+  final List<TechnicalZoneStatsDto> zones;
+
+  const TechnicalStatsDto({
+    required this.windowDays,
+    this.power,
+    required this.source,
+    required this.zones,
+  });
+
+  @override
+  int get hashCode =>
+      windowDays.hashCode ^ power.hashCode ^ source.hashCode ^ zones.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TechnicalStatsDto &&
+          runtimeType == other.runtimeType &&
+          windowDays == other.windowDays &&
+          power == other.power &&
+          source == other.source &&
+          zones == other.zones;
+}
+
+class TechnicalZoneStatsDto {
+  final String key;
+  final PlatformInt64 workouts;
+  final double? cadenceSpm;
+  final double? strideCm;
+
+  const TechnicalZoneStatsDto({
+    required this.key,
+    required this.workouts,
+    this.cadenceSpm,
+    this.strideCm,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      workouts.hashCode ^
+      cadenceSpm.hashCode ^
+      strideCm.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TechnicalZoneStatsDto &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          workouts == other.workouts &&
+          cadenceSpm == other.cadenceSpm &&
+          strideCm == other.strideCm;
+}
+
 class TrainingPaceZoneDto {
   final String key;
   final double fastSecKm;
@@ -814,6 +1050,9 @@ class WorkoutDetailDto {
   final List<WorkoutSplitDto> splits;
   final List<RoutePointDto> route;
 
+  /// 是否参与成绩跑力、比赛预测和技术统计。
+  final bool performanceIncluded;
+
   const WorkoutDetailDto({
     required this.workoutId,
     required this.workoutType,
@@ -842,6 +1081,7 @@ class WorkoutDetailDto {
     required this.hrZones,
     required this.splits,
     required this.route,
+    required this.performanceIncluded,
   });
 
   @override
@@ -872,7 +1112,8 @@ class WorkoutDetailDto {
       powerConfidence.hashCode ^
       hrZones.hashCode ^
       splits.hashCode ^
-      route.hashCode;
+      route.hashCode ^
+      performanceIncluded.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -905,7 +1146,33 @@ class WorkoutDetailDto {
           powerConfidence == other.powerConfidence &&
           hrZones == other.hrZones &&
           splits == other.splits &&
-          route == other.route;
+          route == other.route &&
+          performanceIncluded == other.performanceIncluded;
+}
+
+class WorkoutMonthSummaryDto {
+  final String month;
+  final PlatformInt64 workouts;
+  final double distanceMeters;
+
+  const WorkoutMonthSummaryDto({
+    required this.month,
+    required this.workouts,
+    required this.distanceMeters,
+  });
+
+  @override
+  int get hashCode =>
+      month.hashCode ^ workouts.hashCode ^ distanceMeters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkoutMonthSummaryDto &&
+          runtimeType == other.runtimeType &&
+          month == other.month &&
+          workouts == other.workouts &&
+          distanceMeters == other.distanceMeters;
 }
 
 class WorkoutSplitDto {

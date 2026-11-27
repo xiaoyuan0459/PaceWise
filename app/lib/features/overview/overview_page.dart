@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/deltas.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/prefs.dart';
+import 'package:pacebridge/data/races.dart';
 import 'package:pacebridge/data/sync.dart';
 import 'package:pacebridge/data/workout_display.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
@@ -102,6 +104,9 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
         records?.records.any((record) => record.best != null) ?? false;
     final loadState =
         ref.watch(loadStateProvider(90)).asData?.value ?? const [];
+    final racePlans =
+        ref.watch(racePlansProvider).asData?.value ?? const <RacePlan>[];
+    final upcomingRace = nearestUpcomingRace(racePlans);
 
     return CustomScrollView(
       slivers: [
@@ -134,6 +139,8 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                   onConnect: () => context.go('/settings'),
                   onSync: _syncing ? null : _sync,
                 ),
+                const SizedBox(height: 16),
+                _RacesEntry(upcoming: upcomingRace),
               ],
               if (hasData) ...[
                 const SizedBox(height: 16),
@@ -151,12 +158,30 @@ class _OverviewPageState extends ConsumerState<OverviewPage> {
                 const SizedBox(height: 16),
                 Card(
                   child: ListTile(
-                    leading: const Icon(Icons.compare_arrows),
+                    leading: Icon(
+                      Icons.bar_chart,
+                      color: AppPalette.distance(context),
+                    ),
+                    title: Text(l10n.statisticsTitle),
+                    subtitle: Text(l10n.statisticsEntryNote),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/statistics'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.compare_arrows,
+                      color: AppPalette.pace(context),
+                    ),
                     title: Text(l10n.viewComparison),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.go('/compare'),
                   ),
                 ),
+                const SizedBox(height: 12),
+                _RacesEntry(upcoming: upcomingRace),
               ],
               const SizedBox(height: 16),
               Row(
@@ -224,6 +249,7 @@ class _MetricsCard extends StatelessWidget {
                   value: power == null ? '--' : formatDecimal(power),
                   unit: '',
                   delta: powerDelta,
+                  accent: AppPalette.power(context),
                 ),
               ),
               const VerticalDivider(width: 12),
@@ -233,6 +259,7 @@ class _MetricsCard extends StatelessWidget {
                   value: formatKilometers(summary?.distanceMeters),
                   unit: 'km',
                   delta: distanceDelta,
+                  accent: AppPalette.distance(context),
                 ),
               ),
               const VerticalDivider(width: 12),
@@ -242,6 +269,7 @@ class _MetricsCard extends StatelessWidget {
                   value: formatPace(summary?.avgPaceSecPerKm),
                   unit: '/km',
                   delta: paceDelta,
+                  accent: AppPalette.pace(context),
                 ),
               ),
             ],
@@ -258,12 +286,14 @@ class _MetricTile extends StatelessWidget {
     required this.value,
     required this.unit,
     required this.delta,
+    required this.accent,
   });
 
   final String label;
   final String value;
   final String unit;
   final ({String label, DeltaTone tone})? delta;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
@@ -272,13 +302,28 @@ class _MetricTile extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        Row(
+          children: [
+            Container(
+              width: 3,
+              height: 12,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 6),
         Row(
@@ -318,6 +363,35 @@ class _MetricTile extends StatelessWidget {
         else
           DeltaChip(label: delta!.label, tone: delta!.tone),
       ],
+    );
+  }
+}
+
+class _RacesEntry extends StatelessWidget {
+  const _RacesEntry({required this.upcoming});
+
+  final RacePlan? upcoming;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final race = upcoming;
+    final subtitle = race == null
+        ? l10n.racesEntryNote
+        : '${race.name} · ${race.dateIso} · '
+              '${race.daysLeft == 0 ? l10n.raceToday : l10n.raceDaysLeft(race.daysLeft)}';
+    return Card(
+      child: ListTile(
+        leading: Icon(Icons.flag_outlined, color: AppPalette.power(context)),
+        title: Text(l10n.navRaces),
+        subtitle: Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.push('/races'),
+      ),
     );
   }
 }
@@ -376,6 +450,7 @@ class _PowerTrendCard extends StatelessWidget {
             else
               TrendLineChart(
                 points: chartPoints,
+                color: AppPalette.power(context),
                 valueFormatter: (value) => formatDecimal(value),
               ),
           ],
@@ -442,18 +517,21 @@ class _LoadStateCard extends StatelessWidget {
                     child: _LoadTile(
                       label: l10n.loadStateFitness,
                       value: formatDecimal(latest?.fitness),
+                      color: AppPalette.recovery(context),
                     ),
                   ),
                   Expanded(
                     child: _LoadTile(
                       label: l10n.loadStateFatigue,
                       value: formatDecimal(latest?.fatigue),
+                      color: AppPalette.heartRate(context),
                     ),
                   ),
                   Expanded(
                     child: _LoadTile(
                       label: l10n.loadStateForm,
                       value: _signed(form),
+                      color: AppPalette.distance(context),
                     ),
                   ),
                 ],
@@ -470,6 +548,7 @@ class _LoadStateCard extends StatelessWidget {
                 TrendLineChart(
                   points: formPoints,
                   height: 96,
+                  color: AppPalette.distance(context),
                   valueFormatter: (value) => formatDecimal(value),
                 ),
               ],
@@ -495,10 +574,15 @@ class _LoadStateCard extends StatelessWidget {
 }
 
 class _LoadTile extends StatelessWidget {
-  const _LoadTile({required this.label, required this.value});
+  const _LoadTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   final String label;
   final String value;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -516,6 +600,7 @@ class _LoadTile extends StatelessWidget {
         Text(
           value,
           style: theme.textTheme.titleLarge?.copyWith(
+            color: color,
             fontWeight: FontWeight.w700,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -541,7 +626,7 @@ class _PersonalRecordsCard extends StatelessWidget {
           ListTile(
             leading: Icon(
               Icons.emoji_events_outlined,
-              color: theme.colorScheme.primary,
+              color: AppPalette.load(context),
             ),
             title: Text(l10n.personalRecords),
             subtitle: Text(l10n.personalRecordsNote),
@@ -583,9 +668,7 @@ class _PersonalRecordsCard extends StatelessWidget {
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
-      subtitle: subtitleParts.isEmpty
-          ? null
-          : Text(subtitleParts.join(' · ')),
+      subtitle: subtitleParts.isEmpty ? null : Text(subtitleParts.join(' · ')),
       trailing: workoutId == null
           ? null
           : const Icon(Icons.chevron_right, size: 18),
@@ -655,7 +738,11 @@ class _RecentTrainingCard extends StatelessWidget {
     final start = DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs);
     return ListTile(
       dense: true,
-      leading: Icon(workoutTypeIcon(workout.workoutType), size: 20),
+      leading: Icon(
+        workoutTypeIcon(workout.workoutType),
+        size: 20,
+        color: workoutTypeColor(context, workout.workoutType),
+      ),
       title: Text(
         workoutTypeLabel(
           l10n,

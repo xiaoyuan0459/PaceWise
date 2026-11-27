@@ -21,13 +21,14 @@ use zeppbridge_core::official::{
     OfficialClient, OfficialStore,
 };
 pub use zeppbridge_core::storage::analytics::{
-    LoadDay, LoadStatePoint, MetricSummary, RecoveryDay, TrendPoint, WorkoutPower,
+    LoadDay, LoadStatePoint, MetricSummary, PeriodBucket, PeriodStats, RecoveryDay, TechnicalStats,
+    TechnicalZoneStats, TrendPoint, WorkoutMonthSummary, WorkoutPower,
 };
 pub use zeppbridge_core::storage::logbook::records::{
     Effort as PersonalRecordEffort, PersonalRecords,
 };
 pub use zeppbridge_core::storage::performance::{
-    PerformanceEffort, PerformanceSummary, TrainingZones,
+    PerformanceEffort, PerformancePrediction, PerformanceSummary, TrainingZones,
 };
 use zeppbridge_core::storage::training_plan::DraftOrigin;
 use zeppbridge_core::sync::{OfficialMode, OfficialSync, StreamStatus, SyncReport};
@@ -350,6 +351,22 @@ impl AppCore {
         Ok(self.lock().workout_power(workout_id)?)
     }
 
+    /// 这次训练是否参与成绩跑力、比赛预测和技术统计。
+    pub fn workout_performance_included(&self, workout_id: &str) -> Result<bool, AppError> {
+        Ok(self.lock().workout_performance_included(workout_id)?)
+    }
+
+    /// 切换训练是否参与跑力计算。
+    pub fn set_workout_performance_included(
+        &self,
+        workout_id: &str,
+        included: bool,
+    ) -> Result<(), AppError> {
+        Ok(self
+            .lock()
+            .set_workout_performance_included(workout_id, included)?)
+    }
+
     /// 成绩跑力与比赛成绩预测。
     pub fn performance_summary(&self) -> Result<PerformanceSummary, AppError> {
         Ok(self.lock().performance_summary()?)
@@ -373,6 +390,21 @@ impl AppCore {
     /// 逐日体能 / 疲劳 / 状况。
     pub fn load_state(&self, window_days: i64) -> Result<Vec<LoadStatePoint>, AppError> {
         Ok(self.lock().load_state(window_days)?)
+    }
+
+    /// 自然周 / 月 / 年 / 全部的跑步汇总。
+    pub fn period_stats(&self, period: &str, offset: i64) -> Result<PeriodStats, AppError> {
+        Ok(self.lock().period_stats(period, offset)?)
+    }
+
+    /// 训练记录按月汇总。
+    pub fn workout_months(&self) -> Result<Vec<WorkoutMonthSummary>, AppError> {
+        Ok(self.lock().workout_months()?)
+    }
+
+    /// 按配速区间汇总的步频 / 步幅。
+    pub fn technical_stats(&self, window_days: i64) -> Result<TechnicalStats, AppError> {
+        Ok(self.lock().technical_stats(window_days)?)
     }
 
     // -----------------------------------------------------------------------

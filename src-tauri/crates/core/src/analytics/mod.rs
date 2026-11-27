@@ -10,6 +10,7 @@
 
 mod load;
 mod performance;
+mod period;
 mod power;
 mod recovery;
 
@@ -18,6 +19,7 @@ mod tests;
 
 pub use load::*;
 pub use performance::*;
+pub use period::*;
 pub use power::*;
 pub use recovery::*;
 

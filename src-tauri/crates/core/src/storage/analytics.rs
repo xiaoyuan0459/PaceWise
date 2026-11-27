@@ -6,8 +6,9 @@
 use super::*;
 
 use crate::analytics::{
-    current_power, display_load, instant_power, recovery, trimp, AthleteThresholds, DatedPower,
-    RecoveryInput, TrainingSample,
+    current_power, display_load, instant_power, pace_zone_index, recovery, stats_buckets,
+    stats_has_next, stats_has_previous, stats_range, trimp, AthleteThresholds, DatedPower,
+    RecoveryInput, StatsPeriod, TrainingSample,
 };
 
 use chrono::{Duration, Local, NaiveDate};
@@ -110,6 +111,70 @@ pub struct LoadStatePoint {
     pub fitness: Option<f64>,
     pub fatigue: Option<f64>,
     pub form: Option<f64>,
+}
+
+/// 统计页图表里的一个桶。`start` / `end` 是本地日期，含两端。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodBucket {
+    pub start: String,
+    pub end: String,
+    pub distance_meters: f64,
+    pub moving_seconds: i64,
+}
+
+/// 自然周 / 月 / 年 / 全部的汇总。只统计跑步（含越野、跑步机）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodStats {
+    /// 请求的周期：`week` / `month` / `year` / `all`。
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    /// 图表聚合粒度：`day` / `month` / `year`。
+    pub granularity: String,
+    pub has_previous: bool,
+    pub has_next: bool,
+    pub workouts: i64,
+    pub distance_meters: f64,
+    pub moving_seconds: i64,
+    pub avg_pace_sec_per_km: Option<f64>,
+    pub training_load: Option<f64>,
+    pub avg_hr: Option<f64>,
+    pub current_power: Option<f64>,
+    pub buckets: Vec<PeriodBucket>,
+}
+
+/// 训练记录按月汇总，列表页的月份标题用。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkoutMonthSummary {
+    /// `YYYY-MM`，本机时区。
+    pub month: String,
+    pub workouts: i64,
+    pub distance_meters: f64,
+}
+
+/// 一个配速区间里的步频 / 步幅均值。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TechnicalZoneStats {
+    /// 与训练配速区间同一套键：`easy` … `repetition`。
+    pub key: String,
+    pub workouts: i64,
+    pub cadence_spm: Option<f64>,
+    pub stride_cm: Option<f64>,
+}
+
+/// 按配速区间汇总的跑步技术指标。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TechnicalStats {
+    pub window_days: i64,
+    pub power: Option<f64>,
+    /// `current` 或 `race`，与配速区间来源一致。
+    pub source: String,
+    pub zones: Vec<TechnicalZoneStats>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -452,6 +517,240 @@ impl Database {
             })
         })?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// 自然周 / 月 / 年 / 全部的跑步汇总。
+    ///
+    /// `offset` 以所选周期为单位前后移动；`all` 忽略它，从库里最早一条跑步
+    /// 开始算到本机今天。
+    pub fn period_stats(&self, period: &str, offset: i64) -> Result<PeriodStats> {
+        let period = StatsPeriod::parse(period)
+            .ok_or_else(|| ZeppBridgeError::ConfigError(format!("未知的统计周期: {period}")))?;
+        let today = Local::now().date_naive();
+        let earliest = self.earliest_run_date()?;
+        let range = stats_range(period, offset, today, earliest);
+        let bucket_ranges = stats_buckets(range);
+        let mut buckets = vec![(0.0_f64, 0_i64); bucket_ranges.len()];
+        let mut workouts = 0i64;
+        let mut distance = 0.0_f64;
+        let mut moving = 0_i64;
+        let mut hr_weighted = 0.0_f64;
+        let mut hr_seconds = 0_i64;
+        let mut hr_sum = 0.0_f64;
+        let mut hr_count = 0_i64;
+
+        let mut statement = self.conn.prepare(&format!(
+            "SELECT date(start_time, 'localtime'), distance_meters,
+                    COALESCE(NULLIF(moving_seconds, 0),
+                        CAST(ROUND((julianday(end_time) - julianday(start_time)) * 86400) AS INTEGER)),
+                    avg_hr
+             FROM workouts_visible
+             WHERE COALESCE(workout_type_override, workout_type) IN ({RUN_TYPES_SQL})
+               AND date(start_time, 'localtime') BETWEEN ?1 AND ?2"
+        ))?;
+        let rows = statement.query_map(
+            params![range.start.to_string(), range.end.to_string()],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<f64>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<i32>>(3)?,
+                ))
+            },
+        )?;
+        for row in rows {
+            let (day, distance_m, seconds, avg_hr) = row?;
+            let Ok(day) = NaiveDate::parse_from_str(&day, "%Y-%m-%d") else {
+                continue;
+            };
+            let distance_m = distance_m.unwrap_or(0.0).max(0.0);
+            let seconds = seconds.unwrap_or(0).max(0);
+            workouts += 1;
+            distance += distance_m;
+            moving += seconds;
+            if let Some(avg_hr) = avg_hr.filter(|value| *value > 0) {
+                let avg_hr = f64::from(avg_hr);
+                hr_sum += avg_hr;
+                hr_count += 1;
+                if seconds > 0 {
+                    hr_weighted += avg_hr * seconds as f64;
+                    hr_seconds += seconds;
+                }
+            }
+            if let Some(index) = bucket_ranges
+                .iter()
+                .position(|bucket| day >= bucket.start && day <= bucket.end)
+            {
+                buckets[index].0 += distance_m;
+                buckets[index].1 += seconds;
+            }
+        }
+
+        // 只汇总跑步的 TRIMP：同一天的骑行、力量也会进 daily_performance，
+        // 但统计页的距离、次数都只算跑步，负荷的口径要和它们一致。
+        let training_load: Option<f64> = self.conn.query_row(
+            &format!(
+                "SELECT SUM(a.trimp)
+                 FROM workout_analytics a
+                 JOIN workouts_visible w ON w.workout_id = a.workout_id
+                 WHERE COALESCE(w.workout_type_override, w.workout_type) IN ({RUN_TYPES_SQL})
+                   AND date(w.start_time, 'localtime') BETWEEN ?1 AND ?2
+                   AND a.trimp IS NOT NULL"
+            ),
+            params![range.start.to_string(), range.end.to_string()],
+            |row| row.get(0),
+        )?;
+        let current_power: Option<f64> = self
+            .conn
+            .query_row(
+                "SELECT current_power FROM daily_performance
+                 WHERE date BETWEEN ?1 AND ?2 AND current_power IS NOT NULL
+                 ORDER BY date DESC LIMIT 1",
+                params![range.start.to_string(), range.end.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let avg_hr = if hr_seconds > 0 {
+            Some(round1(hr_weighted / hr_seconds as f64))
+        } else if hr_count > 0 {
+            Some(round1(hr_sum / hr_count as f64))
+        } else {
+            None
+        };
+
+        Ok(PeriodStats {
+            period: period.as_str().to_string(),
+            start: range.start.to_string(),
+            end: range.end.to_string(),
+            granularity: range.bucket.as_str().to_string(),
+            has_previous: stats_has_previous(period, offset, today, earliest),
+            has_next: stats_has_next(period, offset, today, earliest),
+            workouts,
+            distance_meters: round1(distance),
+            moving_seconds: moving,
+            avg_pace_sec_per_km: pace(moving as f64, distance),
+            training_load: training_load.map(round1),
+            avg_hr,
+            current_power,
+            buckets: bucket_ranges
+                .into_iter()
+                .zip(buckets)
+                .map(|(range, (distance, seconds))| PeriodBucket {
+                    start: range.start.to_string(),
+                    end: range.end.to_string(),
+                    distance_meters: round1(distance),
+                    moving_seconds: seconds,
+                })
+                .collect(),
+        })
+    }
+
+    /// 训练记录按本机月份汇总，列表页的月份标题用。
+    pub fn workout_months(&self) -> Result<Vec<WorkoutMonthSummary>> {
+        let mut statement = self.conn.prepare(
+            "SELECT substr(date(start_time, 'localtime'), 1, 7) AS month,
+                    COUNT(*),
+                    COALESCE(SUM(distance_meters), 0)
+             FROM workouts_visible
+             GROUP BY month
+             ORDER BY month DESC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(WorkoutMonthSummary {
+                month: row.get(0)?,
+                workouts: row.get(1)?,
+                distance_meters: round1(row.get(2)?),
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// 最近 `window_days` 天按配速区间汇总的步频 / 步幅。
+    ///
+    /// 只统计带步频或步幅数据的跑步；区间由当前跑力换算，和配速区间卡片同源。
+    pub fn technical_stats(&self, window_days: i64) -> Result<TechnicalStats> {
+        let days = window_days.clamp(1, 3650);
+        let today = Local::now().date_naive();
+        let start = today - Duration::days(days - 1);
+        let zones = self.training_zones()?;
+        let mut accumulators: Vec<ZoneAccumulator> = zones
+            .zones
+            .iter()
+            .map(|zone| ZoneAccumulator::new(zone.key))
+            .collect();
+
+        if !zones.zones.is_empty() {
+            let mut statement = self.conn.prepare(&format!(
+                "SELECT distance_meters,
+                        COALESCE(NULLIF(moving_seconds, 0),
+                            CAST(ROUND((julianday(end_time) - julianday(start_time)) * 86400) AS INTEGER)),
+                        avg_cadence_spm, avg_stride_cm
+                 FROM workouts_visible w
+                 WHERE COALESCE(workout_type_override, workout_type) IN ({RUN_TYPES_SQL})
+                   AND NOT EXISTS (
+                       SELECT 1 FROM workout_local_state s
+                       WHERE s.workout_id = w.workout_id
+                         AND s.exclude_from_performance = 1)
+                   AND date(start_time, 'localtime') BETWEEN ?1 AND ?2
+                   AND (avg_cadence_spm IS NOT NULL OR avg_stride_cm IS NOT NULL)"
+            ))?;
+            let rows =
+                statement.query_map(params![start.to_string(), today.to_string()], |row| {
+                    Ok((
+                        row.get::<_, Option<f64>>(0)?,
+                        row.get::<_, Option<i64>>(1)?,
+                        row.get::<_, Option<f64>>(2)?,
+                        row.get::<_, Option<f64>>(3)?,
+                    ))
+                })?;
+            for row in rows {
+                let (distance_m, seconds, cadence, stride) = row?;
+                let Some(distance_m) = distance_m.filter(|value| *value > 0.0) else {
+                    continue;
+                };
+                let Some(seconds) = seconds.filter(|value| *value > 0) else {
+                    continue;
+                };
+                let pace = seconds as f64 * 1000.0 / distance_m;
+                let Some(index) = pace_zone_index(&zones.zones, pace) else {
+                    continue;
+                };
+                let accumulator = &mut accumulators[index];
+                accumulator.workouts += 1;
+                let weight = seconds as f64;
+                if let Some(cadence) = cadence.filter(|value| value.is_finite() && *value > 0.0) {
+                    accumulator.cadence_sum += cadence * weight;
+                    accumulator.cadence_weight += weight;
+                }
+                if let Some(stride) = stride.filter(|value| value.is_finite() && *value > 0.0) {
+                    accumulator.stride_sum += stride * weight;
+                    accumulator.stride_weight += weight;
+                }
+            }
+        }
+
+        Ok(TechnicalStats {
+            window_days: days,
+            power: zones.power,
+            source: zones.source,
+            zones: accumulators
+                .into_iter()
+                .map(ZoneAccumulator::into_stats)
+                .collect(),
+        })
+    }
+
+    fn earliest_run_date(&self) -> Result<Option<NaiveDate>> {
+        let earliest: Option<String> = self.conn.query_row(
+            &format!(
+                "SELECT MIN(date(start_time, 'localtime')) FROM workouts_visible
+                 WHERE COALESCE(workout_type_override, workout_type) IN ({RUN_TYPES_SQL})"
+            ),
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(earliest.and_then(|value| NaiveDate::parse_from_str(&value, "%Y-%m-%d").ok()))
     }
 
     fn analytics_thresholds(&self) -> Result<Option<AthleteThresholds>> {
@@ -798,6 +1097,40 @@ impl Database {
             recovery_ratio: (days_with_data > 0)
                 .then(|| round1(recovered as f64 / days_with_data as f64 * 100.0)),
         })
+    }
+}
+
+#[derive(Debug)]
+struct ZoneAccumulator {
+    key: String,
+    workouts: i64,
+    cadence_sum: f64,
+    cadence_weight: f64,
+    stride_sum: f64,
+    stride_weight: f64,
+}
+
+impl ZoneAccumulator {
+    fn new(key: &str) -> Self {
+        Self {
+            key: key.to_string(),
+            workouts: 0,
+            cadence_sum: 0.0,
+            cadence_weight: 0.0,
+            stride_sum: 0.0,
+            stride_weight: 0.0,
+        }
+    }
+
+    fn into_stats(self) -> TechnicalZoneStats {
+        TechnicalZoneStats {
+            key: self.key,
+            workouts: self.workouts,
+            cadence_spm: (self.cadence_weight > 0.0)
+                .then(|| round1(self.cadence_sum / self.cadence_weight)),
+            stride_cm: (self.stride_weight > 0.0)
+                .then(|| round1(self.stride_sum / self.stride_weight)),
+        }
     }
 }
 

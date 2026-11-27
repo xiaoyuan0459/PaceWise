@@ -2142,6 +2142,28 @@ impl Database {
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(57, ?1)",
             [Utc::now().to_rfc3339()],
         )?;
+        // v58：跑力计算开关。默认所有跑步都参与成绩跑力、比赛预测和技术统计；
+        // 用户可以排除某次数据异常的训练，原始记录本身不受影响。
+        if version < 58 {
+            let has_column: bool = self.conn.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM pragma_table_info('workout_local_state')
+                    WHERE name = 'exclude_from_performance')",
+                [],
+                |row| row.get(0),
+            )?;
+            if !has_column {
+                self.conn.execute_batch(
+                    "ALTER TABLE workout_local_state
+                        ADD COLUMN exclude_from_performance INTEGER NOT NULL DEFAULT 0;",
+                )?;
+            }
+        }
+        self.conn.execute_batch("PRAGMA user_version = 58;")?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(58, ?1)",
+            [Utc::now().to_rfc3339()],
+        )?;
         self.ensure_cloud_sync_metadata()?;
         Ok(())
     }

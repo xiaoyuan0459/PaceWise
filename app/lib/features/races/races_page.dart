@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/races.dart';
@@ -70,82 +71,86 @@ class RacesPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final races = ref.watch(racePlansProvider);
 
-    return CustomScrollView(
-      slivers: [
-        SliverAppBar.large(
-          title: Text(l10n.navRaces),
-          actions: [
-            IconButton(
-              tooltip: l10n.raceAdd,
-              icon: const Icon(Icons.add),
-              onPressed: () => _openForm(context, ref),
-            ),
-            const SizedBox(width: 4),
-          ],
-        ),
-        races.when(
-          data: (plans) {
-            if (plans.isEmpty) {
-              return SliverFillRemaining(
-                hasScrollBody: false,
-                child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
-              );
-            }
-            return SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  final race = plans[index];
-                  final previousEnded = index > 0 && plans[index - 1].ended;
-                  final showHeader = index == 0 || previousEnded != race.ended;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showHeader && race.ended) ...[
-                        Padding(
-                          padding: EdgeInsets.only(
-                            top: index == 0 ? 0 : 20,
-                            bottom: 8,
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar.large(
+            title: Text(l10n.navRaces),
+            actions: [
+              IconButton(
+                tooltip: l10n.raceAdd,
+                icon: const Icon(Icons.add),
+                onPressed: () => _openForm(context, ref),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          races.when(
+            data: (plans) {
+              if (plans.isEmpty) {
+                return SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
+                );
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final race = plans[index];
+                    final previousEnded = index > 0 && plans[index - 1].ended;
+                    final showHeader =
+                        index == 0 || previousEnded != race.ended;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showHeader && race.ended) ...[
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: index == 0 ? 0 : 20,
+                              bottom: 8,
+                            ),
+                            child: Text(
+                              l10n.raceEnded,
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
                           ),
-                          child: Text(
-                            l10n.raceEnded,
-                            style: Theme.of(context).textTheme.labelMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                ),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _RaceCard(
+                            race: race,
+                            onEdit: () =>
+                                _openForm(context, ref, existing: race),
+                            onDelete: () => _delete(context, ref, race),
+                            onReview: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => RaceReviewDialog(race: race),
+                            ),
                           ),
                         ),
                       ],
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _RaceCard(
-                          race: race,
-                          onEdit: () => _openForm(context, ref, existing: race),
-                          onDelete: () => _delete(context, ref, race),
-                          onReview: () => showDialog<void>(
-                            context: context,
-                            builder: (_) => RaceReviewDialog(race: race),
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                }, childCount: plans.length),
-              ),
-            );
-          },
-          loading: () => const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator()),
+                    );
+                  }, childCount: plans.length),
+                ),
+              );
+            },
+            loading: () => const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (_, _) => SliverFillRemaining(
+              hasScrollBody: false,
+              child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
+            ),
           ),
-          error: (_, _) => SliverFillRemaining(
-            hasScrollBody: false,
-            child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -206,6 +211,26 @@ class _RaceCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color:
+                        (race.ended
+                                ? scheme.onSurfaceVariant
+                                : AppPalette.power(context))
+                            .withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.flag_outlined,
+                    size: 20,
+                    color: race.ended
+                        ? scheme.onSurfaceVariant
+                        : AppPalette.power(context),
+                  ),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,10 +263,12 @@ class _RaceCard extends StatelessWidget {
                 _RaceInfo(
                   icon: Icons.route,
                   label: '${formatRaceDistance(race.distanceKm)} km',
+                  color: AppPalette.distance(context),
                 ),
                 _RaceInfo(
                   icon: Icons.speed,
                   label: '${race.targetPaceLabel} /km',
+                  color: AppPalette.pace(context),
                 ),
               ],
             ),
@@ -310,23 +337,30 @@ class _RaceStatus extends StatelessWidget {
 }
 
 class _RaceInfo extends StatelessWidget {
-  const _RaceInfo({required this.icon, required this.label});
+  const _RaceInfo({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
 
   final IconData icon;
   final String label;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+        Icon(icon, size: 16, color: color),
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
@@ -517,11 +551,26 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
                     borderRadius: BorderRadius.circular(12),
                     onTap: _pickDate,
                     child: InputDecorator(
-                      decoration: InputDecoration(labelText: l10n.raceDate),
+                      decoration: const InputDecoration(),
                       child: Row(
                         children: [
-                          Text(formatIsoDate(_date)),
+                          Text(
+                            l10n.raceDate,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                           const Spacer(),
+                          Text(
+                            formatIsoDate(_date),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           const Icon(Icons.calendar_today_outlined, size: 18),
                         ],
                       ),

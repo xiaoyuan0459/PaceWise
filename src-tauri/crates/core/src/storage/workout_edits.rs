@@ -180,4 +180,38 @@ impl Database {
             .query_row("SELECT COUNT(*) FROM workouts_hidden", [], |row| row.get(0))
             .map_err(Into::into)
     }
+
+    /// 这次训练是否参与成绩跑力、比赛预测和技术统计。
+    pub fn workout_performance_included(&self, id: &str) -> Result<bool> {
+        let excluded: Option<bool> = self
+            .conn
+            .query_row(
+                "SELECT exclude_from_performance FROM workout_local_state
+                 WHERE workout_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(!excluded.unwrap_or(false))
+    }
+
+    /// 切换训练是否参与跑力计算。只写本地状态，原始记录和同步数据不动。
+    pub fn set_workout_performance_included(&self, id: &str, included: bool) -> Result<()> {
+        let exists: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM workouts WHERE workout_id = ?1)",
+            [id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(ZeppBridgeError::DataUnavailable("运动记录不存在".into()));
+        }
+        self.conn.execute(
+            "INSERT INTO workout_local_state(workout_id, exclude_from_performance)
+             VALUES(?1, ?2)
+             ON CONFLICT(workout_id) DO UPDATE
+                SET exclude_from_performance = excluded.exclude_from_performance",
+            params![id, !included],
+        )?;
+        Ok(())
+    }
 }

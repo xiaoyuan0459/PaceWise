@@ -7,6 +7,7 @@ import 'package:pacebridge/features/plan/plan_day_page.dart';
 import 'package:pacebridge/features/plan/plan_page.dart';
 import 'package:pacebridge/features/races/races_page.dart';
 import 'package:pacebridge/features/settings/settings_page.dart';
+import 'package:pacebridge/features/statistics/statistics_page.dart';
 import 'package:pacebridge/features/workout/workout_detail_page.dart';
 import 'package:pacebridge/features/workout/workouts_page.dart';
 
@@ -35,6 +36,10 @@ final appRouter = GoRouter(
       ],
     ),
     GoRoute(path: '/races', builder: (context, state) => const RacesPage()),
+    GoRoute(
+      path: '/statistics',
+      builder: (context, state) => const StatisticsPage(),
+    ),
     GoRoute(
       path: '/workouts',
       builder: (context, state) => const WorkoutsPage(),

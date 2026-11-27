@@ -533,7 +533,7 @@ abstract class AppLocalizations {
   /// No description provided for @metricPowerInfo.
   ///
   /// In en, this message translates to:
-  /// **'Current power is the 42-day rolling average of each workout\'s instant power. Race power and predictions use your best recent 5K/10K.'**
+  /// **'Current power is the 42-day rolling average of each workout\'s instant power, based on heart rate and stable segments. Result power blends recent best efforts across distances; they serve different purposes.'**
   String get metricPowerInfo;
 
   /// No description provided for @metricDistanceInfo.
@@ -995,7 +995,7 @@ abstract class AppLocalizations {
   /// No description provided for @performancePowerEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Run a 5K or 10K to see performance power.'**
+  /// **'Run a valid effort from 3K to marathon to see result power.'**
   String get performancePowerEmpty;
 
   /// No description provided for @performanceWindowNote.
@@ -1025,8 +1025,92 @@ abstract class AppLocalizations {
   /// No description provided for @racePredictionNote.
   ///
   /// In en, this message translates to:
-  /// **'Equivalent times from your best recent effort, using the Daniels model.'**
+  /// **'Equivalent times from recent results and the Daniels / Riegel models.'**
   String get racePredictionNote;
+
+  /// No description provided for @racePredictionBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {basis}'**
+  String racePredictionBasis(String basis);
+
+  /// No description provided for @racePredictionModelInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'A recent result at the same distance comes first. Otherwise Daniels VDOT is used, and half/marathon predictions take the slower of Daniels and Riegel. The range reflects evidence freshness; it is not a guarantee.'**
+  String get racePredictionModelInfo;
+
+  /// No description provided for @racePredictionSourceRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Race result'**
+  String get racePredictionSourceRace;
+
+  /// No description provided for @racePredictionSourceRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent effort'**
+  String get racePredictionSourceRecent;
+
+  /// No description provided for @racePredictionSourceModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get racePredictionSourceModel;
+
+  /// No description provided for @predictionDistanceColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get predictionDistanceColumn;
+
+  /// No description provided for @predictionTimeColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Predicted time'**
+  String get predictionTimeColumn;
+
+  /// No description provided for @predictionPaceColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace'**
+  String get predictionPaceColumn;
+
+  /// No description provided for @predictionConfidenceColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidence'**
+  String get predictionConfidenceColumn;
+
+  /// No description provided for @predictionRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Range {range}'**
+  String predictionRange(String range);
+
+  /// No description provided for @predictionBasisTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Basis'**
+  String get predictionBasisTitle;
+
+  /// No description provided for @performancePowerTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Result power trend'**
+  String get performancePowerTrend;
+
+  /// No description provided for @racePowerHr.
+  ///
+  /// In en, this message translates to:
+  /// **'HR power'**
+  String get racePowerHr;
+
+  /// No description provided for @racePowerResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Result power'**
+  String get racePowerResult;
 
   /// No description provided for @racePrediction5K.
   ///
@@ -1055,7 +1139,7 @@ abstract class AppLocalizations {
   /// No description provided for @racePredictionEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Complete a 5K or 10K to unlock race predictions.'**
+  /// **'Run a valid effort from 3K to marathon to unlock race predictions.'**
   String get racePredictionEmpty;
 
   /// No description provided for @workoutDetailTitle.
@@ -1115,13 +1199,13 @@ abstract class AppLocalizations {
   /// No description provided for @racePower.
   ///
   /// In en, this message translates to:
-  /// **'Race power'**
+  /// **'Result power'**
   String get racePower;
 
   /// No description provided for @racePowerInfo.
   ///
   /// In en, this message translates to:
-  /// **'Daniels VDOT from your best recent 5K/10K. It feeds the race predictions.'**
+  /// **'A Daniels VDOT blended from your best efforts at each distance in the last 180 days, weighted toward recent 5K–10K evidence.'**
   String get racePowerInfo;
 
   /// No description provided for @personalRecords.
@@ -1193,19 +1277,19 @@ abstract class AppLocalizations {
   /// No description provided for @paceZonesNote.
   ///
   /// In en, this message translates to:
-  /// **'Daniels intensities derived from your current power. Ranges are for guidance.'**
+  /// **'Daniels intensities derived from result power, falling back to HR current power when there is no result evidence. Ranges are for guidance.'**
   String get paceZonesNote;
 
   /// No description provided for @paceZonesBasis.
   ///
   /// In en, this message translates to:
-  /// **'Based on current power {power}'**
+  /// **'Based on HR current power {power}'**
   String paceZonesBasis(String power);
 
   /// No description provided for @paceZonesRaceBasis.
   ///
   /// In en, this message translates to:
-  /// **'Based on race power {power}'**
+  /// **'Based on result power {power}'**
   String paceZonesRaceBasis(String power);
 
   /// No description provided for @paceZonesEmpty.
@@ -2306,11 +2390,77 @@ abstract class AppLocalizations {
   /// **'AI'**
   String get navAi;
 
-  /// No description provided for @settingsRacesHint.
+  /// No description provided for @racesEntryNote.
   ///
   /// In en, this message translates to:
   /// **'Race goals, dates and target pace'**
-  String get settingsRacesHint;
+  String get racesEntryNote;
+
+  /// No description provided for @performanceIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Include in power calculation'**
+  String get performanceIncluded;
+
+  /// No description provided for @performanceIncludedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off to keep this workout out of performance power, race predictions and technical stats. The original record stays.'**
+  String get performanceIncludedNote;
+
+  /// No description provided for @performanceIncludedFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save. Please try again.'**
+  String get performanceIncludedFailed;
+
+  /// No description provided for @powerProgressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Power change'**
+  String get powerProgressTitle;
+
+  /// No description provided for @powerProgressInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant power comes from a single workout; current power is smoothed over recent training.'**
+  String get powerProgressInfo;
+
+  /// No description provided for @powerLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Power level'**
+  String get powerLevel;
+
+  /// No description provided for @powerLevelBeginner.
+  ///
+  /// In en, this message translates to:
+  /// **'Starter'**
+  String get powerLevelBeginner;
+
+  /// No description provided for @powerLevelBasic.
+  ///
+  /// In en, this message translates to:
+  /// **'Basic'**
+  String get powerLevelBasic;
+
+  /// No description provided for @powerLevelAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get powerLevelAdvanced;
+
+  /// No description provided for @powerLevelStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong'**
+  String get powerLevelStrong;
+
+  /// No description provided for @powerLevelElite.
+  ///
+  /// In en, this message translates to:
+  /// **'Elite'**
+  String get powerLevelElite;
 
   /// No description provided for @aiTitle.
   ///
@@ -2683,6 +2833,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} days fell outside the range and were ignored.'**
   String aiDroppedDays(int count);
+
+  /// No description provided for @statisticsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Training stats'**
+  String get statisticsTitle;
+
+  /// No description provided for @statisticsEntryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance and load by week, month, or year'**
+  String get statisticsEntryNote;
+
+  /// No description provided for @statisticsWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get statisticsWeek;
+
+  /// No description provided for @statisticsMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get statisticsMonth;
+
+  /// No description provided for @statisticsYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get statisticsYear;
+
+  /// No description provided for @statisticsAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get statisticsAll;
+
+  /// No description provided for @statisticsAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get statisticsAllTime;
+
+  /// No description provided for @statisticsDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Distance'**
+  String get statisticsDistance;
+
+  /// No description provided for @statisticsDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get statisticsDuration;
+
+  /// No description provided for @statisticsDistanceChart.
+  ///
+  /// In en, this message translates to:
+  /// **'Running distance (km)'**
+  String get statisticsDistanceChart;
+
+  /// No description provided for @statisticsDurationChart.
+  ///
+  /// In en, this message translates to:
+  /// **'Training time (min)'**
+  String get statisticsDurationChart;
+
+  /// No description provided for @statisticsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Period summary'**
+  String get statisticsSummary;
+
+  /// No description provided for @statisticsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} runs in total'**
+  String statisticsCount(int count);
+
+  /// No description provided for @statisticsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No runs in this period.'**
+  String get statisticsEmpty;
+
+  /// No description provided for @statisticsLoadNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Training load is the sum of daily TRIMP in the period.'**
+  String get statisticsLoadNote;
+
+  /// No description provided for @technicalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cadence and stride'**
+  String get technicalTitle;
+
+  /// No description provided for @technicalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Grouped by pace zone; only runs with cadence or stride data are included.'**
+  String get technicalNote;
+
+  /// No description provided for @technicalIntensity.
+  ///
+  /// In en, this message translates to:
+  /// **'Zone'**
+  String get technicalIntensity;
+
+  /// No description provided for @technicalCadence.
+  ///
+  /// In en, this message translates to:
+  /// **'Cadence (spm)'**
+  String get technicalCadence;
+
+  /// No description provided for @technicalStride.
+  ///
+  /// In en, this message translates to:
+  /// **'Stride (cm)'**
+  String get technicalStride;
+
+  /// No description provided for @technicalEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No cadence or stride data yet.'**
+  String get technicalEmpty;
+
+  /// No description provided for @trainingTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Training trend'**
+  String get trainingTrend;
+
+  /// No description provided for @trainingTrendNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Form = fitness − fatigue; higher is better.'**
+  String get trainingTrendNote;
+
+  /// No description provided for @trainingAdviceReady.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'re in good shape — follow your plan.'**
+  String get trainingAdviceReady;
+
+  /// No description provided for @trainingAdviceNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep training, and watch your recovery.'**
+  String get trainingAdviceNormal;
+
+  /// No description provided for @trainingAdviceTired.
+  ///
+  /// In en, this message translates to:
+  /// **'Fatigue is high — reduce load and recover.'**
+  String get trainingAdviceTired;
+
+  /// No description provided for @weeklyTraining.
+  ///
+  /// In en, this message translates to:
+  /// **'Last four weeks'**
+  String get weeklyTraining;
+
+  /// No description provided for @weeklyDistance.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly distance'**
+  String get weeklyDistance;
+
+  /// No description provided for @weeklyLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly load'**
+  String get weeklyLoad;
+
+  /// No description provided for @weeklyAverageNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Average per week over the last 28 days.'**
+  String get weeklyAverageNote;
 }
 
 class _AppLocalizationsDelegate

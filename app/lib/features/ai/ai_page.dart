@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
@@ -190,14 +191,31 @@ class _ExpertBar extends StatelessWidget {
           child: Row(
             children: [
               for (final expert in AiExpert.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    avatar: Icon(_expertIcon(expert), size: 18),
-                    label: Text(_expertLabel(l10n, expert)),
-                    selected: settings.expert == expert,
-                    onSelected: (_) => onChanged(expert),
-                  ),
+                Builder(
+                  builder: (context) {
+                    final color = _expertColor(context, expert);
+                    final selected = settings.expert == expert;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        avatar: Icon(
+                          _expertIcon(expert),
+                          size: 18,
+                          color: selected ? color : null,
+                        ),
+                        label: Text(_expertLabel(l10n, expert)),
+                        labelStyle: selected
+                            ? theme.textTheme.labelLarge?.copyWith(
+                                color: color,
+                                fontWeight: FontWeight.w600,
+                              )
+                            : null,
+                        selectedColor: color.withValues(alpha: .14),
+                        selected: selected,
+                        onSelected: (_) => onChanged(expert),
+                      ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -215,6 +233,13 @@ class _ExpertBar extends StatelessWidget {
     );
   }
 }
+
+Color _expertColor(BuildContext context, AiExpert expert) => switch (expert) {
+  AiExpert.coach => AppPalette.power(context),
+  AiExpert.planner => AppPalette.distance(context),
+  AiExpert.analyst => AppPalette.pace(context),
+  AiExpert.race => AppPalette.cadence(context),
+};
 
 class _ScopeBar extends StatelessWidget {
   const _ScopeBar({required this.settings, required this.onManage});
@@ -284,10 +309,7 @@ class _SetupBanner extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton(
-                onPressed: onConfigure,
-                child: Text(l10n.aiConfigure),
-              ),
+              TextButton(onPressed: onConfigure, child: Text(l10n.aiConfigure)),
             ],
           ),
         ),
@@ -440,7 +462,9 @@ class _AssistantBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         constraints: const BoxConstraints(maxWidth: 360),
         decoration: BoxDecoration(
-          color: failed ? scheme.errorContainer : scheme.surfaceContainerHighest,
+          color: failed
+              ? scheme.errorContainer
+              : scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -724,7 +748,9 @@ class _AiSettingsSheetState extends ConsumerState<_AiSettingsSheet> {
                       suffixIcon: IconButton(
                         onPressed: () => setState(() => _obscure = !_obscure),
                         icon: Icon(
-                          _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          _obscure
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
                         ),
                       ),
                     ),

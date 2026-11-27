@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
@@ -402,10 +403,13 @@ class _SummaryCard extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 22,
-              backgroundColor: scheme.primaryContainer,
+              backgroundColor: AppPalette.tint(
+                AppPalette.pace(context),
+                alpha: .16,
+              ),
               child: Icon(
                 Icons.event_note_outlined,
-                color: scheme.onPrimaryContainer,
+                color: AppPalette.pace(context),
               ),
             ),
             const SizedBox(width: 14),
@@ -430,6 +434,35 @@ class _SummaryCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+Color _sportColor(BuildContext context, PlanSport sport) => switch (sport) {
+  PlanSport.running => AppPalette.power(context),
+  PlanSport.cycling => AppPalette.distance(context),
+  PlanSport.poolSwim || PlanSport.openWaterSwim => AppPalette.pace(context),
+};
+
+class _SportPill extends StatelessWidget {
+  const _SportPill({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: color, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -552,29 +585,62 @@ class _DayTile extends StatelessWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              workout.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              [
-                                _sportLabel(l10n, workout.sport),
-                                if (workout.timedOnly)
-                                  formatDuration(workout.totalSeconds),
-                              ].join(' · '),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                      : Builder(
+                          builder: (context) {
+                            final accent = _sportColor(context, workout.sport);
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: accent,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        workout.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    _SportPill(
+                                      label: _sportLabel(l10n, workout.sport),
+                                      color: accent,
+                                    ),
+                                    if (workout.timedOnly)
+                                      Text(
+                                        formatDuration(workout.totalSeconds),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                 ),
                 if (issues.isNotEmpty)

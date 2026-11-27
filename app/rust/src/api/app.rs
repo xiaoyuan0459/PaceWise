@@ -8,8 +8,9 @@ use std::sync::OnceLock;
 use anyhow::{anyhow, Result};
 use zeppbridge_app::{
     AppCore, AuthPoll, AuthStart, AuthStatus, LoadDay, LoadStatePoint, MetricSummary,
-    PerformanceEffort, PerformanceSummary, PersonalRecordEffort, PersonalRecords, RecoveryDay,
-    SyncReportSummary, TrainingZones, TrendPoint, Workout, WorkoutPower, WorkoutRoutePoint,
+    PerformanceEffort, PerformancePrediction, PerformanceSummary, PeriodStats,
+    PersonalRecordEffort, PersonalRecords, RecoveryDay, SyncReportSummary, TechnicalStats,
+    TrainingZones, TrendPoint, Workout, WorkoutMonthSummary, WorkoutPower, WorkoutRoutePoint,
     WorkoutSeries,
 };
 
@@ -172,7 +173,23 @@ pub fn workout_detail(workout_id: String) -> Result<Option<WorkoutDetailDto>> {
     };
     let series = core.workout_series(&workout_id).map_err(to_anyhow)?;
     let power = core.workout_power(&workout_id).map_err(to_anyhow)?;
-    Ok(Some(WorkoutDetailDto::new(workout, &series, power)))
+    let performance_included = core
+        .workout_performance_included(&workout_id)
+        .map_err(to_anyhow)?;
+    Ok(Some(WorkoutDetailDto::new(
+        workout,
+        &series,
+        power,
+        performance_included,
+    )))
+}
+
+/// 切换这次训练是否纳入成绩跑力、比赛预测和技术统计。
+#[flutter_rust_bridge::frb(sync)]
+pub fn set_workout_performance_included(workout_id: String, included: bool) -> Result<()> {
+    core()?
+        .set_workout_performance_included(&workout_id, included)
+        .map_err(to_anyhow)
 }
 
 /// 成绩跑力与比赛成绩预测。
@@ -213,6 +230,35 @@ pub fn load_state(window_days: i64) -> Result<Vec<LoadStatePointDto>> {
         .into_iter()
         .map(LoadStatePointDto::from)
         .collect())
+}
+
+/// 自然周 / 月 / 年 / 全部的跑步汇总。
+#[flutter_rust_bridge::frb(sync)]
+pub fn period_stats(period: String, offset: i64) -> Result<PeriodStatsDto> {
+    Ok(core()?
+        .period_stats(&period, offset)
+        .map_err(to_anyhow)?
+        .into())
+}
+
+/// 训练记录按月汇总，列表页的月份标题用。
+#[flutter_rust_bridge::frb(sync)]
+pub fn workout_months() -> Result<Vec<WorkoutMonthSummaryDto>> {
+    Ok(core()?
+        .workout_months()
+        .map_err(to_anyhow)?
+        .into_iter()
+        .map(WorkoutMonthSummaryDto::from)
+        .collect())
+}
+
+/// 最近 `window_days` 天按配速区间汇总的步频 / 步幅。
+#[flutter_rust_bridge::frb(sync)]
+pub fn technical_stats(window_days: i64) -> Result<TechnicalStatsDto> {
+    Ok(core()?
+        .technical_stats(window_days)
+        .map_err(to_anyhow)?
+        .into())
 }
 
 fn core() -> Result<&'static AppCore> {
@@ -537,10 +583,17 @@ pub struct WorkoutDetailDto {
     pub hr_zones: Vec<HeartRateZoneDto>,
     pub splits: Vec<WorkoutSplitDto>,
     pub route: Vec<RoutePointDto>,
+    /// 是否参与成绩跑力、比赛预测和技术统计。
+    pub performance_included: bool,
 }
 
 impl WorkoutDetailDto {
-    fn new(workout: Workout, series: &WorkoutSeries, power: Option<WorkoutPower>) -> Self {
+    fn new(
+        workout: Workout,
+        series: &WorkoutSeries,
+        power: Option<WorkoutPower>,
+        performance_included: bool,
+    ) -> Self {
         let duration_seconds = (workout.end_time - workout.start_time).num_seconds().max(0);
         let moving_seconds = workout.moving_seconds.filter(|seconds| *seconds > 0);
         let avg_pace_sec_per_km = workout
@@ -601,6 +654,7 @@ impl WorkoutDetailDto {
             splits,
             route: downsample_route(&series.route, 1_000),
             workout_id: workout.workout_id,
+            performance_included,
         }
     }
 }
@@ -634,6 +688,9 @@ pub struct PerformanceEffortDto {
     pub workout_id: String,
     pub date: String,
     pub power: f64,
+    /// `race` / `splits` / `whole`。
+    pub method: String,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -641,6 +698,12 @@ pub struct RacePredictionDto {
     pub distance_meters: f64,
     pub time_seconds: i64,
     pub pace_sec_per_km: f64,
+    pub low_seconds: i64,
+    pub high_seconds: i64,
+    /// `race` / `recent` / `model`。
+    pub source: String,
+    /// `high` / `medium` / `low`。
+    pub confidence: String,
 }
 
 #[derive(Debug, Clone)]
@@ -650,6 +713,11 @@ pub struct PerformanceSummaryDto {
     pub previous_power: Option<f64>,
     pub best_5k: Option<PerformanceEffortDto>,
     pub best_10k: Option<PerformanceEffortDto>,
+    /// 参与综合跑力的最好成绩，按距离从短到长。
+    pub efforts: Vec<PerformanceEffortDto>,
+    /// 综合可信度：`high` / `medium` / `low`。
+    pub confidence: String,
+    pub riegel_exponent: Option<f64>,
     pub predictions: Vec<RacePredictionDto>,
 }
 
@@ -661,6 +729,17 @@ impl From<PerformanceSummary> for PerformanceSummaryDto {
             workout_id: effort.workout_id,
             date: effort.date,
             power: effort.power,
+            method: effort.method,
+            name: effort.name,
+        };
+        let prediction = |prediction: PerformancePrediction| RacePredictionDto {
+            distance_meters: prediction.distance_m,
+            time_seconds: prediction.time_seconds,
+            pace_sec_per_km: prediction.pace_sec_per_km,
+            low_seconds: prediction.low_seconds,
+            high_seconds: prediction.high_seconds,
+            source: prediction.source,
+            confidence: prediction.confidence,
         };
         Self {
             window_days: value.window_days,
@@ -668,15 +747,10 @@ impl From<PerformanceSummary> for PerformanceSummaryDto {
             previous_power: value.previous_power,
             best_5k: value.best_5k.map(effort),
             best_10k: value.best_10k.map(effort),
-            predictions: value
-                .predictions
-                .into_iter()
-                .map(|prediction| RacePredictionDto {
-                    distance_meters: prediction.distance_m,
-                    time_seconds: prediction.time_seconds,
-                    pace_sec_per_km: prediction.pace_sec_per_km,
-                })
-                .collect(),
+            efforts: value.efforts.into_iter().map(effort).collect(),
+            confidence: value.confidence,
+            riegel_exponent: value.riegel_exponent,
+            predictions: value.predictions.into_iter().map(prediction).collect(),
         }
     }
 }
@@ -782,6 +856,117 @@ impl From<LoadStatePoint> for LoadStatePointDto {
             fitness: value.fitness,
             fatigue: value.fatigue,
             form: value.form,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PeriodBucketDto {
+    pub start: String,
+    pub end: String,
+    pub distance_meters: f64,
+    pub moving_seconds: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct PeriodStatsDto {
+    /// `week` / `month` / `year` / `all`。
+    pub period: String,
+    pub start: String,
+    pub end: String,
+    /// `day` / `month` / `year`。
+    pub granularity: String,
+    pub has_previous: bool,
+    pub has_next: bool,
+    pub workouts: i64,
+    pub distance_meters: f64,
+    pub moving_seconds: i64,
+    pub avg_pace_sec_per_km: Option<f64>,
+    pub training_load: Option<f64>,
+    pub avg_hr: Option<f64>,
+    pub current_power: Option<f64>,
+    pub buckets: Vec<PeriodBucketDto>,
+}
+
+impl From<PeriodStats> for PeriodStatsDto {
+    fn from(value: PeriodStats) -> Self {
+        Self {
+            period: value.period,
+            start: value.start,
+            end: value.end,
+            granularity: value.granularity,
+            has_previous: value.has_previous,
+            has_next: value.has_next,
+            workouts: value.workouts,
+            distance_meters: value.distance_meters,
+            moving_seconds: value.moving_seconds,
+            avg_pace_sec_per_km: value.avg_pace_sec_per_km,
+            training_load: value.training_load,
+            avg_hr: value.avg_hr,
+            current_power: value.current_power,
+            buckets: value
+                .buckets
+                .into_iter()
+                .map(|bucket| PeriodBucketDto {
+                    start: bucket.start,
+                    end: bucket.end,
+                    distance_meters: bucket.distance_meters,
+                    moving_seconds: bucket.moving_seconds,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkoutMonthSummaryDto {
+    pub month: String,
+    pub workouts: i64,
+    pub distance_meters: f64,
+}
+
+impl From<WorkoutMonthSummary> for WorkoutMonthSummaryDto {
+    fn from(value: WorkoutMonthSummary) -> Self {
+        Self {
+            month: value.month,
+            workouts: value.workouts,
+            distance_meters: value.distance_meters,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TechnicalZoneStatsDto {
+    pub key: String,
+    pub workouts: i64,
+    pub cadence_spm: Option<f64>,
+    pub stride_cm: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TechnicalStatsDto {
+    pub window_days: i64,
+    pub power: Option<f64>,
+    pub source: String,
+    pub zones: Vec<TechnicalZoneStatsDto>,
+}
+
+impl From<TechnicalStats> for TechnicalStatsDto {
+    fn from(value: TechnicalStats) -> Self {
+        Self {
+            window_days: value.window_days,
+            power: value.power,
+            source: value.source,
+            zones: value
+                .zones
+                .into_iter()
+                .map(|zone| TechnicalZoneStatsDto {
+                    key: zone.key,
+                    workouts: zone.workouts,
+                    cadence_spm: zone.cadence_spm,
+                    stride_cm: zone.stride_cm,
+                })
+                .collect(),
         }
     }
 }

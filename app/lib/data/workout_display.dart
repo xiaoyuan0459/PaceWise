@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 
 /// 运动类型在界面上的名字。用户给未知编号起的名字优先。
@@ -29,4 +30,17 @@ IconData workoutTypeIcon(String type) => switch (type) {
   'swim' || 'swimming' => Icons.pool,
   'strength' || 'strength_training' => Icons.fitness_center,
   _ => Icons.directions_run,
+};
+
+/// 运动类型在图表、列表里的固定颜色。
+Color workoutTypeColor(BuildContext context, String type) => switch (type) {
+  'trail_running' ||
+  'trail_run' ||
+  'hike' ||
+  'hiking' => AppPalette.recovery(context),
+  'walk' || 'walking' => AppPalette.load(context),
+  'ride' || 'cycling' || 'bike' => AppPalette.distance(context),
+  'swim' || 'swimming' => AppPalette.pace(context),
+  'strength' || 'strength_training' => AppPalette.cadence(context),
+  _ => AppPalette.power(context),
 };

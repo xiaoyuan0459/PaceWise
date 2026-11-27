@@ -22,6 +22,7 @@ class TrendLineChart extends StatefulWidget {
     this.color,
     this.previousColor,
     this.valueFormatter,
+    this.axisLabelFormatter,
     super.key,
   });
 
@@ -31,6 +32,7 @@ class TrendLineChart extends StatefulWidget {
   final Color? color;
   final Color? previousColor;
   final String Function(double value)? valueFormatter;
+  final String Function(DateTime date)? axisLabelFormatter;
 
   @override
   State<TrendLineChart> createState() => _TrendLineChartState();
@@ -73,6 +75,7 @@ class _TrendLineChartState extends State<TrendLineChart> {
             gridColor: scheme.outlineVariant.withValues(alpha: .35),
             labelStyle: labelStyle,
             valueFormatter: widget.valueFormatter ?? _compact,
+            axisLabel: widget.axisLabelFormatter ?? formatShortDate,
             selectedIndex: _selected,
           ),
         ),
@@ -106,6 +109,7 @@ class TrendBarChart extends StatefulWidget {
     this.height = 132,
     this.color,
     this.valueFormatter,
+    this.axisLabelFormatter,
     super.key,
   });
 
@@ -113,6 +117,7 @@ class TrendBarChart extends StatefulWidget {
   final double height;
   final Color? color;
   final String Function(double value)? valueFormatter;
+  final String Function(DateTime date)? axisLabelFormatter;
 
   @override
   State<TrendBarChart> createState() => _TrendBarChartState();
@@ -151,6 +156,7 @@ class _TrendBarChartState extends State<TrendBarChart> {
             gridColor: scheme.outlineVariant.withValues(alpha: .35),
             labelStyle: labelStyle,
             valueFormatter: widget.valueFormatter ?? _compact,
+            axisLabel: widget.axisLabelFormatter ?? formatShortDate,
             selectedIndex: _selected,
           ),
         ),
@@ -175,6 +181,67 @@ class _TrendBarChartState extends State<TrendBarChart> {
   }
 }
 
+/// 一条多序列折线图的数据。
+class ChartSeries {
+  const ChartSeries({
+    required this.label,
+    required this.color,
+    required this.points,
+  });
+
+  final String label;
+  final Color color;
+  final List<ChartPoint> points;
+}
+
+/// 多条折线共用一张图：体能 / 疲劳 / 状况这类同一时间轴的曲线。
+///
+/// 不画面积、不做点击气泡，避免三条线互相遮挡；图例由页面自己排。
+class MultiSeriesLineChart extends StatelessWidget {
+  const MultiSeriesLineChart({
+    required this.series,
+    this.height = 132,
+    this.valueFormatter,
+    this.axisLabelFormatter,
+    super.key,
+  });
+
+  final List<ChartSeries> series;
+  final double height;
+  final String Function(double value)? valueFormatter;
+  final String Function(DateTime date)? axisLabelFormatter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final labelStyle =
+        theme.textTheme.labelSmall?.copyWith(
+          fontSize: 10,
+          color: scheme.onSurfaceVariant,
+        ) ??
+        const TextStyle(fontSize: 10);
+    final points = [
+      for (final item in series)
+        for (final point in item.points) point,
+    ];
+    if (points.isEmpty) return SizedBox(height: height);
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _MultiLinePainter(
+          series: series,
+          gridColor: scheme.outlineVariant.withValues(alpha: .35),
+          labelStyle: labelStyle,
+          valueFormatter: valueFormatter ?? _compact,
+          axisLabel: axisLabelFormatter ?? formatShortDate,
+        ),
+      ),
+    );
+  }
+}
+
 /// 恢复状态环形图。`ratio` 为 0–1；没有数据时画一圈底色。
 class RecoveryRing extends StatelessWidget {
   const RecoveryRing({
@@ -182,6 +249,7 @@ class RecoveryRing extends StatelessWidget {
     required this.centerLabel,
     this.caption,
     this.size = 124,
+    this.color,
     super.key,
   });
 
@@ -189,6 +257,7 @@ class RecoveryRing extends StatelessWidget {
   final String centerLabel;
   final String? caption;
   final double size;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -207,7 +276,7 @@ class RecoveryRing extends StatelessWidget {
               strokeWidth: 10,
               strokeCap: StrokeCap.round,
               backgroundColor: scheme.surfaceContainerHighest,
-              color: scheme.primary,
+              color: color ?? scheme.primary,
             ),
           ),
           Column(
@@ -251,6 +320,7 @@ class _LinePainter extends CustomPainter {
     required this.gridColor,
     required this.labelStyle,
     required this.valueFormatter,
+    required this.axisLabel,
     this.selectedIndex,
   });
 
@@ -261,6 +331,7 @@ class _LinePainter extends CustomPainter {
   final Color gridColor;
   final TextStyle labelStyle;
   final String Function(double value) valueFormatter;
+  final String Function(DateTime date) axisLabel;
   final int? selectedIndex;
 
   @override
@@ -386,13 +457,13 @@ class _LinePainter extends CustomPainter {
     }
     _drawText(
       canvas,
-      formatShortDate(points.first.date),
+      axisLabel(points.first.date),
       Offset(left, size.height - 14),
       labelStyle,
     );
     _drawText(
       canvas,
-      formatShortDate(points.last.date),
+      axisLabel(points.last.date),
       Offset(left + chartWidth, size.height - 14),
       labelStyle,
       alignRight: true,
@@ -419,7 +490,7 @@ class _LinePainter extends CustomPainter {
         canvas,
         size,
         x,
-        '${formatShortDate(point.date)} · ${valueFormatter(point.value)}',
+        '${axisLabel(point.date)} · ${valueFormatter(point.value)}',
         labelStyle,
         lineColor,
       );
@@ -445,6 +516,7 @@ class _BarPainter extends CustomPainter {
     required this.gridColor,
     required this.labelStyle,
     required this.valueFormatter,
+    required this.axisLabel,
     this.selectedIndex,
   });
 
@@ -453,6 +525,7 @@ class _BarPainter extends CustomPainter {
   final Color gridColor;
   final TextStyle labelStyle;
   final String Function(double value) valueFormatter;
+  final String Function(DateTime date) axisLabel;
   final int? selectedIndex;
 
   @override
@@ -514,13 +587,13 @@ class _BarPainter extends CustomPainter {
     );
     _drawText(
       canvas,
-      formatShortDate(points.first.date),
+      axisLabel(points.first.date),
       Offset(left, size.height - 14),
       labelStyle,
     );
     _drawText(
       canvas,
-      formatShortDate(points.last.date),
+      axisLabel(points.last.date),
       Offset(left + chartWidth, size.height - 14),
       labelStyle,
       alignRight: true,
@@ -541,7 +614,7 @@ class _BarPainter extends CustomPainter {
         canvas,
         size,
         centerX,
-        '${formatShortDate(point.date)} · ${valueFormatter(point.value)}',
+        '${axisLabel(point.date)} · ${valueFormatter(point.value)}',
         labelStyle,
         point.color ?? barColor,
       );
@@ -557,6 +630,125 @@ class _BarPainter extends CustomPainter {
         oldDelegate.gridColor != gridColor ||
         oldDelegate.labelStyle != labelStyle ||
         oldDelegate.selectedIndex != selectedIndex;
+  }
+}
+
+class _MultiLinePainter extends CustomPainter {
+  _MultiLinePainter({
+    required this.series,
+    required this.gridColor,
+    required this.labelStyle,
+    required this.valueFormatter,
+    required this.axisLabel,
+  });
+
+  final List<ChartSeries> series;
+  final Color gridColor;
+  final TextStyle labelStyle;
+  final String Function(double value) valueFormatter;
+  final String Function(DateTime date) axisLabel;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final all = [
+      for (final item in series)
+        for (final point in item.points) point,
+    ];
+    if (all.isEmpty) return;
+    const left = 4.0;
+    const right = 4.0;
+    const top = 12.0;
+    const bottom = 18.0;
+    final chartWidth = math.max(size.width - left - right, 1.0);
+    final chartHeight = math.max(size.height - top - bottom, 1.0);
+
+    var minValue = all.first.value;
+    var maxValue = all.first.value;
+    var minDate = all.first.date;
+    var maxDate = all.first.date;
+    for (final point in all) {
+      minValue = math.min(minValue, point.value);
+      maxValue = math.max(maxValue, point.value);
+      if (point.date.isBefore(minDate)) minDate = point.date;
+      if (point.date.isAfter(maxDate)) maxDate = point.date;
+    }
+    if ((maxValue - minValue).abs() < 0.0001) {
+      final padding = math.max(maxValue.abs() * .1, 1.0);
+      minValue -= padding;
+      maxValue += padding;
+    }
+    final valueRange = maxValue - minValue;
+    final dateSpan = maxDate.difference(minDate).inSeconds;
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    for (var index = 0; index <= 3; index++) {
+      final y = top + chartHeight * index / 3;
+      canvas.drawLine(Offset(left, y), Offset(left + chartWidth, y), gridPaint);
+    }
+
+    double xAt(DateTime date) => dateSpan <= 0
+        ? left + chartWidth / 2
+        : left + chartWidth * date.difference(minDate).inSeconds / dateSpan;
+    double yAt(double value) =>
+        top + (maxValue - value) / valueRange * chartHeight;
+
+    for (final item in series) {
+      if (item.points.isEmpty) continue;
+      final path = Path();
+      for (var index = 0; index < item.points.length; index++) {
+        final point = item.points[index];
+        final x = xAt(point.date);
+        final y = yAt(point.value);
+        if (index == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      final paint = Paint()
+        ..color = item.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(path, paint);
+      final last = item.points.last;
+      canvas.drawCircle(
+        Offset(xAt(last.date), yAt(last.value)),
+        2.6,
+        Paint()..color = item.color,
+      );
+    }
+
+    _drawText(canvas, valueFormatter(maxValue), Offset(left, 0), labelStyle);
+    _drawText(
+      canvas,
+      valueFormatter(minValue),
+      Offset(left, top + chartHeight - 11),
+      labelStyle,
+    );
+    _drawText(
+      canvas,
+      axisLabel(minDate),
+      Offset(left, size.height - 14),
+      labelStyle,
+    );
+    _drawText(
+      canvas,
+      axisLabel(maxDate),
+      Offset(left + chartWidth, size.height - 14),
+      labelStyle,
+      alignRight: true,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MultiLinePainter oldDelegate) {
+    return oldDelegate.series != series ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.labelStyle != labelStyle;
   }
 }
 
