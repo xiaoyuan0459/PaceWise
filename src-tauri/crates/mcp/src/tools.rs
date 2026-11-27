@@ -55,6 +55,26 @@ pub(super) fn scope_json(scope: &AccessScope, grants: usize) -> Value {
     json!({ "mode": scope.as_str(), "grants": grants })
 }
 
+/// 递归摘掉履历相关字段（策略里 journal 关闭时）。
+fn strip_journal(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for key in ["journal", "lifeEvents", "coachNotes"] {
+                map.remove(key);
+            }
+            for child in map.values_mut() {
+                strip_journal(child);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                strip_journal(child);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 授权窗口序列化成 `{category,start,end}`——拒绝载荷里的 `permittedRanges`
 /// 就靠它告诉调用方「实际允许什么」，好据此重试（R3）。
 pub(super) fn windows_json(windows: &[access::GrantWindow]) -> Value {
@@ -520,6 +540,11 @@ pub(super) fn execute_tool_with_db(
     // 排除是用户的偏好，不是授权边界。
     if let Ok(excluded) = db.excluded_metrics() {
         zeppbridge_core::storage::metric_prefs::apply_exclusions(&mut payload, &excluded);
+    }
+
+    // 策略里关掉履历：整库工具（训练上下文）也要把履历段落摘掉。
+    if policy.as_ref().is_some_and(|policy| !policy.journal) {
+        strip_journal(&mut payload);
     }
 
     // task 范围的第二道保险（R6）：白名单挑字段的出口本来就没有 device_id，

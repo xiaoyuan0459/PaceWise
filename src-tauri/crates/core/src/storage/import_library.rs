@@ -6,12 +6,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 
 use crate::models::error::{Result, ZeppBridgeError};
 
-use super::{Database, CURRENT_SCHEMA_VERSION};
+use super::CURRENT_SCHEMA_VERSION;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,15 +61,22 @@ pub fn inspect_library(source: &Path) -> Result<LibraryInfo> {
         )));
     }
     let dir = source_dir(source);
-    let db = Database::open_read_only(db_path.clone())?;
-    let schema_version: i64 = db
-        .conn
-        .query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let workouts: i64 = db
-        .conn
+    let conn = Connection::open_with_flags(
+        &db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    let schema_version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    let workouts: i64 = conn
         .query_row("SELECT COUNT(*) FROM workouts", [], |row| row.get(0))
         .unwrap_or(0);
-    let owner = db.library_owner().unwrap_or(None);
+    let owner: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_meta WHERE key = 'library_owner_user_id'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .unwrap_or(None);
     let database_bytes = std::fs::metadata(&db_path)
         .map(|meta| meta.len())
         .unwrap_or(0);
@@ -161,6 +168,7 @@ pub fn import_library(source: &Path, target_dir: &Path) -> Result<ImportReport> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::Database;
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir =
