@@ -6,6 +6,7 @@ import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/bridge.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/workout_display.dart';
+import 'package:pacebridge/features/workout/workout_detail_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 
@@ -24,6 +25,7 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
   bool _loading = false;
   bool _done = false;
   bool _failed = false;
+  String? _selectedId;
 
   @override
   void initState() {
@@ -61,6 +63,34 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
         const <rust.WorkoutMonthSummaryDto>[];
     final monthMap = {for (final month in months) month.month: month};
     final entries = _entries(monthMap);
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final list = _items.isEmpty
+        ? Center(
+            child: _loading
+                ? const CircularProgressIndicator()
+                : Text(
+                    _failed ? l10n.loadFailed : l10n.workoutListEmpty,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+          )
+        : ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            itemCount: entries.length + 1,
+            itemBuilder: (context, index) {
+              if (index == entries.length) {
+                return _footer(l10n, theme);
+              }
+              final entry = entries[index];
+              if (entry is _MonthHeader) {
+                return _monthHeader(context, theme, entry);
+              }
+              return _workoutCard(
+                context,
+                theme,
+                entry as rust.WorkoutSummaryDto,
+              );
+            },
+          );
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.allWorkouts),
@@ -73,33 +103,27 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
           const SizedBox(width: 4),
         ],
       ),
-      body: _items.isEmpty
-          ? Center(
-              child: _loading
-                  ? const CircularProgressIndicator()
-                  : Text(
-                      _failed ? l10n.loadFailed : l10n.workoutListEmpty,
-                      style: theme.textTheme.bodyMedium,
-                    ),
+      body: wide
+          ? Row(
+              children: [
+                Expanded(flex: 2, child: list),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  flex: 3,
+                  child: _selectedId == null
+                      ? Center(
+                          child: Text(
+                            l10n.selectWorkoutHint,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        )
+                      : WorkoutDetailPane(workoutId: _selectedId!),
+                ),
+              ],
             )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-              itemCount: entries.length + 1,
-              itemBuilder: (context, index) {
-                if (index == entries.length) {
-                  return _footer(l10n, theme);
-                }
-                final entry = entries[index];
-                if (entry is _MonthHeader) {
-                  return _monthHeader(context, theme, entry);
-                }
-                return _workoutCard(
-                  context,
-                  theme,
-                  entry as rust.WorkoutSummaryDto,
-                );
-              },
-            ),
+          : list,
     );
   }
 
@@ -185,7 +209,13 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.push('/workouts/${workout.workoutId}'),
+        onTap: () {
+          if (MediaQuery.sizeOf(context).width >= 1000) {
+            setState(() => _selectedId = workout.workoutId);
+          } else {
+            context.push('/workouts/${workout.workoutId}');
+          }
+        },
         child: Container(
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: accent, width: 4)),

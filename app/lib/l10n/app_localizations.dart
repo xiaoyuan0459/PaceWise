@@ -3325,6 +3325,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{workouts} workouts · schema v{version}'**
   String librarySummary(int workouts, int version);
+
+  /// No description provided for @selectWorkoutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a workout on the left to see its details'**
+  String get selectWorkoutHint;
 }
 
 class _AppLocalizationsDelegate

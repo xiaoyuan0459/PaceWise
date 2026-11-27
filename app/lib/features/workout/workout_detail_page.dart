@@ -21,26 +21,50 @@ class WorkoutDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final async = ref.watch(workoutDetailProvider(workoutId));
-    final detail = async.asData?.value;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.workoutDetailTitle)),
-      body: async.isLoading && !async.hasValue
-          ? const Center(child: CircularProgressIndicator())
-          : detail == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(l10n.detailNotFound, textAlign: TextAlign.center),
-              ),
-            )
-          : _DetailBody(detail: detail),
+      body: _WorkoutDetailPane(workoutId: workoutId),
     );
   }
 }
 
-class _DetailBody extends StatelessWidget {
-  const _DetailBody({required this.detail});
+/// 只渲染详情内容，不带 Scaffold；宽屏主从布局的右栏用它。
+class WorkoutDetailPane extends StatelessWidget {
+  const WorkoutDetailPane({super.key, required this.workoutId});
+
+  final String workoutId;
+
+  @override
+  Widget build(BuildContext context) {
+    return _WorkoutDetailPane(workoutId: workoutId);
+  }
+}
+
+class _WorkoutDetailPane extends ConsumerWidget {
+  const _WorkoutDetailPane({required this.workoutId});
+
+  final String workoutId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final async = ref.watch(workoutDetailProvider(workoutId));
+    final detail = async.asData?.value;
+    return async.isLoading && !async.hasValue
+        ? const Center(child: CircularProgressIndicator())
+        : detail == null
+        ? Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(l10n.detailNotFound, textAlign: TextAlign.center),
+            ),
+          )
+        : WorkoutDetailView(detail: detail);
+  }
+}
+
+class WorkoutDetailView extends StatelessWidget {
+  const WorkoutDetailView({super.key, required this.detail});
 
   final rust.WorkoutDetailDto detail;
 

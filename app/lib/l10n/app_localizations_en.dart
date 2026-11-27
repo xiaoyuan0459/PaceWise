@@ -1759,4 +1759,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String librarySummary(int workouts, int version) {
     return '$workouts workouts · schema v$version';
   }
+
+  @override
+  String get selectWorkoutHint =>
+      'Pick a workout on the left to see its details';
 }

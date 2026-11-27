@@ -767,7 +767,7 @@
   "clearLocalData": "清除本地数据",
   "clearLocalDataBody": "会删除本机的训练库与授权元数据，不会影响云端数据。此操作不可恢复。",
   "librarySummary": "共 {workouts} 条训练 · schema v{version}",
-  "@advancedConnectedAs": {
+  "selectWorkoutHint": "从左侧选择一次训练查看详情",  "@advancedConnectedAs": {
     "placeholders": {
       "id": {"type": "String"}
     }

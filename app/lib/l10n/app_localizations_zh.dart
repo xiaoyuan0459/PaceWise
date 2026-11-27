@@ -1706,4 +1706,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String librarySummary(int workouts, int version) {
     return '共 $workouts 条训练 · schema v$version';
   }
+
+  @override
+  String get selectWorkoutHint => '从左侧选择一次训练查看详情';
 }

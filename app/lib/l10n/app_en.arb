@@ -795,6 +795,7 @@
   "clearLocalData": "Clear local data",
   "clearLocalDataBody": "Deletes the local training library and authorization metadata. Cloud data is not affected. This cannot be undone.",
   "librarySummary": "{workouts} workouts · schema v{version}",
+  "selectWorkoutHint": "Pick a workout on the left to see its details",
   "@advancedConnectedAs": {
     "placeholders": {
       "id": {"type": "String"}
