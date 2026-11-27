@@ -135,6 +135,47 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     );
   }
 
+  Future<void> _clearCloud() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.cloud_off_outlined),
+        title: Text(l10n.planClearCloudTitle),
+        content: Text(l10n.planClearCloudBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.planCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.planClearCloudConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _publishing = true);
+    try {
+      final notifier = ref.read(planEditorProvider.notifier);
+      final result = await notifier.clearCloud(confirm: true);
+      if (!mounted) return;
+      if (result.outcome == 'send' && result.allDelivered) {
+        _toast(l10n.planClearCloudDone);
+      } else if (result.outcome != 'send') {
+        _toast(l10n.planClearCloudPartial);
+      } else {
+        await _showResult(result);
+      }
+      await notifier.refresh();
+    } catch (error) {
+      if (mounted) _toast('${l10n.planPublishFailed} · $error');
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
+  }
+
   Future<void> _showIssues(PlanCheckDraft check) {
     final l10n = AppLocalizations.of(context);
     final document = ref.read(planEditorProvider).value?.document;
@@ -270,6 +311,22 @@ class _PlanPageState extends ConsumerState<PlanPage> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.cloud_upload_outlined),
+            ),
+            PopupMenuButton<String>(
+              enabled: !_publishing,
+              onSelected: (value) {
+                if (value == 'clear') _clearCloud();
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'clear',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.cloud_off_outlined),
+                    title: Text(l10n.planClearCloud),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(width: 4),
           ],

@@ -18,9 +18,11 @@ use crate::storage::Database;
 
 /* ------------------------------ 范围与类别 ------------------------------ */
 
+mod policy;
 mod rescore;
 mod shared_tasks;
 
+pub use policy::*;
 pub use rescore::*;
 pub use shared_tasks::*;
 
@@ -31,14 +33,17 @@ pub enum AccessScope {
     FullReadOnly,
     /// 只读「开放给 MCP」的任务所圈定的数据，每次请求实时重读授权。
     TaskScoped,
+    /// 按桌面端 `McpPolicy` 的日期范围与类别勾选裁剪。
+    PolicyScoped,
 }
 
 impl AccessScope {
-    /// `full-readonly` / `task`，其余一律 `None`——调用方据此 fail-closed。
+    /// `full-readonly` / `task` / `policy`，其余一律 `None`——调用方据此 fail-closed。
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "full-readonly" => Some(Self::FullReadOnly),
             "task" => Some(Self::TaskScoped),
+            "policy" => Some(Self::PolicyScoped),
             _ => None,
         }
     }
@@ -48,11 +53,16 @@ impl AccessScope {
         match self {
             Self::FullReadOnly => "full-readonly",
             Self::TaskScoped => "task",
+            Self::PolicyScoped => "policy",
         }
     }
 
     pub fn is_task_scoped(&self) -> bool {
-        matches!(self, Self::TaskScoped)
+        matches!(self, Self::TaskScoped | Self::PolicyScoped)
+    }
+
+    pub fn is_policy_scoped(&self) -> bool {
+        matches!(self, Self::PolicyScoped)
     }
 }
 
@@ -351,7 +361,7 @@ pub fn authorize(
 ) -> std::result::Result<Permit, Denied> {
     match scope {
         AccessScope::FullReadOnly => Ok(Permit::unrestricted()),
-        AccessScope::TaskScoped => authorize_task(grants, request),
+        AccessScope::TaskScoped | AccessScope::PolicyScoped => authorize_task(grants, request),
     }
 }
 

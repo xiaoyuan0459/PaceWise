@@ -254,6 +254,12 @@ abstract class AppLocalizations {
   /// **'Not connected'**
   String get settingsNotConnected;
 
+  /// No description provided for @accountConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get accountConnected;
+
   /// No description provided for @settingsData.
   ///
   /// In en, this message translates to:
@@ -3013,6 +3019,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Average per week over the last 28 days.'**
   String get weeklyAverageNote;
+
+  /// No description provided for @advancedData.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced data'**
+  String get advancedData;
+
+  /// No description provided for @advancedNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected · adds HRV, stress, SpO2 and more'**
+  String get advancedNotConnected;
+
+  /// No description provided for @advancedConnectedAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected · account {id}'**
+  String advancedConnectedAs(String id);
+
+  /// No description provided for @advancedConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect advanced data'**
+  String get advancedConnect;
+
+  /// No description provided for @advancedDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect advanced data'**
+  String get advancedDisconnect;
+
+  /// No description provided for @advancedLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Zepp'**
+  String get advancedLoginTitle;
+
+  /// No description provided for @advancedLoginHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced data only supports a Zepp email / phone number and password. Google, Apple, WeChat and other third-party sign-ins are not supported here.'**
+  String get advancedLoginHint;
+
+  /// No description provided for @advancedLoginWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for sign-in…'**
+  String get advancedLoginWaiting;
+
+  /// No description provided for @advancedRegionChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials found — checking the account region…'**
+  String get advancedRegionChecking;
+
+  /// No description provided for @advancedThirdPartyBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced data only supports email / phone + password'**
+  String get advancedThirdPartyBlocked;
+
+  /// No description provided for @advancedRegionUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot reach Zepp\'s regional service right now. Check the network and retry.'**
+  String get advancedRegionUnreachable;
+
+  /// No description provided for @advancedOtherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'That Zepp account is not the one this library belongs to; nothing was saved.'**
+  String get advancedOtherAccount;
+
+  /// No description provided for @advancedLoginTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in timed out. Please retry.'**
+  String get advancedLoginTimeout;
+
+  /// No description provided for @advancedFallbackPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open fallback sign-in page'**
+  String get advancedFallbackPage;
+
+  /// No description provided for @syncRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync range'**
+  String get syncRange;
+
+  /// No description provided for @syncRangeYears.
+  ///
+  /// In en, this message translates to:
+  /// **'{years} years'**
+  String syncRangeYears(int years);
+
+  /// No description provided for @syncRangeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Used by the first sync and “backfill history”; later syncs only fetch the gap.'**
+  String get syncRangeHint;
+
+  /// No description provided for @syncHistoryNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Backfill history'**
+  String get syncHistoryNow;
+
+  /// No description provided for @syncHistoryDone.
+  ///
+  /// In en, this message translates to:
+  /// **'History sync finished'**
+  String get syncHistoryDone;
+
+  /// No description provided for @planClearCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear plan on watch'**
+  String get planClearCloud;
+
+  /// No description provided for @planClearCloudTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the plan on your watch?'**
+  String get planClearCloudTitle;
+
+  /// No description provided for @planClearCloudBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes every plan ZeppBridge sent for today and later. Other sources such as RQrun are not affected. This cannot be undone.'**
+  String get planClearCloudBody;
+
+  /// No description provided for @planClearCloudConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get planClearCloudConfirm;
+
+  /// No description provided for @planClearCloudDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch plan cleared'**
+  String get planClearCloudDone;
+
+  /// No description provided for @planClearCloudPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some windows are unconfirmed; the next sync will resend them.'**
+  String get planClearCloudPartial;
+
+  /// No description provided for @mcpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local AI (MCP)'**
+  String get mcpTitle;
+
+  /// No description provided for @mcpReadRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Read range'**
+  String get mcpReadRange;
+
+  /// No description provided for @mcpCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Data AI may read'**
+  String get mcpCategories;
+
+  /// No description provided for @mcpAllowWrites.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow AI to write journal data'**
+  String get mcpAllowWrites;
+
+  /// No description provided for @mcpAllowPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow AI to publish training plans'**
+  String get mcpAllowPublish;
+
+  /// No description provided for @mcpCopyConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy MCP config'**
+  String get mcpCopyConfig;
+
+  /// No description provided for @mcpMissingBinary.
+  ///
+  /// In en, this message translates to:
+  /// **'zeppbridge-mcp.exe not found. Run cargo build -p zeppbridge-mcp --release first.'**
+  String get mcpMissingBinary;
+
+  /// No description provided for @mcpSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP permissions saved'**
+  String get mcpSaved;
+
+  /// No description provided for @mcpAllHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'All history'**
+  String get mcpAllHistory;
+
+  /// No description provided for @mcpDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Last {days} days'**
+  String mcpDays(int days);
+
+  /// No description provided for @mcpWorkouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Workouts'**
+  String get mcpWorkouts;
+
+  /// No description provided for @mcpHeartRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart rate'**
+  String get mcpHeartRate;
+
+  /// No description provided for @mcpCadence.
+  ///
+  /// In en, this message translates to:
+  /// **'Cadence / stride'**
+  String get mcpCadence;
+
+  /// No description provided for @mcpSleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep'**
+  String get mcpSleep;
+
+  /// No description provided for @mcpRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery / HRV'**
+  String get mcpRecovery;
+
+  /// No description provided for @mcpTraining.
+  ///
+  /// In en, this message translates to:
+  /// **'Training load'**
+  String get mcpTraining;
+
+  /// No description provided for @mcpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body metrics'**
+  String get mcpBody;
+
+  /// No description provided for @mcpRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Routes'**
+  String get mcpRoute;
+
+  /// No description provided for @mcpJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'Journal'**
+  String get mcpJournal;
+
+  /// No description provided for @importLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Import existing ZeppBridge data'**
+  String get importLibrary;
+
+  /// No description provided for @importLibraryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies into this app\'s data folder and leaves the source untouched. Restart to apply.'**
+  String get importLibraryHint;
+
+  /// No description provided for @importPendingRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported — restart the app to finish migrating.'**
+  String get importPendingRestart;
+
+  /// No description provided for @openDataDir.
+  ///
+  /// In en, this message translates to:
+  /// **'Open data folder'**
+  String get openDataDir;
+
+  /// No description provided for @clearLocalData.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear local data'**
+  String get clearLocalData;
+
+  /// No description provided for @clearLocalDataBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the local training library and authorization metadata. Cloud data is not affected. This cannot be undone.'**
+  String get clearLocalDataBody;
+
+  /// No description provided for @librarySummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{workouts} workouts · schema v{version}'**
+  String librarySummary(int workouts, int version);
 }
 
 class _AppLocalizationsDelegate

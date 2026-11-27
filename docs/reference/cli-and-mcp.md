@@ -401,6 +401,11 @@ exits `2` with one stderr line, so a typo never widens access.
   the workout category; otherwise they only anchor the windows. Metrics and
   fields taken out of a task stay unreadable. Grants are re-read on every call,
   so flipping the share switch applies to the next request.
+- **`policy`** (PaceWise desktop default) — limited by the read range and
+  category checkboxes in the desktop “Local AI” settings. Narrowing the range
+  makes whole-library tools refuse. Writes and plan publishing are gated by
+  their own switches and return `err.mcp.writes_disabled` /
+  `err.mcp.publish_disabled` while off.
 
 Under `task`, requests outside the grants are refused rather than silently
 truncated:

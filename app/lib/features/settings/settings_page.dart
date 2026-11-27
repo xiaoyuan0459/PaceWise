@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/data/advanced_auth.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/core.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/data/sync.dart';
+import 'package:pacebridge/features/auth/advanced_login_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:url_launcher/url_launcher.dart';
@@ -27,7 +32,9 @@ class SettingsPage extends ConsumerWidget {
         SliverList(
           delegate: SliverChildListDelegate([
             const _AccountTile(),
+            const _AdvancedAccountTile(),
             const _SyncTile(),
+            const _SyncRangeTile(),
             ListTile(
               leading: Icon(
                 Icons.folder_outlined,
@@ -40,6 +47,8 @@ class SettingsPage extends ConsumerWidget {
                     : appInfo.dataDir,
               ),
             ),
+            const _DataMaintenanceTile(),
+            const _McpTile(),
             const _PrivacyTile(),
             ListTile(
               leading: Icon(
@@ -216,6 +225,303 @@ class _SyncTileState extends ConsumerState<_SyncTile> {
             )
           : Icon(authorized ? Icons.chevron_right : Icons.lock_outline),
       onTap: authorized && !_syncing ? _sync : null,
+    );
+  }
+}
+
+class _AdvancedAccountTile extends ConsumerWidget {
+  const _AdvancedAccountTile();
+
+  Future<void> _connect(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AdvancedLoginPage(),
+    );
+    if (ok != true || !context.mounted) return;
+    ref.invalidate(advancedStatusProvider);
+    ref.invalidate(authStatusProvider);
+    invalidateAnalytics(ref);
+    _toast(context, l10n.authSuccess);
+    unawaited(performSync());
+  }
+
+  Future<void> _disconnect(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.advancedDisconnect),
+        content: Text(l10n.accountDisconnectBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.accountDisconnect),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await disconnectAdvanced();
+    } catch (_) {}
+    ref.invalidate(advancedStatusProvider);
+    if (context.mounted) _toast(context, l10n.accountDisconnected);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final status = ref.watch(advancedStatusProvider).asData?.value;
+    final connected = status?.configured ?? false;
+    final userId = status?.userId;
+    final subtitle = connected
+        ? (userId == null
+              ? l10n.advancedConnectedAs('')
+              : l10n.advancedConnectedAs(_mask(userId)))
+        : l10n.advancedNotConnected;
+    return ListTile(
+      leading: Icon(
+        Icons.vpn_key_outlined,
+        color: connected
+            ? AppPalette.power(context)
+            : Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      title: Text(l10n.advancedData),
+      subtitle: Text(subtitle),
+      trailing: connected
+          ? Icon(Icons.check_circle_outline, color: AppPalette.power(context))
+          : const Icon(Icons.chevron_right),
+      onTap: connected
+          ? () => _disconnect(context, ref)
+          : () => _connect(context, ref),
+    );
+  }
+
+  String _mask(String userId) =>
+      userId.length <= 4 ? userId : userId.substring(userId.length - 4);
+}
+
+class _SyncRangeTile extends ConsumerStatefulWidget {
+  const _SyncRangeTile();
+
+  @override
+  ConsumerState<_SyncRangeTile> createState() => _SyncRangeTileState();
+}
+
+class _SyncRangeTileState extends ConsumerState<_SyncRangeTile> {
+  int? _years;
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SyncPrefs.historyYears().then((value) {
+      if (mounted) setState(() => _years = value);
+    });
+  }
+
+  Future<void> _historySync() async {
+    final l10n = AppLocalizations.of(context);
+    setState(() => _syncing = true);
+    try {
+      final outcome = await performHistorySync();
+      if (!mounted) return;
+      ref.invalidate(syncStateProvider);
+      invalidateAnalytics(ref);
+      _toast(
+        context,
+        outcome.success
+            ? '${l10n.syncHistoryDone} · ${outcome.records}'
+            : '${l10n.syncFailed}: ${outcome.message ?? ''}',
+      );
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final years = _years ?? SyncPrefs.defaultHistoryYears;
+    return Column(
+      children: [
+        ListTile(
+          leading: Icon(Icons.date_range, color: AppPalette.pace(context)),
+          title: Text(l10n.syncRange),
+          subtitle: Text(l10n.syncRangeHint),
+          trailing: DropdownButton<int>(
+            value: years,
+            underline: const SizedBox.shrink(),
+            items: [
+              for (final option in SyncPrefs.historyYearOptions)
+                DropdownMenuItem(
+                  value: option,
+                  child: Text(l10n.syncRangeYears(option)),
+                ),
+            ],
+            onChanged: (value) async {
+              if (value == null) return;
+              setState(() => _years = value);
+              await SyncPrefs.setHistoryYears(value);
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _syncing ? null : _historySync,
+              icon: _syncing
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.history, size: 18),
+              label: Text(l10n.syncHistoryNow),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DataMaintenanceTile extends ConsumerWidget {
+  const _DataMaintenanceTile();
+
+  Future<void> _import(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    String? source;
+    try {
+      if (Platform.isWindows) {
+        source = await getDirectoryPath(confirmButtonText: l10n.importLibrary);
+      } else {
+        final file = await openFile(
+          acceptedTypeGroups: const [
+            XTypeGroup(label: 'ZeppBridge', extensions: ['db']),
+          ],
+        );
+        source = file?.path;
+      }
+    } catch (_) {}
+    if (source == null || !context.mounted) return;
+    await DataMaintenancePrefs.setPendingImport(source);
+    if (!context.mounted) return;
+    await _restartPrompt(context, l10n.importPendingRestart);
+  }
+
+  Future<void> _clear(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.clearLocalData),
+        content: Text(l10n.clearLocalDataBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.clearLocalData),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await DataMaintenancePrefs.setPendingClear(true);
+    if (!context.mounted) return;
+    await _restartPrompt(context, l10n.clearLocalDataBody);
+  }
+
+  Future<void> _restartPrompt(BuildContext context, String message) async {
+    final l10n = AppLocalizations.of(context);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.settingsData),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.close),
+          ),
+          if (Platform.isWindows)
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                await Process.start(
+                  Platform.resolvedExecutable,
+                  const [],
+                  mode: ProcessStartMode.detached,
+                );
+                exit(0);
+              },
+              child: Text(l10n.retry),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final appInfo = ref.watch(appInfoProvider);
+    return Column(
+      children: [
+        ListTile(
+          leading: Icon(Icons.download_outlined, color: AppPalette.load(context)),
+          title: Text(l10n.importLibrary),
+          subtitle: Text(l10n.importLibraryHint),
+          onTap: () => _import(context),
+        ),
+        ListTile(
+          leading: Icon(Icons.folder_open, color: AppPalette.distance(context)),
+          title: Text(l10n.openDataDir),
+          onTap: appInfo.dataDir.isEmpty
+              ? null
+              : () {
+                  if (Platform.isWindows) {
+                    Process.run('explorer', [appInfo.dataDir]);
+                  } else {
+                    _toast(context, appInfo.dataDir);
+                  }
+                },
+        ),
+        ListTile(
+          leading: Icon(
+            Icons.delete_outline,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          title: Text(l10n.clearLocalData),
+          onTap: () => _clear(context),
+        ),
+      ],
+    );
+  }
+}
+
+class _McpTile extends StatelessWidget {
+  const _McpTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      leading: Icon(Icons.smart_toy_outlined, color: AppPalette.cadence(context)),
+      title: Text(l10n.mcpTitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => context.push('/settings/mcp'),
     );
   }
 }

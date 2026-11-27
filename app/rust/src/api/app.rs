@@ -7,11 +7,11 @@ use std::sync::OnceLock;
 
 use anyhow::{anyhow, Result};
 use zeppbridge_app::{
-    AppCore, AuthPoll, AuthStart, AuthStatus, LoadDay, LoadStatePoint, MetricSummary,
-    PerformanceEffort, PerformancePrediction, PerformanceSummary, PeriodStats,
-    PersonalRecordEffort, PersonalRecords, RecoveryDay, SyncReportSummary, TechnicalStats,
-    TrainingZones, TrendPoint, Workout, WorkoutMonthSummary, WorkoutPower, WorkoutRoutePoint,
-    WorkoutSeries,
+    AdvancedStatus, AppCore, AuthPoll, AuthStart, AuthStatus, LoadDay, LoadStatePoint,
+    MetricSummary, PerformanceEffort, PerformancePrediction, PerformanceSummary, PeriodStats,
+    PersonalRecordEffort, PersonalRecords, RecoveryDay, SyncAllSummary, SyncChannelSummary,
+    SyncReportSummary, TechnicalStats, TrainingZones, TrendPoint, Workout, WorkoutMonthSummary,
+    WorkoutPower, WorkoutRoutePoint, WorkoutSeries,
 };
 
 static CORE: OnceLock<AppCore> = OnceLock::new();
@@ -69,7 +69,48 @@ pub fn auth_disconnect() -> Result<()> {
     core()?.auth_disconnect().map_err(to_anyhow)
 }
 
-/// 从官方接口同步最近 `days` 天；完成后内核会回填分析结果。
+/// 高级数据（Zepp 账号自己的应用接口）连接状态。
+#[flutter_rust_bridge::frb(sync)]
+pub fn advanced_status() -> Result<AdvancedStatusDto> {
+    Ok(core()?.advanced_status().map_err(to_anyhow)?.into())
+}
+
+/// 网页登录读到的 cookie / storage 对交给内核。返回 JSON：
+/// `{"state":"no_credentials"}` 或
+/// `{"state":"connected","userId":...,"regionHost":...,"confidence":...}`。
+/// 联网探测区域，必须由 FRB 放到后台 worker。
+pub fn advanced_login_scan_json(
+    cookies_json: String,
+    storage_json: String,
+    page_url: String,
+) -> Result<String> {
+    core()?
+        .advanced_login_scan_json(&cookies_json, &storage_json, &page_url)
+        .map_err(to_anyhow)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn advanced_disconnect() -> Result<()> {
+    core()?.advanced_disconnect().map_err(to_anyhow)
+}
+
+/// 桌面端「本地 AI」权限 JSON。
+#[flutter_rust_bridge::frb(sync)]
+pub fn mcp_policy_json() -> Result<String> {
+    core()?.mcp_policy_json().map_err(to_anyhow)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn set_mcp_policy_json(json: String) -> Result<()> {
+    core()?.set_mcp_policy_json(&json).map_err(to_anyhow)
+}
+
+/// 同步高级数据为主、官方授权补充；完成后内核回填分析结果。
+pub fn sync_all(days: i64) -> Result<SyncAllSummaryDto> {
+    Ok(core()?.sync_all(days).map_err(to_anyhow)?.into())
+}
+
+/// 从官方接口同步最近 `days` 天（兼容入口，内部走 sync_all）。
 ///
 /// 不标记 `frb(sync)`：同步会阻塞数秒，必须由 FRB 放到后台 worker 上，
 /// 不能卡住 Dart 的 UI 线程。
@@ -270,6 +311,17 @@ fn to_anyhow(error: zeppbridge_app::AppError) -> anyhow::Error {
     anyhow!("{}: {}", error.code, error.message)
 }
 
+/// 查看一份已有 ZeppBridge 库的概况；不改文件。
+#[flutter_rust_bridge::frb(sync)]
+pub fn inspect_library_json(path: String) -> Result<String> {
+    zeppbridge_app::inspect_library_json(&path).map_err(to_anyhow)
+}
+
+/// 把已有 ZeppBridge 数据目录复制到 `target_dir`；必须在 `open` 之前调用。
+pub fn import_library_json(source: String, target_dir: String) -> Result<String> {
+    zeppbridge_app::import_library_json(&source, &target_dir).map_err(to_anyhow)
+}
+
 #[derive(Debug, Clone)]
 pub struct AppInfo {
     pub data_dir: String,
@@ -345,6 +397,29 @@ impl From<AuthStatus> for AuthStatusDto {
 }
 
 #[derive(Debug, Clone)]
+pub struct AdvancedStatusDto {
+    pub configured: bool,
+    pub configuration_present: bool,
+    pub credential_error: Option<String>,
+    pub user_id: Option<String>,
+    pub region_host: Option<String>,
+    pub token_masked: Option<String>,
+}
+
+impl From<AdvancedStatus> for AdvancedStatusDto {
+    fn from(value: AdvancedStatus) -> Self {
+        Self {
+            configured: value.configured,
+            configuration_present: value.configuration_present,
+            credential_error: value.credential_error,
+            user_id: value.user_id,
+            region_host: value.region_host,
+            token_masked: value.token_masked,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 pub struct SyncStreamSummaryDto {
     pub stream: String,
     pub status: String,
@@ -380,6 +455,57 @@ impl From<SyncReportSummary> for SyncReportSummaryDto {
                     message: stream.message,
                 })
                 .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncChannelSummaryDto {
+    pub channel: String,
+    pub success: bool,
+    pub records_written: i64,
+    pub needs_reauth: bool,
+    pub message: Option<String>,
+    pub streams: Vec<SyncStreamSummaryDto>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SyncAllSummaryDto {
+    pub success: bool,
+    pub records_written: i64,
+    pub analytics_updated: i64,
+    pub channels: Vec<SyncChannelSummaryDto>,
+}
+
+impl From<SyncChannelSummary> for SyncChannelSummaryDto {
+    fn from(value: SyncChannelSummary) -> Self {
+        Self {
+            channel: value.channel,
+            success: value.success,
+            records_written: value.records_written,
+            needs_reauth: value.needs_reauth,
+            message: value.message,
+            streams: value
+                .streams
+                .into_iter()
+                .map(|stream| SyncStreamSummaryDto {
+                    stream: stream.stream,
+                    status: stream.status,
+                    records_written: stream.records_written,
+                    message: stream.message,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<SyncAllSummary> for SyncAllSummaryDto {
+    fn from(value: SyncAllSummary) -> Self {
+        Self {
+            success: value.success,
+            records_written: value.records_written,
+            analytics_updated: value.analytics_updated,
+            channels: value.channels.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -1005,6 +1131,11 @@ pub fn plan_publish_json(draft_id: String, confirm_clear: bool) -> Result<String
     core()?
         .plan_publish_json(&draft_id, confirm_clear)
         .map_err(to_anyhow)
+}
+
+/// 清空今天起 ZeppBridge 推送的全部课表；联网，必须由 FRB 放到后台 worker。
+pub fn plan_clear_json(confirm_clear: bool) -> Result<String> {
+    core()?.plan_clear_json(confirm_clear).map_err(to_anyhow)
 }
 
 #[cfg(test)]

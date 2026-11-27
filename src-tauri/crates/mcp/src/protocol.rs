@@ -60,6 +60,12 @@ pub(super) fn instructions(scope: &AccessScope) -> String {
              范围外的调用会以 err.mcp.scope_denied / err.mcp.scope_no_grants 拒绝，\
              拒绝里附带的 permittedRanges 是实际授权的窗口。"
         }
+        AccessScope::PolicyScoped => {
+            "policy：按桌面端「本地 AI」设置里的日期范围与类别勾选读取；收窄范围时，\
+             整库视角的工具会以 err.mcp.policy_whole_library 拒绝。写工具和发布课表还要求\
+             用户打开对应的写入 / 发布开关，否则返回 err.mcp.writes_disabled 或\
+             err.mcp.publish_disabled。"
+        }
     };
     format!(
         "ZeppBridge 健康数据与训练计划。先读资源 {GUIDE_URI}（说明书：工具清单、推荐顺序、数据口径、禁令和撤销方式），\

@@ -26,6 +26,7 @@
   "syncFailed": "同步失败",
   "syncWindow90": "最近 90 天",
   "settingsNotConnected": "未连接",
+  "accountConnected": "已连接",
   "settingsData": "数据",
   "settingsDataDir": "数据目录",
   "settingsAppData": "应用数据",
@@ -709,5 +710,77 @@
   "weeklyTraining": "过去四周",
   "weeklyDistance": "周均跑量",
   "weeklyLoad": "周均负荷",
-  "weeklyAverageNote": "近 28 天平均到每周。"
+  "weeklyAverageNote": "近 28 天平均到每周。",
+  "advancedData": "高级数据",
+  "advancedNotConnected": "未连接 · 补全 HRV、压力、血氧等指标",
+  "advancedConnectedAs": "已连接 · 账号 {id}",
+  "advancedConnect": "连接高级数据",
+  "advancedDisconnect": "断开高级数据",
+  "advancedLoginTitle": "登录 Zepp",
+  "advancedLoginHint": "高级数据只支持 Zepp 邮箱 / 手机号 + 密码登录，不支持 Google、Apple、微信等第三方登录。",
+  "advancedLoginWaiting": "等待登录…",
+  "advancedRegionChecking": "已读取登录凭据，正在确认区域…",
+  "advancedThirdPartyBlocked": "高级数据只支持邮箱 / 手机号 + 密码登录",
+  "advancedRegionUnreachable": "暂时无法连接 Zepp 区域服务，请检查网络后重试。",
+  "advancedOtherAccount": "登录的 Zepp 账号与当前库不是同一个，已取消保存。",
+  "advancedLoginTimeout": "登录超时，请重试。",
+  "advancedFallbackPage": "打开备用登录页",
+  "syncRange": "同步范围",
+  "syncRangeYears": "{years} 年",
+  "@syncRangeYears": {
+    "placeholders": {
+      "years": {"type": "int"}
+    }
+  },
+  "syncRangeHint": "首次同步和补全历史使用；之后只补增量。",
+  "syncHistoryNow": "补全历史",
+  "syncHistoryDone": "历史同步完成",
+  "planClearCloud": "清空云端课表",
+  "planClearCloudTitle": "清空手表上的课表？",
+  "planClearCloudBody": "会删掉今天起 ZeppBridge 推送到手表的全部课表；RQrun 等其它来源不受影响。此操作不可恢复。",
+  "planClearCloudConfirm": "确认清空",
+  "planClearCloudDone": "已清空云端课表",
+  "planClearCloudPartial": "部分窗口结果不确定，下次同步会自动补发。",
+  "mcpTitle": "本地 AI（MCP）",
+  "mcpReadRange": "读取范围",
+  "mcpCategories": "允许读取的数据",
+  "mcpAllowWrites": "允许 AI 写入履历",
+  "mcpAllowPublish": "允许 AI 发布课表",
+  "mcpCopyConfig": "复制 MCP 配置",
+  "mcpMissingBinary": "还没找到 zeppbridge-mcp.exe，请先运行 cargo build -p zeppbridge-mcp --release。",
+  "mcpSaved": "已保存 MCP 权限",
+  "mcpAllHistory": "全部历史",
+  "mcpDays": "最近 {days} 天",
+  "mcpWorkouts": "运动记录",
+  "mcpHeartRate": "心率",
+  "mcpCadence": "步频 / 步幅",
+  "mcpSleep": "睡眠",
+  "mcpRecovery": "恢复 / HRV",
+  "mcpTraining": "训练负荷",
+  "mcpBody": "身体指标",
+  "mcpRoute": "轨迹",
+  "mcpJournal": "履历",
+  "importLibrary": "导入现有 ZeppBridge 数据",
+  "importLibraryHint": "复制到本应用的数据目录，源库保持不动；重启后生效。",
+  "importPendingRestart": "已导入，请重启应用完成迁移。",
+  "openDataDir": "打开数据目录",
+  "clearLocalData": "清除本地数据",
+  "clearLocalDataBody": "会删除本机的训练库与授权元数据，不会影响云端数据。此操作不可恢复。",
+  "librarySummary": "共 {workouts} 条训练 · schema v{version}",
+  "@advancedConnectedAs": {
+    "placeholders": {
+      "id": {"type": "String"}
+    }
+  },
+  "@mcpDays": {
+    "placeholders": {
+      "days": {"type": "int"}
+    }
+  },
+  "@librarySummary": {
+    "placeholders": {
+      "workouts": {"type": "int"},
+      "version": {"type": "int"}
+    }
+  }
 }

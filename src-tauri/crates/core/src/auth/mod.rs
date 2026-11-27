@@ -17,9 +17,11 @@ use std::{
 
 mod backends;
 mod select;
+mod web_login;
 
 pub use backends::*;
 pub use select::*;
+pub use web_login::*;
 
 /// The single service name used for the app token in the platform credential
 /// store.  The user id is used as the credential account name so that an

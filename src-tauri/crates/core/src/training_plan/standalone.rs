@@ -134,9 +134,23 @@ pub fn publish_draft_blocking_with(
     today: NaiveDate,
     confirm_clear: bool,
 ) -> Result<StandalonePublish> {
-    let request = PublishRequest::Draft {
-        id: draft_id.to_string(),
-    };
+    publish_request_blocking_with(
+        data_dir,
+        PublishRequest::Draft {
+            id: draft_id.to_string(),
+        },
+        today,
+        confirm_clear,
+    )
+}
+
+/// 任意发布动作（草稿 / 清空）的通用入口。
+pub fn publish_request_blocking_with(
+    data_dir: &Path,
+    request: PublishRequest,
+    today: NaiveDate,
+    confirm_clear: bool,
+) -> Result<StandalonePublish> {
     // 演示库没有凭据也不联网：和桌面一样，直接记成送达。
     let demo = data_dir.join(".demo-library").is_file()
         && Database::open_read_only(data_dir.join("zepp.db"))?.is_demo_library()?;

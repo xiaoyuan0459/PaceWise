@@ -13,6 +13,11 @@ use std::sync::Mutex;
 use chrono::{NaiveDate, Utc};
 use serde::Serialize;
 
+use zeppbridge_core::auth::{
+    probe_region, AuthManager, AuthStatus as CoreAuthStatus, LoginCookie, LoginProbeError,
+};
+use zeppbridge_core::connectors::zepp::ZeppConnector;
+use zeppbridge_core::fetcher::DataFetcher;
 use zeppbridge_core::models::error::ZeppBridgeError;
 pub use zeppbridge_core::models::{Workout, WorkoutRoutePoint, WorkoutSeries};
 use zeppbridge_core::official::fetch::system_time_zone;
@@ -24,6 +29,7 @@ pub use zeppbridge_core::storage::analytics::{
     LoadDay, LoadStatePoint, MetricSummary, PeriodBucket, PeriodStats, RecoveryDay, TechnicalStats,
     TechnicalZoneStats, TrendPoint, WorkoutMonthSummary, WorkoutPower,
 };
+use zeppbridge_core::storage::configured_accounts;
 pub use zeppbridge_core::storage::logbook::records::{
     Effort as PersonalRecordEffort, PersonalRecords,
 };
@@ -31,7 +37,8 @@ pub use zeppbridge_core::storage::performance::{
     PerformanceEffort, PerformancePrediction, PerformanceSummary, TrainingZones,
 };
 use zeppbridge_core::storage::training_plan::DraftOrigin;
-use zeppbridge_core::sync::{OfficialMode, OfficialSync, StreamStatus, SyncReport};
+use zeppbridge_core::storage::training_plan::PublishRequest;
+use zeppbridge_core::sync::{OfficialMode, OfficialSync, StreamStatus, SyncManager, SyncReport};
 use zeppbridge_core::training_plan::{
     check_plan, standalone, PlanContext, PlanDocument, MAX_DAYS_AHEAD,
 };
@@ -54,6 +61,16 @@ impl From<ZeppBridgeError> for AppError {
             code: error.code().to_string(),
             message: error.user_message(),
             retryable: false,
+        }
+    }
+}
+
+impl AppError {
+    fn from_login_probe(error: LoginProbeError) -> Self {
+        Self {
+            code: error.code.into(),
+            message: error.message,
+            retryable: error.retryable,
         }
     }
 }
@@ -121,6 +138,77 @@ pub struct AuthStatus {
     pub nickname: Option<String>,
     pub expires_at: Option<i64>,
     pub needs_reauth: bool,
+}
+
+/// 高级数据（Zepp 账号自己的应用接口）连接状态。token 永远不出去。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdvancedStatus {
+    pub configured: bool,
+    pub configuration_present: bool,
+    pub credential_error: Option<String>,
+    pub user_id: Option<String>,
+    pub region_host: Option<String>,
+    pub token_masked: Option<String>,
+}
+
+impl From<CoreAuthStatus> for AdvancedStatus {
+    fn from(value: CoreAuthStatus) -> Self {
+        Self {
+            configured: value.configured,
+            configuration_present: value.configuration_present,
+            credential_error: value.credential_error,
+            user_id: value.user_id,
+            region_host: value.region_host,
+            token_masked: value.token_masked,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncChannelSummary {
+    pub channel: String,
+    pub success: bool,
+    pub records_written: i64,
+    pub needs_reauth: bool,
+    pub message: Option<String>,
+    pub streams: Vec<SyncStreamSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncAllSummary {
+    pub success: bool,
+    pub records_written: i64,
+    pub analytics_updated: i64,
+    pub channels: Vec<SyncChannelSummary>,
+}
+
+fn channel_from_report(channel: &str, report: SyncReport) -> SyncChannelSummary {
+    SyncChannelSummary {
+        channel: channel.into(),
+        success: report.success,
+        records_written: report.records_written,
+        needs_reauth: false,
+        message: report.message,
+        streams: report
+            .streams
+            .into_iter()
+            .map(|stream| SyncStreamSummary {
+                stream: stream.stream,
+                status: match stream.status {
+                    StreamStatus::Success => "success",
+                    StreamStatus::Failed => "failed",
+                    StreamStatus::Unavailable => "unavailable",
+                    StreamStatus::Unverified => "unverified",
+                }
+                .to_string(),
+                records_written: stream.records_written,
+                message: stream.message,
+            })
+            .collect(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -276,26 +364,244 @@ impl AppCore {
         Ok(())
     }
 
-    /// 从官方接口同步最近 `days` 天，完成后回填分析结果。
-    ///
-    /// 这里另开一条 SQLite 连接：同步要拿跨进程写锁，不能和 UI 的读连接共用
-    /// 同一个 `Database` 句柄。完成后主连接直接读 WAL 里的新数据。
-    pub fn sync_official(&self, days: i64) -> Result<SyncReportSummary, AppError> {
-        let days = days.clamp(1, 3650);
-        let db = Database::open_without_migration(self.data_dir.join("zepp.db"))?;
-        let time_zone = db.device_time_zone()?.unwrap_or_else(system_time_zone);
-        let cancel = std::sync::Arc::new(AtomicBool::new(false));
-        let sync = OfficialSync::new(&self.data_dir, db, cancel, time_zone)?;
-        let mut report = self
+    /// 高级数据连接状态；token 不跨桥。
+    pub fn advanced_status(&self) -> Result<AdvancedStatus, AppError> {
+        Ok(AuthManager::new(self.data_dir.clone()).status()?.into())
+    }
+
+    /// 网页登录读到的 cookie / storage 对交给内核：解析 → 区域探测 → 账号核对 →
+    /// 保存。返回 JSON：`{"state":"no_credentials"}` 或
+    /// `{"state":"connected","userId":...,"regionHost":...,"confidence":...}`。
+    pub fn advanced_login_scan_json(
+        &self,
+        cookies_json: &str,
+        storage_json: &str,
+        page_url: &str,
+    ) -> Result<String, AppError> {
+        let cookies: Vec<LoginCookie> =
+            serde_json::from_str(cookies_json).map_err(|error| AppError {
+                code: "err.login.cookies".into(),
+                message: format!("登录凭据无法解析：{error}"),
+                retryable: false,
+            })?;
+        let storage: Vec<LoginCookie> = serde_json::from_str(storage_json).unwrap_or_default();
+        let Some(login) = zeppbridge_core::auth::parse_login_session(&cookies, &storage, page_url)
+        else {
+            return Ok(serde_json::json!({ "state": "no_credentials" }).to_string());
+        };
+        let winner = self
             .runtime
-            .block_on(sync.run(days, OfficialMode::Only, &|_| {}))?;
-        if let Err(error) = self.recompute_analytics(days) {
-            report.message = Some(match report.message {
-                Some(message) => format!("{message}; 分析回填失败：{}", error.message),
-                None => format!("分析回填失败：{}", error.message),
+            .block_on(probe_region(
+                &login.user_id,
+                &login.app_token,
+                login.region_hint.as_deref(),
+            ))
+            .map_err(AppError::from_login_probe)?;
+
+        let known = configured_accounts(&self.data_dir);
+        let official = OfficialStore::new(&self.data_dir)
+            .meta()?
+            .map(|meta| meta.user_id);
+        if official
+            .as_deref()
+            .is_some_and(|user_id| user_id != winner.auth.user_id)
+            || known.iter().any(|user_id| user_id != &winner.auth.user_id)
+        {
+            return Err(AppError {
+                code: "err.login.other_account".into(),
+                message: "高级数据登录的 Zepp 账号与当前库不是同一个，已取消保存".into(),
+                retryable: false,
             });
         }
-        Ok(report.into())
+        {
+            let db = self.lock();
+            db.claim_library_for_login(&winner.auth.user_id, &known)?;
+        }
+        AuthManager::new(self.data_dir.clone()).save_auth(&winner.auth)?;
+        Ok(serde_json::json!({
+            "state": "connected",
+            "userId": winner.auth.user_id,
+            "regionHost": winner.auth.region_host,
+            "confidence": winner.confidence,
+        })
+        .to_string())
+    }
+
+    pub fn advanced_disconnect(&self) -> Result<(), AppError> {
+        AuthManager::new(self.data_dir.clone()).clear_auth()?;
+        Ok(())
+    }
+
+    /// 桌面端「本地 AI」权限（JSON）。
+    pub fn mcp_policy_json(&self) -> Result<String, AppError> {
+        Ok(serde_json::to_string(&self.lock().mcp_policy()?)?)
+    }
+
+    pub fn set_mcp_policy_json(&self, json: &str) -> Result<(), AppError> {
+        let policy: zeppbridge_core::access::McpPolicy =
+            serde_json::from_str(json).map_err(|error| AppError {
+                code: "err.mcp.policy".into(),
+                message: format!("MCP 权限无法解析：{error}"),
+                retryable: false,
+            })?;
+        let db = self.lock();
+        db.set_mcp_policy(&policy)?;
+        // 兼容旧的「允许 AI 直接发布」开关：policy 打开发布时同步置位。
+        db.set_ai_may_publish_plans(policy.allow_publish)?;
+        Ok(())
+    }
+
+    /// 同步两条通道：有高级数据时以它为主、官方授权补充；只有官方时只走官方。
+    ///
+    /// 这里另开 SQLite 连接：同步要拿跨进程写锁，不能和 UI 的读连接共用同一个
+    /// `Database` 句柄。完成后主连接直接读 WAL 里的新数据。
+    pub fn sync_all(&self, days: i64) -> Result<SyncAllSummary, AppError> {
+        let days = days.clamp(1, 3650);
+        let advanced = AuthManager::new(self.data_dir.clone()).load_auth();
+        let official_connected = OfficialStore::new(&self.data_dir)
+            .load()
+            .map(|tokens| tokens.is_some())
+            .unwrap_or(false);
+
+        let mut channels = Vec::new();
+        let advanced_auth = match advanced {
+            Ok(auth) => auth,
+            Err(error) => {
+                channels.push(SyncChannelSummary {
+                    channel: "advanced".into(),
+                    success: false,
+                    records_written: 0,
+                    needs_reauth: error.needs_reauth(),
+                    message: Some(error.user_message()),
+                    streams: Vec::new(),
+                });
+                None
+            }
+        };
+
+        if let Some(auth) = advanced_auth {
+            let cancel = std::sync::Arc::new(AtomicBool::new(false));
+            let user_id = auth.user_id.clone();
+            let db = Database::open_without_migration(self.data_dir.join("zepp.db"))?;
+            match ZeppConnector::with_cancel(auth, cancel.clone()).map(|connector| {
+                SyncManager::new(DataFetcher::new(connector), db, cancel)
+                    .with_data_dir(self.data_dir.clone())
+                    .with_account(user_id)
+            }) {
+                Ok(manager) => match self.runtime.block_on(manager.history_sync_report(days)) {
+                    Ok(report) => channels.push(channel_from_report("advanced", report)),
+                    Err(error) => channels.push(SyncChannelSummary {
+                        channel: "advanced".into(),
+                        success: false,
+                        records_written: 0,
+                        needs_reauth: error.needs_reauth(),
+                        message: Some(error.user_message()),
+                        streams: Vec::new(),
+                    }),
+                },
+                Err(error) => channels.push(SyncChannelSummary {
+                    channel: "advanced".into(),
+                    success: false,
+                    records_written: 0,
+                    needs_reauth: error.needs_reauth(),
+                    message: Some(error.user_message()),
+                    streams: Vec::new(),
+                }),
+            }
+        }
+
+        if official_connected {
+            let cancel = std::sync::Arc::new(AtomicBool::new(false));
+            let db = Database::open_without_migration(self.data_dir.join("zepp.db"))?;
+            let time_zone = db.device_time_zone()?.unwrap_or_else(system_time_zone);
+            let mode = if channels.iter().any(|channel| channel.channel == "advanced") {
+                OfficialMode::Supplement
+            } else {
+                OfficialMode::Only
+            };
+            match OfficialSync::new(&self.data_dir, db, cancel, time_zone).map(|sync| (sync, mode))
+            {
+                Ok((sync, mode)) => match self.runtime.block_on(sync.run(days, mode, &|_| {})) {
+                    Ok(report) => channels.push(channel_from_report("official", report)),
+                    Err(error) => channels.push(SyncChannelSummary {
+                        channel: "official".into(),
+                        success: false,
+                        records_written: 0,
+                        needs_reauth: error.needs_reauth(),
+                        message: Some(error.user_message()),
+                        streams: Vec::new(),
+                    }),
+                },
+                Err(error) => channels.push(SyncChannelSummary {
+                    channel: "official".into(),
+                    success: false,
+                    records_written: 0,
+                    needs_reauth: error.needs_reauth(),
+                    message: Some(error.user_message()),
+                    streams: Vec::new(),
+                }),
+            }
+        }
+
+        if channels.is_empty() {
+            return Err(AppError {
+                code: "err.auth.not_configured".into(),
+                message: "还没有连接 Zepp 账号".into(),
+                retryable: false,
+            });
+        }
+
+        let analytics_updated = match self.recompute_analytics(days) {
+            Ok(count) => count as i64,
+            Err(error) => {
+                channels.push(SyncChannelSummary {
+                    channel: "analytics".into(),
+                    success: false,
+                    records_written: 0,
+                    needs_reauth: false,
+                    message: Some(error.message),
+                    streams: Vec::new(),
+                });
+                0
+            }
+        };
+        Ok(SyncAllSummary {
+            success: channels
+                .iter()
+                .filter(|channel| channel.channel != "analytics")
+                .all(|channel| channel.success),
+            records_written: channels
+                .iter()
+                .filter(|channel| channel.channel != "analytics")
+                .map(|channel| channel.records_written)
+                .sum(),
+            analytics_updated,
+            channels,
+        })
+    }
+
+    /// 兼容旧调用：只跑官方通道的入口，内部走 [`Self::sync_all`]。
+    pub fn sync_official(&self, days: i64) -> Result<SyncReportSummary, AppError> {
+        let summary = self.sync_all(days)?;
+        let official = summary
+            .channels
+            .into_iter()
+            .find(|channel| channel.channel == "official");
+        match official {
+            Some(channel) => Ok(SyncReportSummary {
+                success: channel.success,
+                core_ok: channel.success,
+                records_written: channel.records_written,
+                message: channel.message,
+                cleanup_failed: false,
+                streams: channel.streams,
+            }),
+            None => Err(AppError {
+                code: "err.auth.not_configured".into(),
+                message: "还没有连接 Zepp 官方授权".into(),
+                retryable: false,
+            }),
+        }
     }
 
     /// 同步完成或算法版本变化后调用。第一次会回填两年。
@@ -486,6 +792,17 @@ impl AppCore {
         Ok(serde_json::to_string(&result)?)
     }
 
+    /// 清空今天起 ZeppBridge 推送的全部课表。`confirm_clear` 必须由界面二次确认。
+    pub fn plan_clear_json(&self, confirm_clear: bool) -> Result<String, AppError> {
+        let result = standalone::publish_request_blocking_with(
+            &self.data_dir,
+            PublishRequest::Clear,
+            local_today(),
+            confirm_clear,
+        )?;
+        Ok(serde_json::to_string(&result)?)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Database> {
         self.db
             .lock()
@@ -499,4 +816,21 @@ fn parse_plan_document(json: &str) -> Result<PlanDocument, AppError> {
         message: format!("计划内容无法解析：{error}"),
         retryable: false,
     })
+}
+
+/// 查看一份已有 ZeppBridge 库的概况；不改文件。
+pub fn inspect_library_json(path: &str) -> Result<String, AppError> {
+    Ok(serde_json::to_string(
+        &zeppbridge_core::storage::import_library::inspect_library(std::path::Path::new(path))?,
+    )?)
+}
+
+/// 把已有 ZeppBridge 数据目录复制到 `target_dir`；必须在 `open` 之前调用。
+pub fn import_library_json(source: &str, target_dir: &str) -> Result<String, AppError> {
+    Ok(serde_json::to_string(
+        &zeppbridge_core::storage::import_library::import_library(
+            std::path::Path::new(source),
+            std::path::Path::new(target_dir),
+        )?,
+    )?)
 }

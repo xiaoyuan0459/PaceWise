@@ -300,6 +300,10 @@ fn argv_parsing_is_fail_closed() {
         assert!(parse_scope_args(&args).unwrap().is_task_scoped());
     }
     assert_eq!(
+        parse_scope_args(&["--scope".to_string(), "policy".to_string()]).unwrap(),
+        AccessScope::PolicyScoped
+    );
+    assert_eq!(
         parse_scope_args(&["--scope".to_string(), "full-readonly".to_string()]).unwrap(),
         AccessScope::FullReadOnly
     );

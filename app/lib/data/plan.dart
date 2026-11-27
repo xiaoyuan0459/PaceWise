@@ -868,6 +868,14 @@ class PlanEditorNotifier extends AsyncNotifier<PlanEditorState> {
       ) as Map<String, dynamic>,
     );
   }
+
+  /// 清空今天起推送到云端的全部课表。
+  Future<PlanPublishResultDraft> clearCloud({required bool confirm}) async {
+    return PlanPublishResultDraft.fromJson(
+      jsonDecode(await rust.planClearJson(confirmClear: confirm))
+          as Map<String, dynamic>,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

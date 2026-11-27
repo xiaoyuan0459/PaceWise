@@ -88,6 +88,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsNotConnected => 'Not connected';
 
   @override
+  String get accountConnected => 'Connected';
+
+  @override
   String get settingsData => 'Data';
 
   @override
@@ -1582,4 +1585,178 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get weeklyAverageNote => 'Average per week over the last 28 days.';
+
+  @override
+  String get advancedData => 'Advanced data';
+
+  @override
+  String get advancedNotConnected =>
+      'Not connected · adds HRV, stress, SpO2 and more';
+
+  @override
+  String advancedConnectedAs(String id) {
+    return 'Connected · account $id';
+  }
+
+  @override
+  String get advancedConnect => 'Connect advanced data';
+
+  @override
+  String get advancedDisconnect => 'Disconnect advanced data';
+
+  @override
+  String get advancedLoginTitle => 'Sign in to Zepp';
+
+  @override
+  String get advancedLoginHint =>
+      'Advanced data only supports a Zepp email / phone number and password. Google, Apple, WeChat and other third-party sign-ins are not supported here.';
+
+  @override
+  String get advancedLoginWaiting => 'Waiting for sign-in…';
+
+  @override
+  String get advancedRegionChecking =>
+      'Credentials found — checking the account region…';
+
+  @override
+  String get advancedThirdPartyBlocked =>
+      'Advanced data only supports email / phone + password';
+
+  @override
+  String get advancedRegionUnreachable =>
+      'Cannot reach Zepp\'s regional service right now. Check the network and retry.';
+
+  @override
+  String get advancedOtherAccount =>
+      'That Zepp account is not the one this library belongs to; nothing was saved.';
+
+  @override
+  String get advancedLoginTimeout => 'Sign-in timed out. Please retry.';
+
+  @override
+  String get advancedFallbackPage => 'Open fallback sign-in page';
+
+  @override
+  String get syncRange => 'Sync range';
+
+  @override
+  String syncRangeYears(int years) {
+    return '$years years';
+  }
+
+  @override
+  String get syncRangeHint =>
+      'Used by the first sync and “backfill history”; later syncs only fetch the gap.';
+
+  @override
+  String get syncHistoryNow => 'Backfill history';
+
+  @override
+  String get syncHistoryDone => 'History sync finished';
+
+  @override
+  String get planClearCloud => 'Clear plan on watch';
+
+  @override
+  String get planClearCloudTitle => 'Clear the plan on your watch?';
+
+  @override
+  String get planClearCloudBody =>
+      'Removes every plan ZeppBridge sent for today and later. Other sources such as RQrun are not affected. This cannot be undone.';
+
+  @override
+  String get planClearCloudConfirm => 'Clear';
+
+  @override
+  String get planClearCloudDone => 'Watch plan cleared';
+
+  @override
+  String get planClearCloudPartial =>
+      'Some windows are unconfirmed; the next sync will resend them.';
+
+  @override
+  String get mcpTitle => 'Local AI (MCP)';
+
+  @override
+  String get mcpReadRange => 'Read range';
+
+  @override
+  String get mcpCategories => 'Data AI may read';
+
+  @override
+  String get mcpAllowWrites => 'Allow AI to write journal data';
+
+  @override
+  String get mcpAllowPublish => 'Allow AI to publish training plans';
+
+  @override
+  String get mcpCopyConfig => 'Copy MCP config';
+
+  @override
+  String get mcpMissingBinary =>
+      'zeppbridge-mcp.exe not found. Run cargo build -p zeppbridge-mcp --release first.';
+
+  @override
+  String get mcpSaved => 'MCP permissions saved';
+
+  @override
+  String get mcpAllHistory => 'All history';
+
+  @override
+  String mcpDays(int days) {
+    return 'Last $days days';
+  }
+
+  @override
+  String get mcpWorkouts => 'Workouts';
+
+  @override
+  String get mcpHeartRate => 'Heart rate';
+
+  @override
+  String get mcpCadence => 'Cadence / stride';
+
+  @override
+  String get mcpSleep => 'Sleep';
+
+  @override
+  String get mcpRecovery => 'Recovery / HRV';
+
+  @override
+  String get mcpTraining => 'Training load';
+
+  @override
+  String get mcpBody => 'Body metrics';
+
+  @override
+  String get mcpRoute => 'Routes';
+
+  @override
+  String get mcpJournal => 'Journal';
+
+  @override
+  String get importLibrary => 'Import existing ZeppBridge data';
+
+  @override
+  String get importLibraryHint =>
+      'Copies into this app\'s data folder and leaves the source untouched. Restart to apply.';
+
+  @override
+  String get importPendingRestart =>
+      'Imported — restart the app to finish migrating.';
+
+  @override
+  String get openDataDir => 'Open data folder';
+
+  @override
+  String get clearLocalData => 'Clear local data';
+
+  @override
+  String get clearLocalDataBody =>
+      'Deletes the local training library and authorization metadata. Cloud data is not affected. This cannot be undone.';
+
+  @override
+  String librarySummary(int workouts, int version) {
+    return '$workouts workouts · schema v$version';
+  }
 }

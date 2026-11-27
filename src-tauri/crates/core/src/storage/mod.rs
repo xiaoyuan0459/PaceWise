@@ -197,6 +197,7 @@ mod guards;
 mod hourly_steps;
 mod hr_zones;
 pub mod import_health;
+pub mod import_library;
 pub mod imports;
 mod ingest;
 mod maintenance;

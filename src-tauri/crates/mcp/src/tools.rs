@@ -404,29 +404,100 @@ pub(super) fn execute_tool_with_db(
 
     // 授权每次调用都重读：连接本来就每请求重开（每次 `tools/call` 都在
     // `open_db` 新建只读连接），新连接拿到的是新的 WAL 读快照，任务页里
-    // 翻转「开放给 MCP」对下一次请求立即生效。task 模式下读不出授权等于
-    // 无法证明有授权——fail closed，不假装它存在。
-    let grants = match access::shared_task_grants(&db) {
-        Ok(grants) => grants,
-        Err(error) => {
-            if scope.is_task_scoped() {
+    // 翻转「开放给 MCP」对下一次请求立即生效。task / policy 模式下读不出授权
+    // 等于无法证明有授权——fail closed，不假装它存在。
+    let policy = if scope.is_policy_scoped() {
+        match db.mcp_policy() {
+            Ok(policy) => Some(policy),
+            Err(error) => {
                 return scope_denial(
                     scope,
                     0,
                     access::SCOPE_DENIED,
-                    format!("读取任务授权失败，按未授权处理：{}", error.user_message()),
+                    format!("读取 MCP 权限失败，按未授权处理：{}", error.user_message()),
                     json!([]),
                 );
             }
-            Vec::new()
         }
+    } else {
+        None
+    };
+    if let Some(policy) = &policy {
+        if !policy.journal && matches!(name, "list_life_events" | "get_athlete_profile") {
+            return coded_error(
+                scope,
+                0,
+                "err.mcp.journal_disabled",
+                "用户在桌面端关闭了履历数据，这个工具当前不可用。".into(),
+            );
+        }
+        let publish = name == "publish_training_plan";
+        let write = publish
+            || name == "draft_training_plan"
+            || name == "propose_coach_note"
+            || super::writes::WRITE_TOOLS.contains(&name)
+            || super::actions::ACTION_TOOLS.contains(&name);
+        if write && !policy.allow_writes {
+            return coded_error(
+                scope,
+                0,
+                "err.mcp.writes_disabled",
+                "用户没有允许 AI 写入数据；请让用户在桌面端「本地 AI」设置里打开写入开关。".into(),
+            );
+        }
+        if publish && !policy.allow_publish {
+            return coded_error(
+                scope,
+                0,
+                "err.mcp.publish_disabled",
+                "用户没有允许 AI 发布课表；请让用户在桌面端「本地 AI」设置里打开发布开关。".into(),
+            );
+        }
+    }
+
+    let (effective_scope, grants) = if let Some(policy) = &policy {
+        let grants = match access::policy_grants(&db, policy, chrono::Local::now().date_naive()) {
+            Ok(grants) => grants,
+            Err(error) => {
+                return scope_denial(
+                    scope,
+                    0,
+                    access::SCOPE_DENIED,
+                    format!("读取 MCP 权限失败，按未授权处理：{}", error.user_message()),
+                    json!([]),
+                );
+            }
+        };
+        let effective = if policy.is_unrestricted() {
+            AccessScope::FullReadOnly
+        } else {
+            AccessScope::TaskScoped
+        };
+        (effective, grants)
+    } else {
+        let grants = match access::shared_task_grants(&db) {
+            Ok(grants) => grants,
+            Err(error) => {
+                if scope.is_task_scoped() {
+                    return scope_denial(
+                        scope,
+                        0,
+                        access::SCOPE_DENIED,
+                        format!("读取任务授权失败，按未授权处理：{}", error.user_message()),
+                        json!([]),
+                    );
+                }
+                Vec::new()
+            }
+        };
+        (*scope, grants)
     };
 
     let request = match build_request(name, &args) {
         Ok(request) => request,
         Err(message) => return tool_error(scope, grants.len(), message),
     };
-    let permit = match access::authorize(scope, &grants, &request) {
+    let permit = match access::authorize(&effective_scope, &grants, &request) {
         Ok(permit) => permit,
         Err(denied) => {
             let ranges = windows_json(&access::granted_windows(&grants, &request.categories, None));
@@ -434,7 +505,7 @@ pub(super) fn execute_tool_with_db(
         }
     };
 
-    let mut payload = match run_tool(name, &args, &db, database_bytes, scope, &permit) {
+    let mut payload = match run_tool(name, &args, &db, database_bytes, &effective_scope, &permit) {
         Ok(payload) => payload,
         Err(failure) => match (failure.denial, failure.code) {
             (Some((code, ranges)), _) => {

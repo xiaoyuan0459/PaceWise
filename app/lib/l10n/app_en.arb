@@ -26,6 +26,7 @@
   "syncFailed": "Sync failed",
   "syncWindow90": "Last 90 days",
   "settingsNotConnected": "Not connected",
+  "accountConnected": "Connected",
   "settingsData": "Data",
   "settingsDataDir": "Data folder",
   "settingsAppData": "App data",
@@ -737,5 +738,77 @@
   "weeklyTraining": "Last four weeks",
   "weeklyDistance": "Weekly distance",
   "weeklyLoad": "Weekly load",
-  "weeklyAverageNote": "Average per week over the last 28 days."
+  "weeklyAverageNote": "Average per week over the last 28 days.",
+  "advancedData": "Advanced data",
+  "advancedNotConnected": "Not connected · adds HRV, stress, SpO2 and more",
+  "advancedConnectedAs": "Connected · account {id}",
+  "advancedConnect": "Connect advanced data",
+  "advancedDisconnect": "Disconnect advanced data",
+  "advancedLoginTitle": "Sign in to Zepp",
+  "advancedLoginHint": "Advanced data only supports a Zepp email / phone number and password. Google, Apple, WeChat and other third-party sign-ins are not supported here.",
+  "advancedLoginWaiting": "Waiting for sign-in…",
+  "advancedRegionChecking": "Credentials found — checking the account region…",
+  "advancedThirdPartyBlocked": "Advanced data only supports email / phone + password",
+  "advancedRegionUnreachable": "Cannot reach Zepp's regional service right now. Check the network and retry.",
+  "advancedOtherAccount": "That Zepp account is not the one this library belongs to; nothing was saved.",
+  "advancedLoginTimeout": "Sign-in timed out. Please retry.",
+  "advancedFallbackPage": "Open fallback sign-in page",
+  "syncRange": "Sync range",
+  "syncRangeYears": "{years} years",
+  "@syncRangeYears": {
+    "placeholders": {
+      "years": {"type": "int"}
+    }
+  },
+  "syncRangeHint": "Used by the first sync and “backfill history”; later syncs only fetch the gap.",
+  "syncHistoryNow": "Backfill history",
+  "syncHistoryDone": "History sync finished",
+  "planClearCloud": "Clear plan on watch",
+  "planClearCloudTitle": "Clear the plan on your watch?",
+  "planClearCloudBody": "Removes every plan ZeppBridge sent for today and later. Other sources such as RQrun are not affected. This cannot be undone.",
+  "planClearCloudConfirm": "Clear",
+  "planClearCloudDone": "Watch plan cleared",
+  "planClearCloudPartial": "Some windows are unconfirmed; the next sync will resend them.",
+  "mcpTitle": "Local AI (MCP)",
+  "mcpReadRange": "Read range",
+  "mcpCategories": "Data AI may read",
+  "mcpAllowWrites": "Allow AI to write journal data",
+  "mcpAllowPublish": "Allow AI to publish training plans",
+  "mcpCopyConfig": "Copy MCP config",
+  "mcpMissingBinary": "zeppbridge-mcp.exe not found. Run cargo build -p zeppbridge-mcp --release first.",
+  "mcpSaved": "MCP permissions saved",
+  "mcpAllHistory": "All history",
+  "mcpDays": "Last {days} days",
+  "mcpWorkouts": "Workouts",
+  "mcpHeartRate": "Heart rate",
+  "mcpCadence": "Cadence / stride",
+  "mcpSleep": "Sleep",
+  "mcpRecovery": "Recovery / HRV",
+  "mcpTraining": "Training load",
+  "mcpBody": "Body metrics",
+  "mcpRoute": "Routes",
+  "mcpJournal": "Journal",
+  "importLibrary": "Import existing ZeppBridge data",
+  "importLibraryHint": "Copies into this app's data folder and leaves the source untouched. Restart to apply.",
+  "importPendingRestart": "Imported — restart the app to finish migrating.",
+  "openDataDir": "Open data folder",
+  "clearLocalData": "Clear local data",
+  "clearLocalDataBody": "Deletes the local training library and authorization metadata. Cloud data is not affected. This cannot be undone.",
+  "librarySummary": "{workouts} workouts · schema v{version}",
+  "@advancedConnectedAs": {
+    "placeholders": {
+      "id": {"type": "String"}
+    }
+  },
+  "@mcpDays": {
+    "placeholders": {
+      "days": {"type": "int"}
+    }
+  },
+  "@librarySummary": {
+    "placeholders": {
+      "workouts": {"type": "int"},
+      "version": {"type": "int"}
+    }
+  }
 }

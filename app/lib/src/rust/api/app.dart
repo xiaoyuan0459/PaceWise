@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core`, `downsample_route`, `new`, `new`, `status`, `to_anyhow`, `workout_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AppInfo open({required String dataDir}) =>
     RustLib.instance.api.crateApiAppOpen(dataDir: dataDir);
@@ -27,7 +27,38 @@ AuthStatusDto authStatus() => RustLib.instance.api.crateApiAppAuthStatus();
 
 void authDisconnect() => RustLib.instance.api.crateApiAppAuthDisconnect();
 
-/// 从官方接口同步最近 `days` 天；完成后内核会回填分析结果。
+/// 高级数据（Zepp 账号自己的应用接口）连接状态。
+AdvancedStatusDto advancedStatus() =>
+    RustLib.instance.api.crateApiAppAdvancedStatus();
+
+/// 网页登录读到的 cookie / storage 对交给内核。返回 JSON：
+/// `{"state":"no_credentials"}` 或
+/// `{"state":"connected","userId":...,"regionHost":...,"confidence":...}`。
+/// 联网探测区域，必须由 FRB 放到后台 worker。
+Future<String> advancedLoginScanJson({
+  required String cookiesJson,
+  required String storageJson,
+  required String pageUrl,
+}) => RustLib.instance.api.crateApiAppAdvancedLoginScanJson(
+  cookiesJson: cookiesJson,
+  storageJson: storageJson,
+  pageUrl: pageUrl,
+);
+
+void advancedDisconnect() =>
+    RustLib.instance.api.crateApiAppAdvancedDisconnect();
+
+/// 桌面端「本地 AI」权限 JSON。
+String mcpPolicyJson() => RustLib.instance.api.crateApiAppMcpPolicyJson();
+
+void setMcpPolicyJson({required String json}) =>
+    RustLib.instance.api.crateApiAppSetMcpPolicyJson(json: json);
+
+/// 同步高级数据为主、官方授权补充；完成后内核回填分析结果。
+Future<SyncAllSummaryDto> syncAll({required PlatformInt64 days}) =>
+    RustLib.instance.api.crateApiAppSyncAll(days: days);
+
+/// 从官方接口同步最近 `days` 天（兼容入口，内部走 sync_all）。
 ///
 /// 不标记 `frb(sync)`：同步会阻塞数秒，必须由 FRB 放到后台 worker 上，
 /// 不能卡住 Dart 的 UI 线程。
@@ -127,6 +158,19 @@ List<WorkoutMonthSummaryDto> workoutMonths() =>
 TechnicalStatsDto technicalStats({required PlatformInt64 windowDays}) =>
     RustLib.instance.api.crateApiAppTechnicalStats(windowDays: windowDays);
 
+/// 查看一份已有 ZeppBridge 库的概况；不改文件。
+String inspectLibraryJson({required String path}) =>
+    RustLib.instance.api.crateApiAppInspectLibraryJson(path: path);
+
+/// 把已有 ZeppBridge 数据目录复制到 `target_dir`；必须在 `open` 之前调用。
+Future<String> importLibraryJson({
+  required String source,
+  required String targetDir,
+}) => RustLib.instance.api.crateApiAppImportLibraryJson(
+  source: source,
+  targetDir: targetDir,
+);
+
 /// 现有课表（今天起 `days` 天）的书写格式 JSON。
 String planDocumentJson({required PlatformInt64 days}) =>
     RustLib.instance.api.crateApiAppPlanDocumentJson(days: days);
@@ -154,6 +198,49 @@ Future<String> planPublishJson({
   draftId: draftId,
   confirmClear: confirmClear,
 );
+
+/// 清空今天起 ZeppBridge 推送的全部课表；联网，必须由 FRB 放到后台 worker。
+Future<String> planClearJson({required bool confirmClear}) =>
+    RustLib.instance.api.crateApiAppPlanClearJson(confirmClear: confirmClear);
+
+class AdvancedStatusDto {
+  final bool configured;
+  final bool configurationPresent;
+  final String? credentialError;
+  final String? userId;
+  final String? regionHost;
+  final String? tokenMasked;
+
+  const AdvancedStatusDto({
+    required this.configured,
+    required this.configurationPresent,
+    this.credentialError,
+    this.userId,
+    this.regionHost,
+    this.tokenMasked,
+  });
+
+  @override
+  int get hashCode =>
+      configured.hashCode ^
+      configurationPresent.hashCode ^
+      credentialError.hashCode ^
+      userId.hashCode ^
+      regionHost.hashCode ^
+      tokenMasked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdvancedStatusDto &&
+          runtimeType == other.runtimeType &&
+          configured == other.configured &&
+          configurationPresent == other.configurationPresent &&
+          credentialError == other.credentialError &&
+          userId == other.userId &&
+          regionHost == other.regionHost &&
+          tokenMasked == other.tokenMasked;
+}
 
 class AppInfo {
   final String dataDir;
@@ -817,6 +904,76 @@ class RoutePointDto {
           longitude == other.longitude &&
           altitudeM == other.altitudeM &&
           segmentStart == other.segmentStart;
+}
+
+class SyncAllSummaryDto {
+  final bool success;
+  final PlatformInt64 recordsWritten;
+  final PlatformInt64 analyticsUpdated;
+  final List<SyncChannelSummaryDto> channels;
+
+  const SyncAllSummaryDto({
+    required this.success,
+    required this.recordsWritten,
+    required this.analyticsUpdated,
+    required this.channels,
+  });
+
+  @override
+  int get hashCode =>
+      success.hashCode ^
+      recordsWritten.hashCode ^
+      analyticsUpdated.hashCode ^
+      channels.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncAllSummaryDto &&
+          runtimeType == other.runtimeType &&
+          success == other.success &&
+          recordsWritten == other.recordsWritten &&
+          analyticsUpdated == other.analyticsUpdated &&
+          channels == other.channels;
+}
+
+class SyncChannelSummaryDto {
+  final String channel;
+  final bool success;
+  final PlatformInt64 recordsWritten;
+  final bool needsReauth;
+  final String? message;
+  final List<SyncStreamSummaryDto> streams;
+
+  const SyncChannelSummaryDto({
+    required this.channel,
+    required this.success,
+    required this.recordsWritten,
+    required this.needsReauth,
+    this.message,
+    required this.streams,
+  });
+
+  @override
+  int get hashCode =>
+      channel.hashCode ^
+      success.hashCode ^
+      recordsWritten.hashCode ^
+      needsReauth.hashCode ^
+      message.hashCode ^
+      streams.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SyncChannelSummaryDto &&
+          runtimeType == other.runtimeType &&
+          channel == other.channel &&
+          success == other.success &&
+          recordsWritten == other.recordsWritten &&
+          needsReauth == other.needsReauth &&
+          message == other.message &&
+          streams == other.streams;
 }
 
 class SyncReportSummaryDto {

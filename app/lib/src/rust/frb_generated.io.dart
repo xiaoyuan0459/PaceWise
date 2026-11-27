@@ -28,6 +28,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AdvancedStatusDto dco_decode_advanced_status_dto(dynamic raw);
+
+  @protected
   AppInfo dco_decode_app_info(dynamic raw);
 
   @protected
@@ -114,6 +117,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RoutePointDto> dco_decode_list_route_point_dto(dynamic raw);
+
+  @protected
+  List<SyncChannelSummaryDto> dco_decode_list_sync_channel_summary_dto(
+    dynamic raw,
+  );
 
   @protected
   List<SyncStreamSummaryDto> dco_decode_list_sync_stream_summary_dto(
@@ -211,6 +219,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoutePointDto dco_decode_route_point_dto(dynamic raw);
 
   @protected
+  SyncAllSummaryDto dco_decode_sync_all_summary_dto(dynamic raw);
+
+  @protected
+  SyncChannelSummaryDto dco_decode_sync_channel_summary_dto(dynamic raw);
+
+  @protected
   SyncReportSummaryDto dco_decode_sync_report_summary_dto(dynamic raw);
 
   @protected
@@ -260,6 +274,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AdvancedStatusDto sse_decode_advanced_status_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   AppInfo sse_decode_app_info(SseDeserializer deserializer);
@@ -366,6 +385,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RoutePointDto> sse_decode_list_route_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SyncChannelSummaryDto> sse_decode_list_sync_channel_summary_dto(
     SseDeserializer deserializer,
   );
 
@@ -489,6 +513,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoutePointDto sse_decode_route_point_dto(SseDeserializer deserializer);
 
   @protected
+  SyncAllSummaryDto sse_decode_sync_all_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SyncChannelSummaryDto sse_decode_sync_channel_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SyncReportSummaryDto sse_decode_sync_report_summary_dto(
     SseDeserializer deserializer,
   );
@@ -555,6 +589,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_advanced_status_dto(
+    AdvancedStatusDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_app_info(AppInfo self, SseSerializer serializer);
@@ -685,6 +725,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_route_point_dto(
     List<RoutePointDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sync_channel_summary_dto(
+    List<SyncChannelSummaryDto> self,
     SseSerializer serializer,
   );
 
@@ -840,6 +886,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_route_point_dto(RoutePointDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_all_summary_dto(
+    SyncAllSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sync_channel_summary_dto(
+    SyncChannelSummaryDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_sync_report_summary_dto(

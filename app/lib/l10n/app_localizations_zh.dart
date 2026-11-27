@@ -88,6 +88,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsNotConnected => '未连接';
 
   @override
+  String get accountConnected => '已连接';
+
+  @override
   String get settingsData => '数据';
 
   @override
@@ -1539,4 +1542,168 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get weeklyAverageNote => '近 28 天平均到每周。';
+
+  @override
+  String get advancedData => '高级数据';
+
+  @override
+  String get advancedNotConnected => '未连接 · 补全 HRV、压力、血氧等指标';
+
+  @override
+  String advancedConnectedAs(String id) {
+    return '已连接 · 账号 $id';
+  }
+
+  @override
+  String get advancedConnect => '连接高级数据';
+
+  @override
+  String get advancedDisconnect => '断开高级数据';
+
+  @override
+  String get advancedLoginTitle => '登录 Zepp';
+
+  @override
+  String get advancedLoginHint =>
+      '高级数据只支持 Zepp 邮箱 / 手机号 + 密码登录，不支持 Google、Apple、微信等第三方登录。';
+
+  @override
+  String get advancedLoginWaiting => '等待登录…';
+
+  @override
+  String get advancedRegionChecking => '已读取登录凭据，正在确认区域…';
+
+  @override
+  String get advancedThirdPartyBlocked => '高级数据只支持邮箱 / 手机号 + 密码登录';
+
+  @override
+  String get advancedRegionUnreachable => '暂时无法连接 Zepp 区域服务，请检查网络后重试。';
+
+  @override
+  String get advancedOtherAccount => '登录的 Zepp 账号与当前库不是同一个，已取消保存。';
+
+  @override
+  String get advancedLoginTimeout => '登录超时，请重试。';
+
+  @override
+  String get advancedFallbackPage => '打开备用登录页';
+
+  @override
+  String get syncRange => '同步范围';
+
+  @override
+  String syncRangeYears(int years) {
+    return '$years 年';
+  }
+
+  @override
+  String get syncRangeHint => '首次同步和补全历史使用；之后只补增量。';
+
+  @override
+  String get syncHistoryNow => '补全历史';
+
+  @override
+  String get syncHistoryDone => '历史同步完成';
+
+  @override
+  String get planClearCloud => '清空云端课表';
+
+  @override
+  String get planClearCloudTitle => '清空手表上的课表？';
+
+  @override
+  String get planClearCloudBody =>
+      '会删掉今天起 ZeppBridge 推送到手表的全部课表；RQrun 等其它来源不受影响。此操作不可恢复。';
+
+  @override
+  String get planClearCloudConfirm => '确认清空';
+
+  @override
+  String get planClearCloudDone => '已清空云端课表';
+
+  @override
+  String get planClearCloudPartial => '部分窗口结果不确定，下次同步会自动补发。';
+
+  @override
+  String get mcpTitle => '本地 AI（MCP）';
+
+  @override
+  String get mcpReadRange => '读取范围';
+
+  @override
+  String get mcpCategories => '允许读取的数据';
+
+  @override
+  String get mcpAllowWrites => '允许 AI 写入履历';
+
+  @override
+  String get mcpAllowPublish => '允许 AI 发布课表';
+
+  @override
+  String get mcpCopyConfig => '复制 MCP 配置';
+
+  @override
+  String get mcpMissingBinary =>
+      '还没找到 zeppbridge-mcp.exe，请先运行 cargo build -p zeppbridge-mcp --release。';
+
+  @override
+  String get mcpSaved => '已保存 MCP 权限';
+
+  @override
+  String get mcpAllHistory => '全部历史';
+
+  @override
+  String mcpDays(int days) {
+    return '最近 $days 天';
+  }
+
+  @override
+  String get mcpWorkouts => '运动记录';
+
+  @override
+  String get mcpHeartRate => '心率';
+
+  @override
+  String get mcpCadence => '步频 / 步幅';
+
+  @override
+  String get mcpSleep => '睡眠';
+
+  @override
+  String get mcpRecovery => '恢复 / HRV';
+
+  @override
+  String get mcpTraining => '训练负荷';
+
+  @override
+  String get mcpBody => '身体指标';
+
+  @override
+  String get mcpRoute => '轨迹';
+
+  @override
+  String get mcpJournal => '履历';
+
+  @override
+  String get importLibrary => '导入现有 ZeppBridge 数据';
+
+  @override
+  String get importLibraryHint => '复制到本应用的数据目录，源库保持不动；重启后生效。';
+
+  @override
+  String get importPendingRestart => '已导入，请重启应用完成迁移。';
+
+  @override
+  String get openDataDir => '打开数据目录';
+
+  @override
+  String get clearLocalData => '清除本地数据';
+
+  @override
+  String get clearLocalDataBody => '会删除本机的训练库与授权元数据，不会影响云端数据。此操作不可恢复。';
+
+  @override
+  String librarySummary(int workouts, int version) {
+    return '共 $workouts 条训练 · schema v$version';
+  }
 }

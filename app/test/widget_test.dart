@@ -655,9 +655,19 @@ void main() {
 
     expect(find.text('Settings'), findsWidgets);
     expect(find.text('Account'), findsOneWidget);
-    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Not connected'), findsWidgets);
     expect(find.text('Sync now'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Privacy'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Privacy'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('About'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('About'), findsOneWidget);
   });
 

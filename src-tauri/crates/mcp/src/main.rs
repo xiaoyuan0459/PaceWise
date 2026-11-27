@@ -152,16 +152,16 @@ fn main() {
 /// `--scope full-readonly|task`。缺省 `full-readonly`——没有 flag 的旧配置
 /// 行为不变。任何不认识的参数、值或重复的 `--scope` 都 fail closed。
 fn parse_scope_args(args: &[String]) -> Result<AccessScope, String> {
-    const USAGE: &str = "用法：zeppbridge-mcp [--scope full-readonly|task]";
+    const USAGE: &str = "用法：zeppbridge-mcp [--scope full-readonly|task|policy]";
     let mut scope = AccessScope::FullReadOnly;
     let mut scope_seen = false;
     let mut index = 0;
     while index < args.len() {
         let value = if args[index] == "--scope" {
             index += 1;
-            args.get(index)
-                .map(String::as_str)
-                .ok_or_else(|| format!("--scope 需要一个值（full-readonly 或 task）。{USAGE}"))?
+            args.get(index).map(String::as_str).ok_or_else(|| {
+                format!("--scope 需要一个值（full-readonly / task / policy）。{USAGE}")
+            })?
         } else if let Some(value) = args[index].strip_prefix("--scope=") {
             value
         } else {
@@ -172,7 +172,7 @@ fn parse_scope_args(args: &[String]) -> Result<AccessScope, String> {
         }
         scope_seen = true;
         scope = AccessScope::parse(value).ok_or_else(|| {
-            format!("--scope 的值 `{value}` 无效，只能是 full-readonly 或 task。{USAGE}")
+            format!("--scope 的值 `{value}` 无效，只能是 full-readonly / task / policy。{USAGE}")
         })?;
         index += 1;
     }
