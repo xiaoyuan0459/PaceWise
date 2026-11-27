@@ -57,7 +57,7 @@ class SettingsPage extends ConsumerWidget {
               ),
               title: Text(l10n.settingsAbout),
               subtitle: Text(
-                '${l10n.version} 3.2.1 · schema ${appInfo.schemaVersion}',
+                '${l10n.version} 0.1.0 · schema ${appInfo.schemaVersion}',
               ),
             ),
             const SizedBox(height: 24),

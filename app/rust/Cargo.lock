@@ -3232,7 +3232,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-app"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3243,7 +3243,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-core"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",

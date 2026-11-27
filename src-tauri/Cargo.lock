@@ -2947,7 +2947,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-app"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-cli"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "serde_json",
@@ -2968,7 +2968,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-core"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "base64",
  "chrono",
@@ -2997,7 +2997,7 @@ dependencies = [
 
 [[package]]
 name = "zeppbridge-mcp"
-version = "3.2.1"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "rusqlite",
