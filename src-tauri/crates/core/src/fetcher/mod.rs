@@ -183,6 +183,15 @@ impl DataFetcher {
         Self { connector }
     }
 
+    /// 睡前日志与睡醒心情：一次拉回全部历史，解析成一晚一条。不落原始报文（只有用户自己的勾选）。
+    pub async fn fetch_sleep_journal(
+        &self,
+        today: &str,
+    ) -> Result<Vec<crate::storage::sleep_journal::CloudJournalItem>> {
+        let payload = self.connector.fetch_manual_sleep_data(today).await?;
+        Ok(crate::storage::sleep_journal::parse_manual_data(&payload))
+    }
+
     pub async fn fetch_heart_rate_records(
         &self,
         window: FetchWindow,

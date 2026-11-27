@@ -46,6 +46,11 @@ const SKIP_FILES = [
  */
 const ALLOWED = [
   {
+    file: 'lib/format.ts',
+    text: "[5, '凌晨']",
+    why: 'Chinese-only clock wording (dawn / morning / evening periods); chineseClock() runs only when the UI language is zh or zh-TW, whose period words are written the same.',
+  },
+  {
     file: 'services/updateNotice.ts',
     text: 'const match = /^## 中文',
     why: 'Language section marker in authored release notes; the displayed text comes from the release document.',
@@ -338,7 +343,8 @@ const ALLOWED_PROSE = [
   { file: 'lib/rings/draw.ts', text: 'card.note', why: '年轮分享卡片的副标题，由 share.ts 组装，不是后端散文字段。' },
   { file: 'views/AiComposer.vue', text: 'strips.error.value', why: 'useBridgeStrip 已经通过 toUserMessage 按错误码本地化。' },
   { file: 'views/ai/AiExchanges.vue', text: 'history.error.value', why: 'useExchanges 已经通过 toUserMessage 按错误码本地化。' },
-  { file: 'views/Journal.vue', text: 'logbook.error.value', why: '关闭弹窗时清空错误状态；useLogbook 内部已通过 toUserMessage 本地化。' },
+  { file: 'components/journal/JournalBody.vue', text: 'logbook.error.value', why: '关闭弹窗时清空错误状态；useLogbook 内部已通过 toUserMessage 本地化。' },
+  { file: 'components/album/SleepYearCard.vue', text: 'cell.note', why: '年度分析格子的对比小字，由 album.i18n 在前端拼好，不是后端散文字段。' },
   { file: 'lib/trainingPlan/importWorkout/common.ts', text: 'out.note', why: '从 .zwo / .fit 读出来的步骤备注原文，写进草稿的书写格式，不渲染、不是后端界面文案。' },
   { file: 'lib/trainingPlan/edit.ts', text: 'step.note', why: '训练计划里 AI / 用户写的步骤备注原文，原样写回草稿，不渲染、不是后端界面文案。' },
   { file: 'views/landing/StageWindow.vue', text: 'copy.note', why: '同上，落地页文案。' },
@@ -392,7 +398,6 @@ const ALLOWED_PROSE = [
   { file: 'composables/settings/useLocalApi.ts', text: 'localApiStatus.value?.error', why: '同上。' },
   { file: 'views/settings/sections/UpdateSection.vue', text: 'updateState.error', why: '更新服务自己的本地化错误，不是后端中文字段。' },
   { file: 'services/updateService.ts', text: 'updateState.error', why: '更新服务自己写的本地化错误，经 errorMessage/toUserMessage。' },
-  { file: 'components/StoreImportPrompt.vue', text: 'copy.error', why: 'Store 导入错误前缀是本组件的 13 语言本地化文案；底层安全错误详情另行显示。' },
   { file: 'composables/useBackups.ts', text: 'preview.blocker', why: 'restoreBlockerText 按 compatibility / problem_code 分支，原文只作兜底。' },
   { file: 'components/DeviceMarquee.vue', text: 'entry.display_name', why: '设备目录里的商品名，不是界面文案。' },
   { file: 'views/landing/DeviceRibbon.vue', text: 'd.display_name', why: '落地页设备带用的设备目录商品名，同 DeviceMarquee，不是界面文案。' },
@@ -482,7 +487,7 @@ if (missingCodes.length || unusedCodes.length) {
 /*
  * 第五道门：语言包（src/i18n/locales/<locale>.ts）审计。
  *
- * 七种新语言的文案不进 defineMessages，而是按 moduleId 挂在语言包里。
+ * 外置语言的文案不进 defineMessages，而是按 moduleId 挂在语言包里。
  * 这里要拦的是 W4 翻译期会真实发生的错：
  *   - 包里写了不存在的 moduleId 或 zh 里没有的键（改了名、写错层）；
  *   - 缺的键没登记在 locales/<locale>.pending.txt（pending = 还没翻的清单，
@@ -496,7 +501,7 @@ if (missingCodes.length || unusedCodes.length) {
  */
 
 const LOCALES_DIR = join(srcDir, 'i18n', 'locales');
-const EXPECTED_PACK_LOCALES = ['nl', 'pt-BR', 'pt-PT', 'de', 'ru', 'hi-IN', 'fr', 'it', 'pl', 'zh-TW'];
+const EXPECTED_PACK_LOCALES = ['nl', 'pt-BR', 'pt-PT', 'de', 'ru', 'hi-IN', 'fr', 'it', 'pl', 'ko', 'zh-TW'];
 /** 本身就写汉字的语言包：不查「非中文包里出现 CJK」。 */
 const CJK_PACK_LOCALES = new Set(['zh-TW']);
 
@@ -969,7 +974,11 @@ const auditLocalePacks = (writePending) => {
         if (pendingSet.has(full)) {
           problems.push(`  locales/${l}.ts → ${full}: 已翻译却还在 pending.txt 里（删掉那行）`);
         }
-        if (leaf.kind === 'string' && leaf.text.trim() === '') {
+        const enLeaf = mod.en.get(key);
+        // 句间空格等格式键可以为空，前提是两份源文案都没有可见文字。
+        const blankInSource = zhLeaf.kind === 'string' && zhLeaf.text.trim() === ''
+          && enLeaf?.kind === 'string' && enLeaf.text.trim() === '';
+        if (leaf.kind === 'string' && leaf.text.trim() === '' && !blankInSource) {
           problems.push(`  locales/${l}.ts → ${full}: 空串叶子`);
         }
         if (!CJK_PACK_LOCALES.has(l) && CHINESE.test(leaf.text)) {
@@ -984,7 +993,6 @@ const auditLocalePacks = (writePending) => {
         } else if (leaf.kind === 'function') {
           problems.push(`  locales/${l}.ts → ${full}: zh 不是函数叶，语言包也不该是`);
         }
-        const enLeaf = mod.en.get(key);
         if (
           leaf.kind === 'string' && enLeaf && enLeaf.kind === 'string'
           && leaf.text === enLeaf.text && leaf.text.trim() !== ''

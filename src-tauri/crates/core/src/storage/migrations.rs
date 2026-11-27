@@ -1892,38 +1892,52 @@ impl Database {
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(54, ?1)",
             [Utc::now().to_rfc3339()],
         )?;
-        // v55：训练分析派生表。跑力、TRIMP、恢复分与 Banister 指数都从这里读，
+        // v55a（上游 3.3）：睡前日志与睡醒心情（Zepp App 的 manualData，type=sleep）。
+        // 一行一个醒来那天的本地日期。`behaviors` 是 Zepp 的 sb 码（JSON 字符串数组），
+        // `mood` 是 sf 码。用户自己的东西：不挂外键到 sleep_sessions，重放、保留期清理都不碰。
+        // 这一段必须幂等：从 fork v55–v58 升上来的库没有这张表。
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sleep_journal (
+                date TEXT PRIMARY KEY,
+                behaviors TEXT NOT NULL DEFAULT '[]',
+                mood TEXT CHECK(mood IS NULL OR mood IN ('1', '2', '3', '4', '5')),
+                source TEXT NOT NULL CHECK(source IN ('zepp', 'local')),
+                pending_upload INTEGER NOT NULL DEFAULT 0,
+                cloud_synced_at TEXT,
+                updated_at TEXT NOT NULL
+             );",
+        )?;
+        // v55b（PaceWise）：训练分析派生表。跑力、TRIMP、恢复分与 Banister 指数都从这里读，
         // 页面不再临时扫描逐秒采样。`analysis_rev` 记录算法版本，参数变化时整表回放。
-        if version < 55 {
-            self.conn.execute_batch(
-                "CREATE TABLE IF NOT EXISTS workout_analytics (
-                    workout_id TEXT PRIMARY KEY,
-                    instant_power REAL,
-                    gap_pace_sec_km REAL,
-                    aerobic_efficiency REAL,
-                    trimp REAL,
-                    stable_seconds INTEGER NOT NULL DEFAULT 0,
-                    confidence TEXT NOT NULL DEFAULT 'low'
-                        CHECK(confidence IN ('high', 'medium', 'low')),
-                    analysis_rev TEXT NOT NULL,
-                    computed_at TEXT NOT NULL,
-                    FOREIGN KEY(workout_id) REFERENCES workouts(workout_id) ON DELETE CASCADE
-                 );
-                 CREATE TABLE IF NOT EXISTS daily_performance (
-                    date TEXT PRIMARY KEY,
-                    current_power REAL,
-                    trimp_total REAL,
-                    fitness REAL,
-                    fatigue REAL,
-                    form REAL,
-                    recovery_score INTEGER,
-                    fully_recovered INTEGER
-                        CHECK(fully_recovered IN (0, 1) OR fully_recovered IS NULL),
-                    analysis_rev TEXT NOT NULL,
-                    computed_at TEXT NOT NULL
-                 );",
-            )?;
-        }
+        // 同样必须幂等：从上游 v55 升上来的库没有这两张表。
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS workout_analytics (
+                workout_id TEXT PRIMARY KEY,
+                instant_power REAL,
+                gap_pace_sec_km REAL,
+                aerobic_efficiency REAL,
+                trimp REAL,
+                stable_seconds INTEGER NOT NULL DEFAULT 0,
+                confidence TEXT NOT NULL DEFAULT 'low'
+                    CHECK(confidence IN ('high', 'medium', 'low')),
+                analysis_rev TEXT NOT NULL,
+                computed_at TEXT NOT NULL,
+                FOREIGN KEY(workout_id) REFERENCES workouts(workout_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS daily_performance (
+                date TEXT PRIMARY KEY,
+                current_power REAL,
+                trimp_total REAL,
+                fitness REAL,
+                fatigue REAL,
+                form REAL,
+                recovery_score INTEGER,
+                fully_recovered INTEGER
+                    CHECK(fully_recovered IN (0, 1) OR fully_recovered IS NULL),
+                analysis_rev TEXT NOT NULL,
+                computed_at TEXT NOT NULL
+             );",
+        )?;
         self.conn.execute_batch("PRAGMA user_version = 55;")?;
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(55, ?1)",
@@ -2162,6 +2176,39 @@ impl Database {
         self.conn.execute_batch("PRAGMA user_version = 58;")?;
         self.conn.execute(
             "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(58, ?1)",
+            [Utc::now().to_rfc3339()],
+        )?;
+        // v59：合并上游 3.3 后统一补齐。上游 v55 与 fork v55 同号不同义：
+        // 从上游 v55 升上来的库缺少分析表；从 fork v58 升上来的库缺少 sleep_journal。
+        // 上面的 DDL 已经幂等补齐，这里只把版本推到 59，并把分析表缺的列补全。
+        self.ensure_table_columns(
+            "workout_analytics",
+            &[
+                ("gap_pace_sec_km", "REAL"),
+                ("aerobic_efficiency", "REAL"),
+                ("trimp", "REAL"),
+                ("stable_seconds", "INTEGER NOT NULL DEFAULT 0"),
+                ("confidence", "TEXT NOT NULL DEFAULT 'low'"),
+                ("analysis_rev", "TEXT NOT NULL DEFAULT ''"),
+                ("computed_at", "TEXT NOT NULL DEFAULT ''"),
+            ],
+        )?;
+        self.ensure_table_columns(
+            "daily_performance",
+            &[
+                ("trimp_total", "REAL"),
+                ("fitness", "REAL"),
+                ("fatigue", "REAL"),
+                ("form", "REAL"),
+                ("recovery_score", "INTEGER"),
+                ("fully_recovered", "INTEGER"),
+                ("analysis_rev", "TEXT NOT NULL DEFAULT ''"),
+                ("computed_at", "TEXT NOT NULL DEFAULT ''"),
+            ],
+        )?;
+        self.conn.execute_batch("PRAGMA user_version = 59;")?;
+        self.conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(59, ?1)",
             [Utc::now().to_rfc3339()],
         )?;
         self.ensure_cloud_sync_metadata()?;

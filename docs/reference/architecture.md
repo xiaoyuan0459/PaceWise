@@ -113,7 +113,7 @@ this number".
   bytes), from which hourly steps are read (`storage/hourly_steps.rs`). No
   simulated curve or map is drawn where there is no real sample or route.
 - The live schema version is `PRAGMA user_version = CURRENT_SCHEMA_VERSION`
-  (`storage/mod.rs`, currently 57). Migration steps live in
+  (`storage/mod.rs`, currently 59). Migration steps live in
   `storage/migrations.rs`. Derived columns are backfilled by a local replay
   triggered by a `NORMALIZER_REVISION` change, with no network access needed.
   Notable steps:
@@ -128,8 +128,11 @@ this number".
   | v46, v50, v51 | Imports (GPX, FIT, Strava bundle, Apple Health; unstrap backups) |
   | v47–v49 | Hidden devices, nap stages, the ledger of MCP writes |
   | v52 | Per-set strength training detail |
+  | v55 | Bedtime journal and wake-up mood |
   | v56 | Samples move to the compact `samples` table (dictionary ids, integer epoch seconds); `metric_samples` stays as a read-only view with the old column names |
   | v57 | Per-point series and routes move from `workout_samples` / `route_points` into one columnar `workout_series` row per workout, decoded block by block |
+  | v58 | Per-workout switch for performance power, race prediction and technical stats |
+  | v59 | Unified catch-up after merging upstream 3.3: ensure both the bedtime-journal and analytics tables exist for libraries arriving from either line |
 
 - A consistency backup is created automatically before every schema migration;
   the migration does not proceed if the backup or its integrity check fails. The
@@ -235,16 +238,16 @@ this number".
   Interface scale is adjustable (80%–125%, also Ctrl + / Ctrl - / Ctrl 0), and
   so are visual effects (Auto / Full / Low; Auto means Low on Linux, on slower
   machines and on low battery).
-- The interface offers **thirteen language and region options**: Simplified
+- The interface offers **fourteen language and region options**: Simplified
   Chinese, English, Spanish, Dutch, Brazilian Portuguese, European Portuguese,
-  German, Russian, Hindi, French, Italian, Polish and Traditional Chinese. On
+  German, Russian, Hindi, French, Italian, Polish, Korean and Traditional Chinese. On
   first launch it follows the first supported system language, falling back to
   English; Settings switches it at any time, and the choice is stored in
   `localStorage['zeppbridge-locale']`. Dates, weekday names and number grouping
   follow the language too (`i18n/intlLocale()`).
   - Chinese, English and Spanish copy lives with its module
     (`defineMessages(zh, en, es?, moduleId?)`, with a matching `*.i18n.ts` for
-    large pages). The other ten options use language packs in
+    large pages). The other eleven options use language packs in
     `src/i18n/locales/<locale>.ts`, loaded on demand and matched by `moduleId`.
     Missing translations fall back to English; Traditional Chinese falls back to
     Simplified Chinese.
@@ -264,11 +267,12 @@ this number".
   areas you chose on first launch (heart rate, steps, sleep, body, training);
   the others fold away. Sync time and heart-rate sample time are kept visibly
   separate.
-- Secondary pages are reached from Overview cards: `/recent`, `/heart`,
+- Secondary pages are reached from Overview cards: `/heart`,
   `/activity`, `/sleep` and `/sleep/:sleepId`, `/workouts` and
   `/workouts/:workoutId`, body status `/body`, training status `/training`,
-  `/rings`, `/devices/:deviceKey` and `/health-check`. The journal (`/journal`:
-  shoes, races, injuries, eras and life events), letters (`/letters`) and the
+  `/rings`, `/devices/:deviceKey` and `/health-check`. The journal (shoes, races,
+  injuries, eras and life events) is the workout list zoomed out to the year
+  level (`/workouts?zoom=year`; `/journal` redirects there), letters (`/letters`) and the
   AI pages (`/ai/plan`, `/ai/memory`, task history) have their own entries. All
   of them only render what is already in the local database, stating honestly
   "M of N days have records"; days without data break the curve rather than

@@ -356,6 +356,19 @@ impl SyncManager {
         Ok(true)
     }
 
+    /// 睡前日志与睡醒心情：拉回 Zepp 那份并进本机（本机记过的晚上不动）。只拉不写。
+    /// 返回改了几晚。
+    pub async fn sync_sleep_journal(&self) -> Result<usize> {
+        let today = chrono::Local::now().date_naive().to_string();
+        let items = self.fetcher.fetch_sleep_journal(&today).await?;
+        self.abort_if_cancelled()?;
+        if items.is_empty() {
+            return Ok(0);
+        }
+        let database = self.write_db().await?;
+        database.merge_cloud_sleep_journal(&items)
+    }
+
     pub async fn initial_sync_report(&self) -> Result<SyncReport> {
         self.history_sync_report(UserPrefs::DEFAULT_HISTORY_SYNC_DAYS)
             .await

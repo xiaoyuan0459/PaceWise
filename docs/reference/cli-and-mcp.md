@@ -28,8 +28,7 @@ Each executable resolves the data directory from its own location:
 | Windows | `data\` next to the executable; if that folder can't be written (for example under `C:\Program Files`), `%APPDATA%\zeppbridge\ZeppBridge\data` |
 | macOS | Inside `ZeppBridge.app`: `~/Library/Application Support/com.zeppbridge.ZeppBridge/data`. Outside a bundle: `data/` next to the executable, or the same Application Support folder when that can't be written |
 | Linux | `~/.local/share/zeppbridge/data` for deb, rpm and Arch packages. Flatpak uses `~/.var/app/com.zeppbridge.app/data/zeppbridge/data/`. An AppImage or an unpacked tarball uses `data/` next to the executable |
-| Microsoft Store | The package's own LocalState folder |
-| Any | `$ZEPPBRIDGE_DATA_DIR`, an absolute path, overrides all of the above (except the Store build) |
+| Any | `$ZEPPBRIDGE_DATA_DIR`, an absolute path, overrides all of the above |
 
 So tools unpacked into a folder of their own, `~/tools/` say, open
 `~/tools/data` — an empty library, not the app's. Either put them next to the
@@ -437,7 +436,7 @@ within) or `err.mcp.scope_no_grants` (nothing is shared).
 |---|---|
 | `list_workouts` | Paged workouts, newest first. Distance in metres, heart rate in bpm. `gearId` is the ID of the shoes picked for that workout in Zepp, or `null`; Zepp sends no shoe names |
 | `get_workout_insight` | One workout compared against your own baseline, with the baseline window, sample count and confidence |
-| `get_workout_detail` | All stored summary fields, heart-rate zones, and strength-training summary/sets (when present) for one workout; `localFitCorrection` (file name, import time, cloud distance) is set when the user replaced it with a corrected .fit, otherwise `null` |
+| `get_workout_detail` | All stored summary fields, heart-rate zones, and strength-training summary/sets (when present) for one workout (`total_sets` counts the listed sets; `zepp_total_sets` keeps Zepp's own summary count, which can differ after sets are edited in the Zepp app); `localFitCorrection` (file name, import time, cloud distance) is set when the user replaced it with a corrected .fit, otherwise `null` |
 | `get_workout_series` | Paged workout samples, GPS route, pauses, splits and laps, plus the main climbs and descents (`section: "climbs"`, detected locally from the altitude series) and strength-training sets/volume (`section: "strength"`); precise coordinates are returned only for `section: "route"` |
 | `get_metric_series` | A per-day metric series, each carrying its `unit` |
 | `get_food_data` | Food entries plus daily intake: calories (kcal), protein, fat and carbohydrates (g); optional `days` (default 90, maximum 1825) |
@@ -445,7 +444,7 @@ within) or `err.mcp.scope_no_grants` (nothing is shared).
 | `list_available_metrics` | Actual local metrics, with source, unit, count and date range |
 | `get_metric_records` | Paged stored daily values or individual readings for any discovered metric |
 | `list_sleep_sessions` | Paged sleep summaries and IDs |
-| `get_sleep_detail` | One night in detail, stage durations in minutes |
+| `get_sleep_detail` | One night in detail, stage durations in minutes; `bedtimeJournal` is the bedtime journal kept for that night (`beforeBed` English codes, `wakeMood`), `null` when not kept, left out inside task scope |
 | `list_life_events` | Locally authored life events in a date window |
 | `get_data_health` | Fetch/parse/write state and coverage per stream. Per-stream parse counts separate `empty_response` (Zepp answered with an empty list for that window: nothing there, not an error) from `quarantined` (a payload the parser could not read) |
 | `get_training_context` | Recent training and recovery in one call (default 28 days, maximum 90): a day-by-day table aligned to local dates (readiness, resting heart rate and baseline — taken from the sleep summary's `rhr`, not the average heart rate during sleep — sleep HRV and baseline, stress, daily load, steps, sleep and naps), a summary of every workout (pace in s/km, seconds per heart-rate zone, load, training effect, the watch's RPE plus the user's own `userRpe` and sore spots), days since the last workout, the active plan and life events (`epoch: true` marks a named era such as a marathon build) |

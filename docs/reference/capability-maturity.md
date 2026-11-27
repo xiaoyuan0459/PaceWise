@@ -1,4 +1,4 @@
-# Capability maturity (v3.1)
+# Capability maturity (v3.3)
 
 [简体中文](capability-maturity.zh-CN.md)
 
@@ -23,6 +23,7 @@
 | Training plan drafting / sending to the watch | ✓ | ✓ paste the AI reply, week view, per-day tuning | ✗ | ✓ drafting; publishing needs "Let AI publish training plans directly" | — | refused |
 | Post-workout rating | ✓ | ✓ overview card, plan archive | ✗ | ✓ read in `get_training_plan` (`recentFeedback`); written with `annotate_workout` | — | refused |
 | Coach notes (AI memory) | ✓ | ✓ edit / delete / export Markdown; included in the AI handoff `.md` | ✗ | ✓ `propose_coach_note` (takes effect at once, undoable under Recent AI changes) | — | refused |
+| Bedtime journal and wake-up mood (same entries as the Zepp App) | ✓ pulled in full on sync; entries made here stay on this computer | ✓ morning check-in on Overview, "last night" in Question of the day, bedtime factors on the Sleep page, edit a night from the sleep list | ✗ | ✓ read in `get_sleep_detail` (`bedtimeJournal`) | — | left out |
 | Account ownership (one account per library) | ✓ | ✓ | ✓ checked before sync | — | — | n/a |
 
 Legend: ✓ wired; ✗ not wired, use the desktop app; — not done by design.
@@ -86,8 +87,7 @@ as `3.0.0`.
   clicks **Update**, which first waits for any sync or backfill to finish. The
   installer build updates through NSIS (passive), the portable build swaps its
   own exe in place, Apple-silicon macOS replaces the `.app`. Linux is left to
-  the package manager or a manual download, and the Microsoft Store build to
-  the Store. The portable path needs each release to carry the
+  the package manager or a manual download. The portable path needs each release to carry the
   `windows-x86_64-portable` package (`scripts/release/package-portable.ps1`).
 - **Upgrades**: one-way; there is no going back. Returning to 2.x only works
   from the pre-upgrade snapshot, and that snapshot is deleted automatically once

@@ -360,16 +360,28 @@ not-a-day,50
             ("sleep_edit.csv", edits.as_bytes()),
             (
                 "hrv.csv",
-                b"epoch,ms
-1714521600,40
+                b"time,epoch,milliseconds
+x,1714521600,40.5
+x,1714521900,900
+",
+            ),
+            (
+                "hrv_sdnn.csv",
+                b"time,epoch,milliseconds
+x,1714521600,55
 ",
             ),
         ]);
         let file = parse_unstrap_archive(Cursor::new(bytes)).unwrap();
         let health = file.health.unwrap();
         // 手机实时收的（source 1）运动已带；300 bpm 超出范围算读不出。
+        // hrv.csv 是 RMSSD，进 hrv_rmssd；900 ms 超出范围算读不出；SDNN 不收。
         let points: Vec<(&str, f64)> = health.samples.iter().map(|s| (s.metric, s.value)).collect();
-        assert_eq!(points, [("heart_rate", 62.0), ("spo2", 97.0)]);
+        assert_eq!(
+            points,
+            [("heart_rate", 62.0), ("spo2", 97.0), ("hrv_rmssd", 40.5)]
+        );
+        assert_eq!(health.samples[2].unit, "ms");
         assert_eq!(health.daily.len(), 1);
         assert_eq!(health.daily[0].date, "2024-05-01");
         // 小睡和删掉的那晚不要；分数不收；阶段按时间排好。
@@ -379,8 +391,117 @@ not-a-day,50
         assert_eq!((sleep.deep_minutes, sleep.rem_minutes), (Some(60), None));
         let order: Vec<&str> = sleep.stages.iter().map(|s| s.stage.as_str()).collect();
         assert_eq!(order, ["light", "deep"]);
-        // 300 bpm 一条、坏日期一条。
+        // 300 bpm 一条、900 ms 一条、坏日期一条。
+        assert_eq!(file.unreadable, 3);
+    }
+
+    #[test]
+    fn minute_steps_add_up_to_whole_local_days_and_their_hours_only() {
+        use super::super::unstrap_health::steps_from_minutes;
+        use chrono::{Duration, FixedOffset, TimeZone, Utc};
+        // 半小时时区：小时、日都按当地切，不按 UTC 整点。
+        let tz = FixedOffset::east_opt(5 * 3600 + 1800).unwrap();
+        let local_midnight = tz.with_ymd_and_hms(2024, 5, 1, 0, 0, 0).unwrap();
+        // 从 4-30 23:00 记到 5-02 00:10：4-30、5-02 都是半截，只有 5-01 是整天。
+        let first = local_midnight - Duration::hours(1);
+        let minutes: Vec<_> = (0..(25 * 60 + 11))
+            .map(|i| {
+                let time = (first + Duration::minutes(i)).with_timezone(&Utc);
+                // 5-01 10 点那一小时没走（没戴），不算 0 步的一小时。
+                let local_hour = (i / 60 - 1).rem_euclid(24);
+                (time, if i >= 60 && local_hour == 10 { 0 } else { 1 })
+            })
+            .collect();
+        let (hourly, daily) = steps_from_minutes(&minutes, &tz);
+        assert_eq!(daily.len(), 1);
+        assert_eq!(
+            (daily[0].date.as_str(), daily[0].value),
+            ("2024-05-01", 1380.0)
+        );
+        assert_eq!(hourly.len(), 23);
+        assert!(hourly.iter().all(|h| h.value == 60.0));
+        assert_eq!(hourly[0].timestamp, local_midnight.with_timezone(&Utc));
+        assert_eq!(hourly.iter().map(|h| h.value).sum::<f64>(), daily[0].value);
+    }
+
+    #[test]
+    fn activity_minutes_become_steps_and_padding_is_not_a_step_count() {
+        use chrono::Local;
+        // 四天、每分钟 1 步，外加一条带子还没写的填充分钟（255）和一条坏行。
+        let mut csv = String::from("time,epoch,steps,intensity,kind,heart_rate\n");
+        for i in 0..(4 * 1440) {
+            csv.push_str(&format!("x,{},1,0,0,\n", T0 + i * 60));
+        }
+        csv.push_str(&format!("x,{},255,0,0,\nx,,3,0,0,\n", T0 + 4 * 1440 * 60));
+        let bytes = zip_of(&[
+            ("workout.csv", b"start_epoch,end_epoch,sport_type\n"),
+            ("activity_minute.csv", csv.as_bytes()),
+        ]);
+        let file = parse_unstrap_archive(Cursor::new(bytes)).unwrap();
         assert_eq!(file.unreadable, 2);
+        let health = file.health.unwrap();
+        // 不管跑测试的机器在哪个时区，中间总有整天；每一天的小时加起来就是那天的总数。
+        assert!(!health.daily.is_empty());
+        for day in &health.daily {
+            assert_eq!(day.metric, "steps");
+            let hours: f64 = health
+                .samples
+                .iter()
+                .filter(|s| {
+                    s.metric == "steps_hourly"
+                        && s.timestamp
+                            .with_timezone(&Local)
+                            .format("%Y-%m-%d")
+                            .to_string()
+                            == day.date
+                })
+                .map(|s| s.value)
+                .sum();
+            assert_eq!(hours, day.value);
+        }
+    }
+
+    #[test]
+    fn phone_heart_rate_and_route_in_the_same_second_become_one_sample() {
+        let app_workout = format!(
+            "start_epoch,end_epoch,sport_type,distance_m,distance_from_steps\n{T0},{end},1,1000.0,false\n",
+            end = T0 + 600,
+        );
+        let hr = format!(
+            "workout_start_epoch,epoch,bpm\n{T0},{T0},120\n{T0},{t1},130\n{T0},{t3},140\n",
+            t1 = T0 + 60,
+            t3 = T0 + 180,
+        );
+        let route = format!(
+            "workout_start_epoch,epoch,lat,lon,accuracy_m,speed_ms,bearing_deg,altitude_m\n\
+             {T0},{T0},31.0,121.0,5,,,10\n{T0},{t1},31.001,121.0,5,,,11\n{T0},{t2},31.002,121.0,5,,,12\n",
+            t1 = T0 + 60,
+            t2 = T0 + 120,
+        );
+        let bytes = zip_of(&[
+            ("workout.csv", b"start_epoch,end_epoch,sport_type\n"),
+            ("app_workout.csv", app_workout.as_bytes()),
+            ("app_workout_hr.csv", hr.as_bytes()),
+            ("app_workout_route.csv", route.as_bytes()),
+        ]);
+        let file = parse_unstrap_archive(Cursor::new(bytes)).unwrap();
+        let decoded = file.activities[0].decoded.as_ref().unwrap();
+        // 0 秒、60 秒两边都有，并成一行；120 秒只有坐标，180 秒只有心率。
+        let rows: Vec<(i64, Option<i32>, Option<f64>)> = decoded
+            .samples
+            .iter()
+            .map(|s| (s.timestamp.timestamp() - T0, s.heart_rate, s.altitude_m))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (0, Some(120), Some(10.0)),
+                (60, Some(130), Some(11.0)),
+                (120, None, Some(12.0)),
+                (180, Some(140), None),
+            ]
+        );
+        assert_eq!(decoded.route.len(), 3);
     }
 
     #[test]

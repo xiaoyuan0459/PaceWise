@@ -731,6 +731,20 @@ impl ZeppConnector {
         self.fetch_events("hrv_sdnn", Some("real_data"), start, end, 2000, true)
             .await
     }
+
+    /// 睡前日志与睡醒心情（Zepp App 手记的那两项）。实测服务端不看 `date`，一次给回这个账号的全部历史；
+    /// 照 App 的样子带上当天日期。
+    pub async fn fetch_manual_sleep_data(&self, today: &str) -> Result<Value> {
+        self.get_json(
+            "/v1/user/manualData.json",
+            vec![
+                ("userid", self.auth.user_id.clone()),
+                ("type", "sleep".to_owned()),
+                ("date", today.to_owned()),
+            ],
+        )
+        .await
+    }
 }
 
 #[cfg(test)]

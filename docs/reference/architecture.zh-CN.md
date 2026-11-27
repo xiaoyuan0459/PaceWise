@@ -46,7 +46,7 @@ Zepp 官方授权 ──► 中转站（zeppbridge.com）──► api-open.zepp
 - 保留期可选 1–365 天，默认 365。清理按健康记录自己的时间戳，并回收不再被引用的原始行。新建的库默认开启长期归档，不自动清理。
 - 保留 `user_fused`、`device`、`unknown` 来源；来源不明时不静默融合。
 - 编码未验证的报文只存原始数据。`band_data` 里唯一解码的是核对过的逐分钟格式（1440 分钟 × 8 字节），从中读出每小时步数（`storage/hourly_steps.rs`）。没有真实样本或路线的地方不画模拟曲线或地图。
-- 当前 schema 版本是 `PRAGMA user_version = CURRENT_SCHEMA_VERSION`（`storage/mod.rs`，目前是 57），迁移步骤在 `storage/migrations.rs`。派生列由 `NORMALIZER_REVISION` 变更触发的本地重放回填，不需要重新联网。主要节点：
+- 当前 schema 版本是 `PRAGMA user_version = CURRENT_SCHEMA_VERSION`（`storage/mod.rs`，目前是 59），迁移步骤在 `storage/migrations.rs`。派生列由 `NORMALIZER_REVISION` 变更触发的本地重放回填，不需要重新联网。主要节点：
 
   | 版本 | 改动 |
   | --- | --- |
@@ -58,8 +58,11 @@ Zepp 官方授权 ──► 中转站（zeppbridge.com）──► api-open.zepp
   | v46、v50、v51 | 导入（GPX、FIT、Strava 整包、Apple 健康；unstrap 备份） |
   | v47–v49 | 隐藏设备、小睡阶段、MCP 改动账本 |
   | v52 | 力量训练逐组明细 |
+  | v55 | 睡前日志与睡醒心情 |
   | v56 | 样本改存紧凑的 `samples` 表（字典 id、整数 epoch 秒），`metric_samples` 保留为同列名的只读视图 |
   | v57 | 逐点序列与轨迹从 `workout_samples` / `route_points` 换成每条运动一行、列式编码的 `workout_series`；读取按块流式解码 |
+  | v58 | 每次运动是否参与成绩跑力、比赛预测与技术统计的开关 |
+  | v59 | 合并上游 3.3 后统一补齐：从任一条线升上来的库都确保拥有睡前日志与分析表 |
 
 - 每次 schema 迁移前自动做一份一致性备份；备份或它的完整性检查失败，迁移就不进行。迁移本身拿到跨进程写锁后才开始。
 - 重放进行中 `storage::replay_in_progress()` 为真，这时发起的云端同步会以 `deferred` 结果让开、一分钟后自动重试，不和重放抢 SQLite 写锁。
@@ -103,13 +106,13 @@ Zepp 官方授权 ──► 中转站（zeppbridge.com）──► api-open.zepp
 
 - 主导航是概览、交给 AI（`/ai`）和设置。顶栏放连接状态、全局同步和信件按钮。
 - 主题：深色、浅色、跟随系统（设置 › 显示与语言）。界面缩放可调（80%–125%，也可以 Ctrl + / Ctrl - / Ctrl 0），界面特效也可调（自动 / 完整 / 低特效；自动 = 在 Linux、性能偏弱或电量低时用低特效）。
-- 界面提供**十三个语言与地区选项**：简体中文、英文、西班牙语、荷兰语、巴西葡萄牙语、欧洲葡萄牙语、德语、俄语、印地语、法语、意大利语、波兰语、繁体中文。首次启动跟随第一个受支持的系统语言，否则用英文；设置里随时可换，选择存在 `localStorage['zeppbridge-locale']`。日期、星期名和数字分组也跟着语言走（`i18n/intlLocale()`）。
-  - 中文、英文和西班牙语文案和所在模块放在一起（`defineMessages(zh, en, es?, moduleId?)`，大页面配一个 `*.i18n.ts`）。其余十种用 `src/i18n/locales/<locale>.ts` 语言包，按需加载、按 `moduleId` 对应。缺的译文回落英文；繁体中文回落简体中文。
+- 界面提供**十四个语言与地区选项**：简体中文、英文、西班牙语、荷兰语、巴西葡萄牙语、欧洲葡萄牙语、德语、俄语、印地语、法语、意大利语、波兰语、韩语、繁体中文。首次启动跟随第一个受支持的系统语言，否则用英文；设置里随时可换，选择存在 `localStorage['zeppbridge-locale']`。日期、星期名和数字分组也跟着语言走（`i18n/intlLocale()`）。
+  - 中文、英文和西班牙语文案和所在模块放在一起（`defineMessages(zh, en, es?, moduleId?)`，大页面配一个 `*.i18n.ts`）。其余十一种用 `src/i18n/locales/<locale>.ts` 语言包，按需加载、按 `moduleId` 对应。缺的译文回落英文；繁体中文回落简体中文。
   - `defineMessages` 用 `NoInfer` 把形状钉在中文那一半上：英文少键、多键或参数对不上都编译不过。
   - **后端不按语言产出文案。** 四个出口（界面、CLI、MCP、导出）对同一个问题必须给出同样的回答，所以后端发稳定的码（`recordsUnitCode`、`HealthAction.code`、`SyncProgress.code`、`InsightFact.reason_code`、`err.*`、`ui.*` …），同时保留给 CLI 用的中文原文。界面按码渲染自己的文案，认不出码时才回落原文。导出 JSON 里的 `note` / `detail_note` / `reason` 字段永不翻译：它们是外部脚本读的契约。
   - i18n 检查怎么工作见[开发文档](../development/development.zh-CN.md)。
 - 概览先放你固定的指标，再放首次启动时选的关注领域（心率、步数、睡眠、身体、训练）对应的模块，其余折起。同步时间和心率样本时间分开显示。
-- 二级页从概览的卡片进入：`/recent`、`/heart`、`/activity`、`/sleep` 与 `/sleep/:sleepId`、`/workouts` 与 `/workouts/:workoutId`、身体状态 `/body`、训练状态 `/training`、`/rings`、`/devices/:deviceKey`、`/health-check`。日志（`/journal`：跑鞋、比赛、伤病、纪元与生活事件）、信匣（`/letters`）和 AI 相关页（`/ai/plan`、`/ai/memory`、任务记录）各有入口。这些页面都只渲染本机库里已有的数据，如实写「N 天里有 M 天有记录」；没有数据的日子曲线断开，不插值。
+- 二级页从概览的卡片进入：`/heart`、`/activity`、`/sleep` 与 `/sleep/:sleepId`、`/workouts` 与 `/workouts/:workoutId`、身体状态 `/body`、训练状态 `/training`、`/rings`、`/devices/:deviceKey`、`/health-check`。履历（跑鞋、比赛、伤病、纪元与生活事件）就是运动列表缩到年档（`/workouts?zoom=year`，旧的 `/journal` 跳到这里）；信匣（`/letters`）和 AI 相关页（`/ai/plan`、`/ai/memory`、任务记录）各有入口。这些页面都只渲染本机库里已有的数据，如实写「N 天里有 M 天有记录」；没有数据的日子曲线断开，不插值。
 - 睡眠详情显示真实总时长、评分和分期占比；运动详情显示距离、热量、心率、训练负荷、分段，解出了路线就显示路线；距离和时长都有效时才算配速。
 - 交给 AI（`/ai`）按分析任务打一份脱敏包，交给白名单里的 AI 网站。导出：`zeppbridge-cli export` 出 JSON / CSV / GPX / FIT，运动详情页也能出 FIT，设置里「带走全部」出一个 JSON，Beta 实验室出 unstrap 格式 zip，MCP 有 `export_data`。
 - 设置是一叠十张卡：账号与设备、同步、归档与存储、数据内容、交给 AI 工具、显示与语言、Beta 实验室、新手引导、隐私与安全、高级与维护。

@@ -125,9 +125,24 @@ fn vacuuming_after_a_bulk_delete_shrinks_the_file_and_clears_the_marker() {
     db.mark_storage_vacuum_pending().unwrap();
     let before = db.storage_vacuum_required_free().unwrap();
 
-    let outcome = db
-        .vacuum_storage_with(&dir, u64::MAX, Utc::now(), false)
-        .unwrap();
+    let outcome = {
+        // 其他测试可能正在并行重放 / 压缩（两个标记都是进程级的），这时 VACUUM
+        // 会如实返回 Busy。等它们收手再断言真正的整理结果。
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let outcome = db
+                .vacuum_storage_with(&dir, u64::MAX, Utc::now(), false)
+                .unwrap();
+            if outcome == StorageVacuumOutcome::Busy
+                && (replay_in_progress() || compaction_in_progress())
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                continue;
+            }
+            break outcome;
+        }
+    };
     match outcome {
         StorageVacuumOutcome::Vacuumed {
             before_bytes,

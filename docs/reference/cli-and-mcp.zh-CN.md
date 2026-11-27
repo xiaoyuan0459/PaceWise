@@ -23,8 +23,7 @@
 | Windows | 可执行文件旁边的 `data\`；那里写不进去时（例如在 `C:\Program Files` 下）用 `%APPDATA%\zeppbridge\ZeppBridge\data` |
 | macOS | 在 `ZeppBridge.app` 里：`~/Library/Application Support/com.zeppbridge.ZeppBridge/data`。不在包里：可执行文件旁边的 `data/`，写不进去时用同一个 Application Support 目录 |
 | Linux | deb、rpm 和 Arch 原生包用 `~/.local/share/zeppbridge/data`。Flatpak 用 `~/.var/app/com.zeppbridge.app/data/zeppbridge/data/`。AppImage 和解包的 tarball 用可执行文件旁的 `data/` |
-| Microsoft Store | 包自己的 LocalState 目录 |
-| 任何平台 | `$ZEPPBRIDGE_DATA_DIR`（绝对路径）覆盖以上全部（商店版除外） |
+| 任何平台 | `$ZEPPBRIDGE_DATA_DIR`（绝对路径）覆盖以上全部 |
 
 所以把工具解压到一个自己的目录（比如 `~/tools/`），打开的是 `~/tools/data`——一个空库，
 不是应用那个。要么放到应用旁边，要么直接指定目录：
@@ -359,7 +358,7 @@ stdio 传输，**不监听任何端口**。只有被调用的工具需要时才�
 |---|---|
 | `list_workouts` | 分页运动记录，最新在前。距离米、心率 bpm。`gearId` 是这次运动在 Zepp 里选的跑鞋编号，没选为 `null`；Zepp 不给跑鞋名称 |
 | `get_workout_insight` | 一次运动与个人基线的比较、基线窗口、样本数、置信度 |
-| `get_workout_detail` | 单次运动已保存的完整汇总字段、心率区间，以及力量训练汇总与逐组明细（有记录时）；用户拿修正过的 .fit 顶替过时，`localFitCorrection` 给出文件名、导入时间和云端原距离，否则为 `null` |
+| `get_workout_detail` | 单次运动已保存的完整汇总字段、心率区间，以及力量训练汇总与逐组明细（有记录时；`total_sets` 按逐组列表数，`zepp_total_sets` 是 Zepp 汇总自带的组数，在 Zepp App 里改过组后两者可能不同）；用户拿修正过的 .fit 顶替过时，`localFitCorrection` 给出文件名、导入时间和云端原距离，否则为 `null` |
 | `get_workout_series` | 分页运动采样、GPS 轨迹、暂停、分段和记圈，以及主要爬升 / 下降段（`section: "climbs"`，本机从逐点海拔识别）与力量训练逐组 / 容量（`section: "strength"`）；仅 `section: "route"` 返回精确坐标 |
 | `get_metric_series` | 按天的指标序列，每条带 `unit` |
 | `get_food_data` | 饮食记录和每日摄入：热量（kcal）、蛋白质、脂肪和碳水（g）；可选 `days`（默认 90，最多 1825） |
@@ -367,7 +366,7 @@ stdio 传输，**不监听任何端口**。只有被调用的工具需要时才�
 | `list_available_metrics` | 本机实际入库的指标，带来源、单位、记录数和日期范围 |
 | `get_metric_records` | 分页读取任一已发现指标的每日值或逐次测量值 |
 | `list_sleep_sessions` | 分页列出睡眠摘要和 ID |
-| `get_sleep_detail` | 一晚睡眠的明细，分期时长单位分钟 |
+| `get_sleep_detail` | 一晚睡眠的明细，分期时长单位分钟；`bedtimeJournal` 是这一晚自己记的睡前日志（`beforeBed` 英文码、`wakeMood`），没记是 `null`，任务范围里不带 |
 | `list_life_events` | 指定日期窗口内的本机生活事件 |
 | `get_data_health` | 每条流的抓取 / 解析 / 写入状态与覆盖情况。逐流解析计数把 `empty_response`（Zepp 对那段时间回了空列表：本来就没有，不是错误）和 `quarantined`（解析器读不懂的报文）分开 |
 | `get_training_context` | 近期训练与恢复一次给齐（默认 28 天，最多 90）：按本地日对齐的每日表（准备度、静息心率及基线——取自睡眠汇总的 `rhr`，不是睡眠期间的平均心率——睡眠 HRV 及基线、压力、每日负荷、步数、睡眠与小睡）、每次运动摘要（配速 s/km、心率区间秒数、负荷、训练效果、手表 RPE 和用户自己的 `userRpe` 与酸痛部位）、距上次运动几天、已生效的计划和生活事件（`epoch: true` 是起了名的纪元，如「备战首马」） |

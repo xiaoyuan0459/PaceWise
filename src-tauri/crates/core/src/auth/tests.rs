@@ -4,6 +4,7 @@ use super::*;
 fn credential_service_is_namespaced() {
     assert_eq!(CREDENTIAL_SERVICE, "com.zeppbridge.app");
 }
+
 use std::{
     collections::HashMap,
     sync::{atomic::AtomicU64, atomic::Ordering, Barrier, Mutex},

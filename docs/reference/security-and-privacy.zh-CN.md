@@ -6,7 +6,7 @@
 
 ## 凭据
 
-- app token 默认由 Windows Credential Manager、macOS 钥匙串或 Linux Secret Service 保存，服务名为 `com.zeppbridge.app`（Microsoft Store 版是 `com.zeppbridge.app.store`），账户名按 user ID 区分。本机 API 令牌另占一条，账户名 `local-api-token`。
+- app token 默认由 Windows Credential Manager、macOS 钥匙串或 Linux Secret Service 保存，服务名为 `com.zeppbridge.app`，账户名按 user ID 区分。本机 API 令牌另占一条，账户名 `local-api-token`。
 - macOS 和 Linux 可显式选用明文 `credentials.json`，文件权限为 `0600`、数据目录为 `0700`；系统存储故障不会自动启用文件存储。Linux 还支持只读环境变量存储。选择前请阅读 [macOS](../guides/macos-credentials.zh-CN.md) 或 [Linux](../guides/linux.zh-CN.md) 凭据指南。
 - `auth.json` 位于实际数据目录，只保存认证元数据（版本、user ID、区域 host、更新时间），文件存储模式也一样。旁边的 `auth.user-id` 是 user ID 的备份，`auth.json` 损坏时「清除认证」仍能找到对应的凭据。手动复制整个数据目录会带走文件中的令牌，请勿随库副本分享 `credentials.json`。
 - 启动恢复会从元数据和凭据管理器重建同步 manager。凭据缺失或失效时，设置页显示需要重新认证，不把 token 放进状态响应。
@@ -63,7 +63,7 @@ Zepp 官方开放平台要求把应用密钥放在服务器上，所以这是 Ze
 
 ## 健康数据库
 
-- 数据库和 raw payload 在数据目录的 `zepp.db` 里，SQLite 明文；没有整库加密，也没有远程备份。数据目录：Windows（便携版和安装版）是程序旁的 `data/`；macOS 是 `~/Library/Application Support/com.zeppbridge.ZeppBridge/data`；Linux 是 XDG 数据目录（Flatpak 在 `~/.var/app/com.zeppbridge.app/`）；Microsoft Store 版在应用包的 LocalState 里。`ZEPPBRIDGE_DATA_DIR` 可以覆盖。WebView 缓存在其中的 `webview/`。
+- 数据库和 raw payload 在数据目录的 `zepp.db` 里，SQLite 明文；没有整库加密，也没有远程备份。数据目录：Windows（便携版和安装版）是程序旁的 `data/`；macOS 是 `~/Library/Application Support/com.zeppbridge.ZeppBridge/data`；Linux 是 XDG 数据目录（Flatpak 在 `~/.var/app/com.zeppbridge.app/`）。`ZEPPBRIDGE_DATA_DIR` 可以覆盖。WebView 缓存在其中的 `webview/`。
 - 日志在数据目录的 `logs/zeppbridge.log`（轮转，最多 3 份、每份 2 MiB）。日志不写令牌和健康数值，但启动那几行有程序和数据目录的路径，可能带你的系统用户名。发给别人之前先看一眼。
 - SQLite 启用 WAL、外键、migration、去重和 raw provenance。canonical 健康行可回指对应 raw 记录，便于解释来源。
 - retention 可由用户在 1–365 天内选择，默认 365 天；清理依据健康记录时间，成功同步后删除旧 canonical 和无引用 raw；打开「长期归档」后同步不再自动清理。清理不可撤销，请先备份。
@@ -87,6 +87,7 @@ Zepp 官方开放平台要求把应用密钥放在服务器上，所以这是 Ze
 - **密钥只进系统凭据库**（账号名 `push:<目标>`）；配置文件 `data/push/targets.json` 里出现像密钥的字段会被拒绝。界面只知道「有没有连接码」，不会把它显示回来。
 - **日志和结果只记条数、字节数和错误码**，不记数据、地址里的凭据和密钥。
 - 「移除」会删掉配置、密钥和推送记录；你站点上已有的数据不动，要删请到站点那边处理。卸载时勾选删除应用数据，也会一并删掉推送密钥。
+- 站点模板在 [lingcang728/ZeppBridge-Cloud](https://github.com/lingcang728/ZeppBridge-Cloud)：Cloudflare Worker 加生成连接码的 `uploader/keys.mjs`，部署和生成密钥在 Windows、macOS、Linux 上都能做；上传由 ZeppBridge 自己完成，不需要另装组件。
 - 从 ZeppBridge Cloud 组件接过来时，只读取它的 `config.json` 和凭据管理器里的上传密钥，不改也不删组件的任何东西；它的计划任务还在时，界面会提示你删掉，避免重复上传。
 
 ## 主动错误报告
@@ -100,6 +101,20 @@ Zepp 官方开放平台要求把应用密钥放在服务器上，所以这是 Ze
 设备选择器里手动指认的型号**只存在本机**。3.1.0 及更早的版本可以勾选「顺便帮下一版认出这台设备」把指认交上来；3.1.1 起这条上报已经删掉。
 
 Pages Function 再次执行严格 schema、字段数量和 32 KiB 大小校验后写入私有 D1 数据库；接口不提供公开读取路由，响应只返回随机报告编号。D1 仅用于定位目录/解析兼容性问题，不用于用户画像、使用统计或健康分析。为防滥用，服务端还按天记一个计数，键是「固定公开前缀 + 日期 + 你的 IP」的 SHA-256。这个哈希没有用密钥加盐，对 IP 地址来说不算匿名。
+
+### 运动结构样本
+
+认不出的运动（比如泳池游泳的逐趟泳姿、池边休息、划水次数）只看诊断报告不够，要看这次运动的原始报文长什么样。信纸上可以盖「结构样本」章，附上一次运动的结构样本（默认最近一次；从运动详情页「写信给作者」进来就是那一次）。附上后点开能先看完整内容，再决定寄不寄。
+
+样本由应用按白名单规则现做，只做这一种格式（`zeppbridge.workout-structure-sample.v1`）：
+
+- **保留**：这次运动在库里存的原始报文（运动列表里的那一条摘要、明细、分段和逐趟）的字段名、嵌套和 JSON 类型；运动与泳姿编码、池长、趟数、划水次数、距离、时长、暂停、各类枚举和版本号。逐趟 `lap` 每行各列照原样，只把已知的平均心率那一列换成 0。逐点序列保留每行的时间差。
+- **替换**：心率、热量、体重、海拔、血氧、温度等其余数值一律换成同类型的 0；认不出的字符串（包括运动备注、设备名）换成 `<text>`；字符串里装着 JSON 的照同样规则处理里面。
+- **删除**：坐标、轨迹、地点、城市、天气、时区整字段删掉；账号、设备 ID、序列号、MAC、绑定设备、装备 ID、第三方运动编号、令牌整字段删掉。不带本机路径。
+- **平移**：开始、结束、创建、更新时间这类绝对时刻整体平移，让这次运动从 2000-01-01T00:00:00Z 开始；相对间隔不变。
+- 样本里写明删了哪些字段、换了多少个值、平移了多少个时刻。
+
+样本随信寄出：信先寄到，样本再作为附件传到 `https://zeppbridge.com/api/letters/attachment`，和附图一样存在作者的私有 Cloudflare R2 存储桶里（每封信一份、不超过 1 MB，30 天后连同记录一起删除）。服务端只认这一种 JSON 格式、限大小，不收任意文件。寄到之前样本暂存在本机 `data/letters/attachments/`，传上去后删掉。
 
 ## 给作者的回信
 
@@ -148,7 +163,7 @@ ZeppBridge 没有自动产品遥测、使用统计或后台崩溃上报，但同
 - 登录窗口访问的 Zepp / Huami 官方页面；
 - `zeppbridge.com`（或 `zeppbridge.pages.dev`）：主动错误报告、回信（含你附上的图）与回执、官方开放平台授权中转；
 - `api-open.zepp.com`：官方通道；
-- GitHub：检查并下载更新（最新 Release 的 `latest.json` 和安装包）。Microsoft Store 版走商店更新，不连 GitHub；
+- GitHub：检查并下载更新（最新 Release 的 `latest.json` 和安装包）；
 - 「交给 AI」里你选的 AI 网站，以及 Zepp 授权页，在你自己的浏览器里打开；
 - `tile.openstreetmap.org`：**只有**在运动详情的路线卡切到「地图」并同意（「只这次」或「一直开」）之后才请求，默认关闭。加载看得见的那几张瓦片会让 OpenStreetMap 知道这次运动大致在哪；不预取、不离线缓存，轨迹本身仍在本地绘制；
 - 应用自身的本地 Tauri IPC。
@@ -157,7 +172,7 @@ ZeppBridge 没有自动产品遥测、使用统计或后台崩溃上报，但同
 
 ## 已知局限
 
-- Windows 安装包没有代码签名，浏览器和 SmartScreen 可能提示。正式版带 GitHub 构建来源证明（build provenance），每个 Release 都列出 SHA-256 校验和。Microsoft Store 版经商店分发；
+- Windows 安装包没有代码签名，浏览器和 SmartScreen 可能提示。正式版带 GitHub 构建来源证明（build provenance），每个 Release 都列出 SHA-256 校验和。
 - macOS 版只有 ad-hoc 签名，没有 Apple Developer ID，也没有公证，见 [README](../../README.zh-CN.md) 的安装说明；
 - 健康数据库是明文；
 - 服务端对 Zepp 用户编号和 IP 地址（限流用）的哈希没有用密钥加盐，见上文；

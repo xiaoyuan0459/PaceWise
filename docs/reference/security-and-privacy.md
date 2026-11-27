@@ -11,8 +11,7 @@ been verified against live services.
 ## Credentials
 
 - The app token uses Windows Credential Manager, macOS Keychain, or Linux
-  Secret Service by default, under `com.zeppbridge.app` (the Microsoft Store
-  build uses `com.zeppbridge.app.store`), keyed by user ID. The local API token
+  Secret Service by default, under `com.zeppbridge.app`, keyed by user ID. The local API token
   is a separate entry named `local-api-token`.
 - macOS and Linux can explicitly opt into a plaintext `credentials.json`
   protected by file permissions (`0600`, data directory `0700`). It is never
@@ -154,8 +153,7 @@ trust.
   plaintext SQLite. There is no whole-database encryption and no remote backup.
   The data directory is `data/` next to the program on Windows (portable and
   installed), `~/Library/Application Support/com.zeppbridge.ZeppBridge/data` on
-  macOS, the XDG data directory on Linux (Flatpak: `~/.var/app/com.zeppbridge.app/`),
-  and the package's LocalState folder for the Microsoft Store build.
+  macOS, and the XDG data directory on Linux (Flatpak: `~/.var/app/com.zeppbridge.app/`).
   `ZEPPBRIDGE_DATA_DIR` overrides it. The WebView cache sits in `webview/`
   inside it.
 - Logs are in `logs/zeppbridge.log` in the data directory (rotated, three files
@@ -226,6 +224,11 @@ push code reads nothing from the database and sends no request.
 - "Remove" deletes the settings, the keys and the push records. Data already on
   your site stays there; delete it on the site's side. Uninstalling with "delete
   app data" also deletes the push keys.
+- The site template lives in
+  [lingcang728/ZeppBridge-Cloud](https://github.com/lingcang728/ZeppBridge-Cloud): a
+  Cloudflare Worker plus `uploader/keys.mjs`, which creates the connection code. Deploying
+  it and creating keys work on Windows, macOS and Linux; ZeppBridge does the uploading
+  itself, so no extra component is needed.
 - Taking over from the ZeppBridge Cloud component only reads its `config.json`
   and its upload key from Credential Manager; nothing of the component is changed
   or deleted. While its scheduled tasks still exist the interface suggests
@@ -278,6 +281,20 @@ statistics or health analysis. To limit abuse, the server also keeps a per-day
 counter keyed by a SHA-256 of the date and your IP address with a fixed public
 prefix. That hash is not salted with a secret, so it is not anonymous with
 respect to the IP address.
+
+### Workout structure samples
+
+For a workout the app cannot read yet (for example the per-length strokes, rests at the wall and stroke counts of a pool swim), a diagnostic report is not enough: the author needs to see how the raw data for one workout is shaped. The letter to the author has a "Sample" stamp that attaches a structure sample of one workout (the most recent one by default, or the workout you came from when you use "Write to the author" on a workout's detail page). Once attached, you can open it and read the whole sample before deciding to send it.
+
+The app builds the sample from an allow list, in one format only (`zeppbridge.workout-structure-sample.v1`):
+
+- **Kept**: the field names, nesting and JSON types of the raw data stored for that workout (its entry in the workout list, the detail, splits and laps); sport and stroke codes, pool length, number of lengths, stroke counts, distances, durations, pauses, enumerations and version numbers. Each `lap` row keeps its columns as they are, except the known average heart-rate column, which becomes 0. Point-by-point series keep the time offset of each row.
+- **Replaced**: every other value, such as heart rate, calories, body weight, altitude, SpO₂ and temperature, becomes a 0 of the same type. Strings the app does not recognise, including workout notes and device names, become `<text>`. Strings that contain JSON are cleaned inside with the same rules.
+- **Removed**: coordinates, tracks, places, cities, weather and time zones are removed as whole fields, and so are account, device ID, serial number, MAC, paired device, gear ID, third-party workout ID and token fields. No local paths are included.
+- **Shifted**: absolute times such as start, end, creation and update times are shifted together so that the workout starts at 2000-01-01T00:00:00Z. The intervals between them stay the same.
+- The sample lists which fields were removed and how many values were replaced and times shifted.
+
+The sample travels with the letter: the letter is sent first, then the sample is uploaded as an attachment to `https://zeppbridge.com/api/letters/attachment` and kept, like images, in the author's private Cloudflare R2 bucket (one per letter, at most 1 MB, deleted together with its record after 30 days). The server accepts only this JSON format within that size, not arbitrary files. Until it is uploaded, the sample waits on this computer in `data/letters/attachments/` and is removed once uploaded.
 
 ## Letters to the author
 
@@ -340,8 +357,7 @@ destinations are limited to:
   official-platform authorization relay;
 - `api-open.zepp.com`, for the official channel;
 - GitHub, to check for and download updates (`latest.json` and the installer of
-  the latest release). The Microsoft Store build updates through the Store
-  instead;
+  the latest release).;
 - the AI site you pick in "Send to AI", and the Zepp authorization page, opened
   in your own browser;
 - `tile.openstreetmap.org`, **only** after you switch a workout's route card to
@@ -361,8 +377,7 @@ listener stops when you turn the switch off or quit the tray process.
 
 - The Windows installers are not code-signed, so browsers and SmartScreen may
   warn. Release builds carry GitHub build-provenance attestations, and every
-  release lists SHA-256 checksums. The Microsoft Store build is delivered
-  through the Store.
+  release lists SHA-256 checksums.
 - The macOS build is ad-hoc signed only — no Apple Developer ID and no
   notarisation. See the install section of the [README](../../README.md).
 - The health database is plaintext.

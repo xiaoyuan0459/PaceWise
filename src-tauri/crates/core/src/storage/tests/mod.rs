@@ -103,6 +103,7 @@ fn sleep_stage_flags(db: &Database, sleep_id: &str) -> (i64, i64, i64, i64) {
         .unwrap()
 }
 
+mod album;
 mod analytics;
 mod coach_notes;
 mod devices;
@@ -118,6 +119,7 @@ mod official;
 mod queries;
 mod replay;
 mod schema;
+mod sleep_journal;
 mod time_bridge;
 mod training_plan;
 mod unchanged_raw;
