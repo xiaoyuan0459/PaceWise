@@ -36,6 +36,10 @@ PaceWise is a fork of [ZeppBridge](https://github.com/lingcang728/ZeppBridge). T
 - Permissions are intentionally simple: read date range, data-category checkboxes, allow AI to write journal data, allow AI to publish training plans.
 - Generate and save the configuration under **Settings → Local AI (MCP)**.
 
+### Server integrations
+
+- The bundled ZeppBridge core can serve read-only records to **SparkyFitness** through its CLI/Docker server. SparkyFitness exposes the integration as an experimental feature from v1.13.0. See the [connection guide](docs/guides/sparkyfitness.md).
+
 ### Desktop
 
 - Window size/position memory, close to tray, tray menu, and a 6-hour background incremental sync while running.

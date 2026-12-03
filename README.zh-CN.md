@@ -36,6 +36,10 @@ PaceWise 是 [ZeppBridge](https://github.com/lingcang728/ZeppBridge) 的 fork。
 - 权限简化为：读取日期范围、勾选可读数据类别、是否允许 AI 写入履历、是否允许 AI 发布课表。
 - 配置和权限在应用「设置 → 本地 AI（MCP）」里生成和保存。
 
+### 服务器集成
+
+- 内置 ZeppBridge 内核可通过 CLI / Docker 服务向 **SparkyFitness** 提供只读记录。SparkyFitness 从 v1.13.0 起以实验性功能提供该集成，详见[连接指南](docs/guides/sparkyfitness.zh-CN.md)。
+
 ### 桌面端
 
 - 窗口尺寸与位置记忆、关闭到托盘、托盘菜单、运行期间每 6 小时后台增量同步。
