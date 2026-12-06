@@ -4,17 +4,24 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:pacebridge/data/ai_client.dart';
+import 'package:pacebridge/data/ai_prompts.dart';
+import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/bridge.dart';
 import 'package:pacebridge/data/format.dart';
+import 'package:pacebridge/data/morning_guidance.dart';
+import 'package:pacebridge/data/running_review.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/data/races.dart';
+import 'package:pacebridge/data/workout_display.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 可以交给 AI 的数据类别。默认只开与训练直接相关的几项。
 enum AiScope {
   workouts('workouts'),
+  heartRate('heart_rate'),
   load('load'),
+  recovery('recovery'),
   performance('performance'),
   plan('plan'),
   races('races'),
@@ -58,7 +65,8 @@ enum AiExpert {
   };
 }
 
-const String _commonRules = '''
+const String _commonRules =
+    '''
 你是「智跑」手机应用里的 AI 教练。用户把 Zepp / Amazfit 的训练数据同步到了本机，
 下面会给你一份用户明确授权过的数据快照。
 
@@ -68,13 +76,14 @@ const String _commonRules = '''
 - 回答要具体、可执行，先给结论，再给理由；避免堆砌术语。
 - 不要声称你能直接操作手表或云端；需要改课表时，由用户确认后由应用推送。
 - 涉及伤病、疼痛、胸闷等健康问题时，提醒用户就医，不要给诊断。
+$runningEvidenceRules
 ''';
 
 const String _coachPrompt =
     '''
 $_commonRules
 你的角色是「训练教练」，负责评估训练状态：
-- 结合训练负荷、体能/疲劳/状况、恢复分和最近训练，判断用户当前是偏疲劳、维持还是可以加量。
+- 先说明短期负荷相对长期负荷的变化，再检查个人恢复信号和主观感受。证据一致时给训练建议，信号冲突或缺失时给核对点。
 - 指出最近 1–2 周值得注意的信号（负荷突增、连续高强度、恢复变差、配速与心率不匹配等）。
 - 给出本周剩余几天怎么练的具体建议（强度、时长、休息），并说明判断依据。
 - 用户没有要求时不要输出课表 JSON；如果要排课，提示切换到「课表设计师」。
@@ -86,7 +95,8 @@ $_commonRules
 你的角色是「课表设计师」，负责生成可以直接推到 Zepp 手表的训练计划。
 
 排课要求：
-- 先根据用户目标和最近训练确定周跑量、强度分布（轻松跑为主，每周 1 次质量课，赛前减量）。
+- 根据近四周实际完成频率、跑量、最长跑和恢复情况安排周量；当训练史不足时，优先维持已证实可承受的量，等用户补充背景后再加量。
+- 丹尼尔斯用于选课型和训练配速，当前能力与目标马配分开。汉森用于组织周内轻松跑、专项与长跑；训练日不足时优先一节关键课，不集中补课或连排质量日。
 - 一次给出从今天起 4 周（28 天）的安排；休息日不写训练。
 - 每天最多一条训练；同一天不要安排两条。
 - 训练名称不超过 14 个汉字（手表列表会截断），目的（focus）不超过 20 字，要点（description）不超过 1000 字。
@@ -141,8 +151,8 @@ const String _racePrompt =
     '''
 $_commonRules
 你的角色是「比赛策略师」，负责比赛：
-- 结合跑力、各距离最佳成绩和成绩预测，判断目标成绩是否现实，给出目标配速区间。
-- 根据赛事日期安排赛前 2–3 周减量、比赛周安排和比赛日配速策略（分段目标）。
+- 先核对成绩证据是完赛、训练最快分段还是模型。短距离等价推全马时，要同时看近期周量、长跑和马配训练；证据不足时给可调整的策略和核对点。
+- 根据比赛距离、训练周期和近期周量讨论减量，以熟悉强度的少量刺激与降低训练量为主，说明跑量口径和区间来源。
 - 需要说明预测的不确定性，并提醒天气、赛道和补给的影响。
 - 需要课表时说明可以切换到「课表设计师」生成具体训练。
 ''';
@@ -153,20 +163,28 @@ class AiSettings {
     required this.baseUrl,
     required this.model,
     required this.hasKey,
+    required this.enabled,
     required this.scopes,
     required this.expert,
     required this.lookbackDays,
     required this.goal,
     required this.custom,
+    required this.autoAnalyzeWorkouts,
+    required this.weeklySummaryEnabled,
+    required this.workoutReviewPrompt,
+    required this.weeklySummaryPrompt,
   });
 
   const AiSettings.defaults()
     : baseUrl = 'https://api.openai.com/v1',
       model = 'gpt-4o-mini',
       hasKey = false,
+      enabled = true,
       scopes = const {
         AiScope.workouts,
+        AiScope.heartRate,
         AiScope.load,
+        AiScope.recovery,
         AiScope.performance,
         AiScope.plan,
         AiScope.goal,
@@ -174,11 +192,16 @@ class AiSettings {
       expert = AiExpert.coach,
       lookbackDays = 28,
       goal = '',
-      custom = const {};
+      custom = const {},
+      autoAnalyzeWorkouts = true,
+      weeklySummaryEnabled = true,
+      workoutReviewPrompt = defaultWorkoutReviewPrompt,
+      weeklySummaryPrompt = defaultWeeklySummaryPrompt;
 
   final String baseUrl;
   final String model;
   final bool hasKey;
+  final bool enabled;
   final Set<AiScope> scopes;
   final AiExpert expert;
   final int lookbackDays;
@@ -186,9 +209,13 @@ class AiSettings {
 
   /// 每位专家追加的自定义指令。
   final Map<AiExpert, String> custom;
+  final bool autoAnalyzeWorkouts;
+  final bool weeklySummaryEnabled;
+  final String workoutReviewPrompt;
+  final String weeklySummaryPrompt;
 
   bool get ready =>
-      hasKey && baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
+      enabled && hasKey && baseUrl.trim().isNotEmpty && model.trim().isNotEmpty;
 
   String customFor(AiExpert expert) => custom[expert]?.trim() ?? '';
 
@@ -196,21 +223,31 @@ class AiSettings {
     String? baseUrl,
     String? model,
     bool? hasKey,
+    bool? enabled,
     Set<AiScope>? scopes,
     AiExpert? expert,
     int? lookbackDays,
     String? goal,
     Map<AiExpert, String>? custom,
+    bool? autoAnalyzeWorkouts,
+    bool? weeklySummaryEnabled,
+    String? workoutReviewPrompt,
+    String? weeklySummaryPrompt,
   }) {
     return AiSettings(
       baseUrl: baseUrl ?? this.baseUrl,
       model: model ?? this.model,
       hasKey: hasKey ?? this.hasKey,
+      enabled: enabled ?? this.enabled,
       scopes: scopes ?? this.scopes,
       expert: expert ?? this.expert,
       lookbackDays: lookbackDays ?? this.lookbackDays,
       goal: goal ?? this.goal,
       custom: custom ?? this.custom,
+      autoAnalyzeWorkouts: autoAnalyzeWorkouts ?? this.autoAnalyzeWorkouts,
+      weeklySummaryEnabled: weeklySummaryEnabled ?? this.weeklySummaryEnabled,
+      workoutReviewPrompt: workoutReviewPrompt ?? this.workoutReviewPrompt,
+      weeklySummaryPrompt: weeklySummaryPrompt ?? this.weeklySummaryPrompt,
     );
   }
 }
@@ -218,11 +255,17 @@ class AiSettings {
 class AiSettingsStore {
   static const _baseUrlKey = 'ai_base_url_v1';
   static const _modelKey = 'ai_model_v1';
+  static const _enabledKey = 'ai_enabled_v1';
   static const _scopesKey = 'ai_scopes_v1';
+  static const _scopesVersionKey = 'ai_scopes_version_v1';
   static const _expertKey = 'ai_expert_v1';
   static const _lookbackKey = 'ai_lookback_days_v1';
   static const _goalKey = 'ai_goal_v1';
   static const _customPrefix = 'ai_custom_v1_';
+  static const _autoAnalyzeKey = 'ai_auto_analyze_workouts_v1';
+  static const _weeklySummaryKey = 'ai_weekly_summary_v1';
+  static const _workoutReviewPromptKey = 'ai_workout_review_prompt_v1';
+  static const _weeklySummaryPromptKey = 'ai_weekly_summary_prompt_v1';
   static const _apiKeyKey = 'ai_api_key_v1';
 
   static const _secure = FlutterSecureStorage();
@@ -232,17 +275,25 @@ class AiSettingsStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       final storedScopes = prefs.getStringList(_scopesKey);
+      final scopesVersion = prefs.getInt(_scopesVersionKey) ?? 1;
       final scopes = <AiScope>{};
       if (storedScopes != null) {
         for (final item in storedScopes) {
           final scope = AiScope.fromWire(item);
           if (scope != null) scopes.add(scope);
         }
+        // 旧版本把心率和恢复分别并入训练记录与负荷；仅首次迁移时保持原有授权，
+        // 用户之后单独关闭的选项不会被重新打开。
+        if (scopesVersion < 2) {
+          if (scopes.contains(AiScope.workouts)) scopes.add(AiScope.heartRate);
+          if (scopes.contains(AiScope.load)) scopes.add(AiScope.recovery);
+        }
       }
       settings = AiSettings(
         baseUrl: prefs.getString(_baseUrlKey) ?? settings.baseUrl,
         model: prefs.getString(_modelKey) ?? settings.model,
         hasKey: false,
+        enabled: prefs.getBool(_enabledKey) ?? settings.enabled,
         scopes: storedScopes == null ? settings.scopes : scopes,
         expert: AiExpert.fromWire(prefs.getString(_expertKey)),
         lookbackDays: prefs.getInt(_lookbackKey) ?? settings.lookbackDays,
@@ -253,6 +304,16 @@ class AiSettingsStore {
                 .isNotEmpty)
               expert: prefs.getString('$_customPrefix${expert.wire}')!,
         },
+        autoAnalyzeWorkouts:
+            prefs.getBool(_autoAnalyzeKey) ?? settings.autoAnalyzeWorkouts,
+        weeklySummaryEnabled:
+            prefs.getBool(_weeklySummaryKey) ?? settings.weeklySummaryEnabled,
+        workoutReviewPrompt:
+            prefs.getString(_workoutReviewPromptKey) ??
+            settings.workoutReviewPrompt,
+        weeklySummaryPrompt:
+            prefs.getString(_weeklySummaryPromptKey) ??
+            settings.weeklySummaryPrompt,
       );
     } catch (_) {
       // 插件不可用（widget test）时退回默认值。
@@ -283,10 +344,12 @@ class AiSettingsStore {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_baseUrlKey, settings.baseUrl.trim());
       await prefs.setString(_modelKey, settings.model.trim());
+      await prefs.setBool(_enabledKey, settings.enabled);
       await prefs.setStringList(
         _scopesKey,
         [for (final scope in settings.scopes) scope.wire]..sort(),
       );
+      await prefs.setInt(_scopesVersionKey, 2);
       await prefs.setString(_expertKey, settings.expert.wire);
       await prefs.setInt(_lookbackKey, settings.lookbackDays);
       await prefs.setString(_goalKey, settings.goal.trim());
@@ -296,6 +359,16 @@ class AiSettingsStore {
           settings.customFor(expert),
         );
       }
+      await prefs.setBool(_autoAnalyzeKey, settings.autoAnalyzeWorkouts);
+      await prefs.setBool(_weeklySummaryKey, settings.weeklySummaryEnabled);
+      await prefs.setString(
+        _workoutReviewPromptKey,
+        settings.workoutReviewPrompt,
+      );
+      await prefs.setString(
+        _weeklySummaryPromptKey,
+        settings.weeklySummaryPrompt,
+      );
     } catch (_) {}
   }
 
@@ -343,6 +416,100 @@ class AiSettingsNotifier extends AsyncNotifier<AiSettings> {
   Future<String?> readKey() => _store.readKey();
 }
 
+int aiLookbackDays(AiSettings settings) => settings.lookbackDays.clamp(7, 60);
+
+List<rust.WorkoutSummaryDto> filterAiWorkouts(
+  List<rust.WorkoutSummaryDto> workouts, {
+  required DateTime end,
+  required int days,
+  bool runningOnly = false,
+}) {
+  final endDay = dateOnly(end);
+  final startDay = endDay.subtract(Duration(days: days - 1));
+  return workouts.where((workout) {
+    if (runningOnly && !isRunningWorkoutType(workout.workoutType)) {
+      return false;
+    }
+    final day = dateOnly(
+      DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs),
+    );
+    return !day.isBefore(startDay) && !day.isAfter(endDay);
+  }).toList();
+}
+
+String buildAiTrainingGoal(AiSettings settings) {
+  if (!settings.scopes.contains(AiScope.goal)) return '';
+  return settings.goal.trim();
+}
+
+String buildAuthorizedRunningEvidence(String payload, AiSettings settings) {
+  if (!settings.scopes.contains(AiScope.workouts)) return '';
+  return buildRunningEvidence(
+    payload,
+    includePerformance: settings.scopes.contains(AiScope.performance),
+    includeLoad: settings.scopes.contains(AiScope.load),
+    includeHeartRate: settings.scopes.contains(AiScope.heartRate),
+  );
+}
+
+String buildAuthorizedMorningEvidence(
+  MorningGuidance data,
+  AiSettings settings,
+) {
+  final scopes = settings.scopes;
+  final parts = <String>[];
+  String explain(String title, MorningSignal signal, String unit) =>
+      '$title：今日 ${formatDecimal(signal.value)} $unit，'
+      '前 28 天基线 ${formatDecimal(signal.baseline)}（${signal.baselineNights} 个样本），'
+      '此前 7 天中位数 ${formatDecimal(signal.lastWeekMedian)}；'
+      '今日偏离 ${signal.outsideUsualToday ?? '--'}，近周偏离 ${signal.outsideUsualLastWeek ?? '--'}。';
+  if (scopes.contains(AiScope.recovery)) {
+    parts.add('夜间睡眠最近数据日期：${data.latestSleepDate ?? '--'}（按醒来日期）。');
+    parts.add(explain('主睡眠', data.sleep, 'min'));
+    if (data.shortSleep) parts.add('昨夜主睡眠少于 6 小时。');
+    parts.add(explain('清醒时长', data.awake, 'min'));
+    if (scopes.contains(AiScope.heartRate)) {
+      parts.add(explain('睡眠 HRV', data.hrv, 'ms'));
+      parts.add(explain('静息心率 ${data.restingHrSource}', data.restingHr, 'bpm'));
+    }
+  }
+  final load = data.load;
+  if (scopes.contains(AiScope.load) && load != null) {
+    parts.add(
+      '截至 ${load.date} 的长期负荷 ${formatDecimal(load.longTerm)}、短期疲劳负荷 '
+      '${formatDecimal(load.shortTerm)}；长期负荷 7 天变化 ${formatDecimal(load.change7d)}；'
+      '负荷时效 ${load.fresh ? '可用于今日参考' : '历史资料'}。',
+    );
+  }
+  final power = data.power;
+  if (scopes.contains(AiScope.performance) && power != null) {
+    parts.add(
+      '截至 ${power.date} 的心率跑力 ${formatDecimal(power.value)}，'
+      '7 天变化 ${formatDecimal(power.change7d)}，最近有效努力 ${power.latestEffortDate ?? '--'}。',
+    );
+  }
+  if (scopes.contains(AiScope.workouts)) {
+    parts.add('今日已记录训练 ${data.completedWorkouts} 次。');
+  }
+  if (scopes.containsAll({
+    AiScope.workouts,
+    AiScope.load,
+    AiScope.performance,
+    AiScope.recovery,
+    AiScope.heartRate,
+  })) {
+    final action = switch (data.action) {
+      MorningAction.insufficient => '证据不足',
+      MorningAction.easeOff => '优先轻松或休息',
+      MorningAction.checkWarmup => '先热身复核，保留减量选项',
+      MorningAction.followPlan => '可按原计划起跑',
+      MorningAction.reviewCompleted => '今日已有训练记录，优先复盘',
+    };
+    parts.add('本机建议：$action。');
+  }
+  return parts.join('\n');
+}
+
 // ---------------------------------------------------------------------------
 // 授权数据 —— 每次提问时现做一份快照
 // ---------------------------------------------------------------------------
@@ -351,47 +518,53 @@ class AiSettingsNotifier extends AsyncNotifier<AiSettings> {
 Future<String> buildAiContext(Ref ref, AiSettings settings) async {
   final parts = <String>[];
   final today = dateOnly(DateTime.now());
+  final lookback = aiLookbackDays(settings);
 
   if (settings.scopes.contains(AiScope.workouts)) {
     final workouts =
-        bridgeCall(
-          () => rust.recentWorkouts(limit: settings.lookbackDays.clamp(7, 60)),
-        ) ??
+        bridgeCall(() => rust.recentWorkouts(limit: 60)) ??
         const <rust.WorkoutSummaryDto>[];
-    if (workouts.isNotEmpty) {
+    final recent = filterAiWorkouts(workouts, end: today, days: lookback);
+    if (recent.isNotEmpty) {
       parts.add('## 最近训练记录（最新在前）');
-      for (final workout in workouts) {
-        parts.add(_workoutLine(workout));
+      for (final workout in recent) {
+        parts.add(
+          buildWorkoutContextLine(
+            workout,
+            includeHeartRate: settings.scopes.contains(AiScope.heartRate),
+            includeLoad: settings.scopes.contains(AiScope.load),
+            includePower: settings.scopes.contains(AiScope.performance),
+          ),
+        );
       }
+    }
+    try {
+      final start = DateTime(today.year, today.month, today.day - lookback + 1);
+      final payload = await rust.runningReviewJson(
+        from: formatIsoDate(start),
+        to: formatIsoDate(today),
+      );
+      parts.add('## 跑步强度与稳定性（近 $lookback 天）');
+      parts.add(buildAuthorizedRunningEvidence(payload, settings));
+    } catch (_) {
+      // The context remains usable when this optional section cannot load.
     }
   }
 
   if (settings.scopes.contains(AiScope.load)) {
-    final summary = bridgeCall(
-      () => rust.metricSummary(windowDays: settings.lookbackDays),
-    );
+    final summary = bridgeCall(() => rust.metricSummary(windowDays: lookback));
     if (summary != null) {
-      parts.add('## 负荷与恢复（近 ${summary.windowDays} 天）');
+      parts.add('## 训练负荷与状态（近 ${summary.windowDays} 天）');
       parts.add(
         [
-          if (summary.currentPower != null)
-            '跑力 ${formatDecimal(summary.currentPower)}'
-          else
-            '跑力 --',
-          if (summary.previousPower != null)
-            '上期跑力 ${formatDecimal(summary.previousPower)}',
-          '距离 ${formatKilometers(summary.distanceMeters)} km',
-          '平均配速 ${formatPace(summary.avgPaceSecPerKm)}/km',
           if (summary.trainingLoad != null)
             '训练负荷 ${formatDecimal(summary.trainingLoad)}',
-          if (summary.recoveryRatio != null)
-            '恢复比例 ${formatPercent(summary.recoveryRatio)}',
           '训练 ${summary.workouts} 次',
         ].join(' · '),
       );
     }
     final states =
-        bridgeCall(() => rust.loadState(windowDays: settings.lookbackDays)) ??
+        bridgeCall(() => rust.loadState(windowDays: lookback)) ??
         const <rust.LoadStatePointDto>[];
     if (states.isNotEmpty) {
       parts.add('## 体能 / 疲劳 / 状况（最近 14 天）');
@@ -402,14 +575,52 @@ Future<String> buildAiContext(Ref ref, AiSettings settings) async {
         );
       }
     }
+  }
+
+  if (settings.scopes.contains(AiScope.performance)) {
     final zones = bridgeCall(() => rust.trainingZones());
     if (zones != null && zones.zones.isNotEmpty) {
-      parts.add('## 训练配速区间（当前跑力 ${formatDecimal(zones.power)}）');
+      parts.add(
+        '## 训练配速区间（参考值 ${formatDecimal(zones.power)} · 来源 ${zones.source}）',
+      );
       for (final zone in zones.zones) {
         parts.add(
           '- ${zone.key} · ${formatPace(zone.fastSecKm)}–'
           '${formatPace(zone.slowSecKm)}/km',
         );
+      }
+    }
+  }
+
+  if (settings.scopes.contains(AiScope.recovery)) {
+    rust.SleepSummaryDto? sleep;
+    List<rust.RecoveryDayDto> recoveryDays = const [];
+    try {
+      sleep = await ref.read(sleepSummaryProvider(lookback).future);
+    } catch (_) {}
+    try {
+      recoveryDays = await ref.read(recoveryDaysProvider(lookback).future);
+    } catch (_) {}
+    if (sleep != null || recoveryDays.isNotEmpty) {
+      parts.add('## 睡眠与恢复（近 $lookback 天）');
+      if (sleep != null) {
+        parts.add(
+          [
+            '睡眠晚数 ${sleep.nights}',
+            '平均睡眠 ${formatDecimal(sleep.averageDurationMinutes)} 分钟',
+            '平均入睡 ${formatClockMinutes(sleep.averageBedtimeMinutes)}',
+            '平均起床 ${formatClockMinutes(sleep.averageWakeMinutes)}',
+            '规律分 ${formatDecimal(sleep.regularityScore)}',
+          ].join(' · '),
+        );
+      }
+      if (recoveryDays.isNotEmpty) {
+        for (final day in recoveryDays.reversed.take(14).toList().reversed) {
+          parts.add(
+            '- ${day.date} · 恢复分 ${formatDecimal(day.recoveryScore)} · '
+            '恢复接近个人基线 ${day.fullyRecovered == null ? '--' : day.fullyRecovered!}',
+          );
+        }
       }
     }
   }
@@ -464,17 +675,45 @@ Future<String> buildAiContext(Ref ref, AiSettings settings) async {
     }
   }
 
-  if (settings.scopes.contains(AiScope.goal) &&
-      settings.goal.trim().isNotEmpty) {
+  if (settings.scopes.any(
+    const {
+      AiScope.recovery,
+      AiScope.workouts,
+      AiScope.load,
+      AiScope.performance,
+    }.contains,
+  )) {
+    try {
+      var morning = await ref.read(morningGuidanceProvider.future);
+      if (morning.date != formatIsoDate(today)) {
+        morning = MorningGuidance.decode(await rust.morningGuidanceJson());
+      }
+      final evidence = buildAuthorizedMorningEvidence(morning, settings);
+      if (evidence.isNotEmpty) {
+        parts.add('## ${morning.date} 晨间数据与过去训练');
+        parts.add(evidence);
+      }
+    } catch (_) {
+      // Other context remains available when the morning data cannot load.
+    }
+  }
+
+  final goal = buildAiTrainingGoal(settings);
+  if (goal.isNotEmpty) {
     parts.add('## 用户的目标与偏好');
-    parts.add(settings.goal.trim());
+    parts.add(goal);
   }
 
   if (parts.isEmpty) return '';
   return '今天是 ${formatIsoDate(today)}。\n\n${parts.join('\n')}';
 }
 
-String _workoutLine(rust.WorkoutSummaryDto workout) {
+String buildWorkoutContextLine(
+  rust.WorkoutSummaryDto workout, {
+  required bool includeHeartRate,
+  required bool includeLoad,
+  required bool includePower,
+}) {
   final date = formatIsoDate(
     DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs.toInt()),
   );
@@ -486,11 +725,13 @@ String _workoutLine(rust.WorkoutSummaryDto workout) {
   if (workout.avgPaceSecPerKm != null) {
     parts.add('配速 ${formatPace(workout.avgPaceSecPerKm)}/km');
   }
-  if (workout.avgHr != null) parts.add('心率 ${workout.avgHr}');
-  if (workout.trainingLoad != null) {
+  if (includeHeartRate && workout.avgHr != null) {
+    parts.add('心率 ${workout.avgHr}');
+  }
+  if (includeLoad && workout.trainingLoad != null) {
     parts.add('负荷 ${formatDecimal(workout.trainingLoad)}');
   }
-  if (workout.instantPower != null) {
+  if (includePower && workout.instantPower != null) {
     parts.add('即时跑力 ${formatDecimal(workout.instantPower)}');
   }
   parts.add('id=${workout.workoutId}');

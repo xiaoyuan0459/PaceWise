@@ -68,6 +68,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecordEffortDto dco_decode_box_autoadd_record_effort_dto(dynamic raw);
 
   @protected
+  SleepSummaryDto dco_decode_box_autoadd_sleep_summary_dto(dynamic raw);
+
+  @protected
+  ThresholdReadingDto dco_decode_box_autoadd_threshold_reading_dto(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -84,6 +90,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  LactateThresholdDto dco_decode_lactate_threshold_dto(dynamic raw);
 
   @protected
   List<HeartRateZoneDto> dco_decode_list_heart_rate_zone_dto(dynamic raw);
@@ -119,6 +128,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RoutePointDto> dco_decode_list_route_point_dto(dynamic raw);
+
+  @protected
+  List<SleepSummaryDayDto> dco_decode_list_sleep_summary_day_dto(dynamic raw);
 
   @protected
   List<SyncChannelSummaryDto> dco_decode_list_sync_channel_summary_dto(
@@ -185,6 +197,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RecordEffortDto? dco_decode_opt_box_autoadd_record_effort_dto(dynamic raw);
 
   @protected
+  SleepSummaryDto? dco_decode_opt_box_autoadd_sleep_summary_dto(dynamic raw);
+
+  @protected
+  ThresholdReadingDto? dco_decode_opt_box_autoadd_threshold_reading_dto(
+    dynamic raw,
+  );
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -221,6 +241,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoutePointDto dco_decode_route_point_dto(dynamic raw);
 
   @protected
+  SleepSummaryDayDto dco_decode_sleep_summary_day_dto(dynamic raw);
+
+  @protected
+  SleepSummaryDto dco_decode_sleep_summary_dto(dynamic raw);
+
+  @protected
   SyncAllSummaryDto dco_decode_sync_all_summary_dto(dynamic raw);
 
   @protected
@@ -237,6 +263,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TechnicalZoneStatsDto dco_decode_technical_zone_stats_dto(dynamic raw);
+
+  @protected
+  ThresholdReadingDto dco_decode_threshold_reading_dto(dynamic raw);
 
   @protected
   TrainingPaceZoneDto dco_decode_training_pace_zone_dto(dynamic raw);
@@ -258,6 +287,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  WeeklyTrainingDataDto dco_decode_weekly_training_data_dto(dynamic raw);
 
   @protected
   WorkoutDetailDto dco_decode_workout_detail_dto(dynamic raw);
@@ -320,6 +352,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SleepSummaryDto sse_decode_box_autoadd_sleep_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThresholdReadingDto sse_decode_box_autoadd_threshold_reading_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -338,6 +380,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  LactateThresholdDto sse_decode_lactate_threshold_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<HeartRateZoneDto> sse_decode_list_heart_rate_zone_dto(
@@ -387,6 +434,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<RoutePointDto> sse_decode_list_route_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SleepSummaryDayDto> sse_decode_list_sleep_summary_day_dto(
     SseDeserializer deserializer,
   );
 
@@ -467,6 +519,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SleepSummaryDto? sse_decode_opt_box_autoadd_sleep_summary_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ThresholdReadingDto? sse_decode_opt_box_autoadd_threshold_reading_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -515,6 +577,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RoutePointDto sse_decode_route_point_dto(SseDeserializer deserializer);
 
   @protected
+  SleepSummaryDayDto sse_decode_sleep_summary_day_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SleepSummaryDto sse_decode_sleep_summary_dto(SseDeserializer deserializer);
+
+  @protected
   SyncAllSummaryDto sse_decode_sync_all_summary_dto(
     SseDeserializer deserializer,
   );
@@ -545,6 +615,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ThresholdReadingDto sse_decode_threshold_reading_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TrainingPaceZoneDto sse_decode_training_pace_zone_dto(
     SseDeserializer deserializer,
   );
@@ -566,6 +641,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  WeeklyTrainingDataDto sse_decode_weekly_training_data_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WorkoutDetailDto sse_decode_workout_detail_dto(SseDeserializer deserializer);
@@ -641,6 +721,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_sleep_summary_dto(
+    SleepSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_threshold_reading_dto(
+    ThresholdReadingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -663,6 +755,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lactate_threshold_dto(
+    LactateThresholdDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_heart_rate_zone_dto(
@@ -727,6 +825,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_route_point_dto(
     List<RoutePointDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sleep_summary_day_dto(
+    List<SleepSummaryDayDto> self,
     SseSerializer serializer,
   );
 
@@ -824,6 +928,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_sleep_summary_dto(
+    SleepSummaryDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_threshold_reading_dto(
+    ThresholdReadingDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -890,6 +1006,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_route_point_dto(RoutePointDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_sleep_summary_day_dto(
+    SleepSummaryDayDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sleep_summary_dto(
+    SleepSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_sync_all_summary_dto(
     SyncAllSummaryDto self,
     SseSerializer serializer,
@@ -926,6 +1054,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_threshold_reading_dto(
+    ThresholdReadingDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_training_pace_zone_dto(
     TrainingPaceZoneDto self,
     SseSerializer serializer,
@@ -951,6 +1085,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_weekly_training_data_dto(
+    WeeklyTrainingDataDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_workout_detail_dto(

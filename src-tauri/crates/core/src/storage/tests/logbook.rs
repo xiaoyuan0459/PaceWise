@@ -27,6 +27,33 @@ fn workout(
     db.insert_workout(&w).unwrap();
 }
 
+fn insert_splits(db: &Database, workout_id: &str, splits: &[(f64, i64, bool)]) {
+    let mut offset = 0;
+    for (index, (meters, seconds, partial)) in splits.iter().enumerate() {
+        let start = DateTime::from_timestamp(1_775_000_000 + offset, 0).unwrap();
+        let end = DateTime::from_timestamp(1_775_000_000 + offset + *seconds, 0).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO workout_splits
+                    (workout_id, split_index, start_time, end_time, distance_m,
+                     duration_seconds, pace_min_per_km, partial)
+                 VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                rusqlite::params![
+                    workout_id,
+                    index as i64 + 1,
+                    start.to_rfc3339(),
+                    end.to_rfc3339(),
+                    meters,
+                    seconds,
+                    *seconds as f64 / (*meters / 1000.0) / 60.0,
+                    *partial as i64,
+                ],
+            )
+            .unwrap();
+        offset += *seconds;
+    }
+}
+
 fn shoe(name: &str, sport: &str, default: bool, gear: Option<&str>) -> ShoeInput {
     ShoeInput {
         id: None,
@@ -255,8 +282,9 @@ fn fastest_span_never_reports_less_distance_than_asked() {
         points.push((t, d));
         d += if (1000..1500).contains(&t) { 5.0 } else { 4.0 };
     }
-    // 1000 m 最快：全在快段里 200 秒。
+    // 1000 m 最快：全在快段里 200 秒；1.6K 同样复用逐点滑动窗口。
     assert_eq!(fastest_span(&points, 1000.0), Some(200));
+    assert_eq!(fastest_span(&points, 1600.0), Some(320));
     // 距离倒退会切断窗口：后半截从 0 重新累计，跨不过去。
     let mut reset = points[..300].to_vec();
     reset.extend((0..300).map(|t| (300 + t, t as f64 * 4.0)));
@@ -330,6 +358,87 @@ fn personal_records_prefer_race_results_and_drop_impossible_paces() {
         "比赛认到的那次运动不重复列"
     );
     assert!(row("half").best.is_none());
+}
+
+#[test]
+fn personal_records_cover_1_6k_and_3k_without_inventing_1_6k_splits() {
+    let db = Database::in_memory().unwrap();
+    workout(&db, "threshold", "run", (2026, 4, 1), 1.584, None);
+    workout(&db, "one-point-six", "run", (2026, 4, 2), 1.62, None);
+    workout(&db, "three", "run", (2026, 4, 3), 3.0, None);
+    workout(&db, "broken-three", "run", (2026, 4, 4), 3.2, None);
+    insert_splits(
+        &db,
+        "three",
+        &[
+            (1000.0, 300, false),
+            (1000.0, 290, false),
+            (1000.0, 310, false),
+        ],
+    );
+    insert_splits(
+        &db,
+        "broken-three",
+        &[
+            (1000.0, 300, false),
+            (1000.0, 290, false),
+            (200.0, 60, true),
+        ],
+    );
+
+    let records = db.personal_records().unwrap();
+    assert_eq!(records.runs_scanned, 4, "1584 m 是 1.6K 的 99% 扫描门槛");
+    let row = |key: &str| {
+        records
+            .records
+            .iter()
+            .find(|record| record.key == key)
+            .unwrap()
+            .clone()
+    };
+    let one_point_six = row("1.6k").best.unwrap();
+    assert_eq!(
+        (one_point_six.seconds, one_point_six.method),
+        (534, "whole")
+    );
+    assert!(
+        row("1.6k")
+            .runners_up
+            .iter()
+            .all(|effort| effort.workout_id.as_deref() != Some("three")),
+        "1.6K 不能把 1K 分段拼成 1.6K"
+    );
+    let three = row("3k").best.unwrap();
+    assert_eq!((three.seconds, three.method), (900, "splits"));
+    assert!(row("3k").runners_up.is_empty());
+
+    db.save_race(&RaceInput {
+        id: None,
+        name: "Road 1600".into(),
+        race_date: "2026-04-02".into(),
+        sport: "running".into(),
+        distance_m: Some(1600.0),
+        goal_seconds: None,
+        priority: "a".into(),
+        result_seconds: Some(400),
+        workout_id: Some("one-point-six".into()),
+        notes: String::new(),
+    })
+    .unwrap();
+    let records = db.personal_records().unwrap();
+    let one_point_six = records
+        .records
+        .iter()
+        .find(|record| record.key == "1.6k")
+        .unwrap();
+    assert_eq!(
+        (
+            one_point_six.best.as_ref().unwrap().seconds,
+            one_point_six.best.as_ref().unwrap().method,
+        ),
+        (400, "race")
+    );
+    assert!(one_point_six.runners_up.is_empty());
 }
 
 #[test]

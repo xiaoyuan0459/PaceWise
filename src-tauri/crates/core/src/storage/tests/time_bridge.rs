@@ -202,6 +202,191 @@ fn exchange_rename_and_delete_touch_only_that_row() {
 }
 
 #[test]
+fn workout_quality_and_plan_review_use_delivered_plan_and_real_workout() {
+    let db = Database::in_memory().unwrap();
+    sent(&db);
+    let mut workout = workout_with_type(None, "running", "verified");
+    workout.workout_id = "run".into();
+    workout.start_time = Local
+        .with_ymd_and_hms(2026, 10, 3, 7, 0, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    workout.end_time = workout.start_time + Duration::minutes(27);
+    workout.moving_seconds = Some(27 * 60);
+    workout.distance_meters = Some(5_000.0);
+    workout.avg_hr = Some(130);
+    workout.training_load = Some(80.0);
+    db.insert_workout(&workout).unwrap();
+
+    db.conn
+        .execute_batch(
+            "INSERT INTO workout_analytics(workout_id, analysis_rev, computed_at)
+         VALUES('run', 'test', '2026-10-03');
+         INSERT INTO daily_performance(date, analysis_rev, computed_at)
+         VALUES('2026-10-03', 'test', '2026-10-03');",
+        )
+        .unwrap();
+    let quality = db.workout_quality("run").unwrap().expect("quality");
+    assert_eq!(quality.recovery_score, None);
+    assert!((quality.completion.unwrap() - 0.9).abs() < 1e-9);
+    assert_eq!(quality.completion_basis, Some("duration"));
+    assert_eq!(quality.planned_name.as_deref(), Some("Run"));
+    assert!(quality.quality.score.unwrap() >= 90);
+
+    let review = db
+        .plan_review(day("2026-10-03"), day("2026-10-03"))
+        .unwrap();
+    assert_eq!(review.planned_days, 1);
+    assert_eq!(review.completed_days, 1);
+    assert_eq!(review.missed_days, 0);
+    assert_eq!(review.completion_rate, Some(100.0));
+    assert!(review.score.unwrap() >= 90);
+    assert_eq!(review.days[0].verdict, "done");
+    assert!(review.days[0].quality_score.is_some());
+}
+
+#[test]
+fn plan_review_compares_duration_and_distance_as_per_session_ratios() {
+    let db = Database::in_memory().unwrap();
+    let mut plan = serde_json::to_value(document()).unwrap();
+    plan["workouts"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "date": "2026-10-04", "sport": "running", "name": "Distance run",
+            "focus": "Base", "description": "Easy",
+            "steps": [{"kind": "active", "duration": "5km", "target": "pace 5:00-5:30"}]
+        }));
+    let id = db
+        .save_plan_draft(DraftOrigin::User, &serde_json::from_value(plan).unwrap())
+        .unwrap();
+    let Prepared::Send { sends, .. } = db
+        .prepare_plan_publish(&PublishRequest::Draft { id }, day("2026-10-02"), false)
+        .unwrap()
+    else {
+        panic!("expected a plan to publish");
+    };
+    for send in sends {
+        db.finish_plan_publish(send.publish_id, &SendOutcome::Delivered)
+            .unwrap();
+    }
+
+    for (id, day_of_month, minutes, meters) in [("short", 3, 5, 1_000.0), ("full", 4, 26, 5_000.0)]
+    {
+        let mut workout = workout_with_type(None, "running", "verified");
+        workout.workout_id = id.into();
+        workout.start_time = Local
+            .with_ymd_and_hms(2026, 10, day_of_month, 7, 0, 0)
+            .unwrap()
+            .with_timezone(&Utc);
+        workout.end_time = workout.start_time + Duration::minutes(minutes);
+        workout.moving_seconds = Some(minutes * 60);
+        workout.distance_meters = Some(meters);
+        db.insert_workout(&workout).unwrap();
+    }
+    let review = db
+        .plan_review(day("2026-10-03"), day("2026-10-04"))
+        .unwrap();
+    assert_eq!(review.completed_days, 1);
+    assert_eq!(review.partial_days, 1);
+    assert_eq!(review.missed_days, 0);
+    assert_eq!(review.completion_rate, Some(50.0));
+    assert!((review.volume_completion.unwrap() - 58.333_333).abs() < 0.001);
+}
+
+#[test]
+fn tempo_quality_ignores_warmup_and_cooldown_splits() {
+    let db = Database::in_memory().unwrap();
+    let document: PlanDocument = serde_json::from_value(serde_json::json!({
+        "from": "2026-10-02",
+        "to": "2026-10-08",
+        "workouts": [{
+            "date": "2026-10-03",
+            "sport": "running",
+            "name": "Tempo",
+            "focus": "Threshold",
+            "description": "Warm up, steady main set, cool down",
+            "steps": [
+                {"kind": "warmup", "duration": "10min"},
+                {"kind": "active", "duration": "20min"},
+                {"kind": "cooldown", "duration": "5min"}
+            ]
+        }]
+    }))
+    .unwrap();
+    let draft = db.save_plan_draft(DraftOrigin::User, &document).unwrap();
+    let Prepared::Send { sends, .. } = db
+        .prepare_plan_publish(
+            &PublishRequest::Draft { id: draft },
+            day("2026-10-02"),
+            false,
+        )
+        .unwrap()
+    else {
+        panic!("plan should be publishable");
+    };
+    for send in sends {
+        db.finish_plan_publish(send.publish_id, &SendOutcome::Delivered)
+            .unwrap();
+    }
+
+    let mut workout = workout_with_type(None, "running", "verified");
+    workout.workout_id = "tempo".into();
+    workout.start_time = Local
+        .with_ymd_and_hms(2026, 10, 3, 7, 0, 0)
+        .unwrap()
+        .with_timezone(&Utc);
+    workout.end_time = workout.start_time + Duration::minutes(35);
+    workout.moving_seconds = Some(35 * 60);
+    workout.distance_meters = Some(7_000.0);
+    workout.avg_hr = Some(145);
+    db.insert_workout(&workout).unwrap();
+    for (index, pace) in [360.0, 330.0, 300.0, 300.0, 300.0, 300.0, 360.0]
+        .into_iter()
+        .enumerate()
+    {
+        db.conn
+            .execute(
+                "INSERT INTO workout_splits
+                    (workout_id,split_index,start_time,end_time,distance_m,duration_seconds,pace_min_per_km,partial)
+                 VALUES(?1,?2,'2026-10-03T07:00:00+00:00','2026-10-03T07:05:00+00:00',1000,300,?3,0)",
+                params!["tempo", index as i32 + 1, pace / 60.0],
+            )
+            .unwrap();
+    }
+
+    let quality = db.workout_quality("tempo").unwrap().unwrap();
+    assert_eq!(quality.pace_cv_basis, "main_set");
+    assert_eq!(quality.main_set_splits, 4);
+    assert_eq!(quality.pace_cv, Some(0.0));
+    assert_eq!(
+        quality
+            .split_segments
+            .iter()
+            .map(|segment| segment.segment)
+            .collect::<Vec<_>>(),
+        vec!["warmup", "warmup", "main", "main", "main", "main", "cooldown"]
+    );
+    assert!(quality.quality.score.unwrap() >= 95);
+}
+
+#[test]
+fn plan_review_reports_missed_delivered_sessions_without_inventing_quality() {
+    let db = Database::in_memory().unwrap();
+    sent(&db);
+    let review = db
+        .plan_review(day("2026-10-03"), day("2026-10-03"))
+        .unwrap();
+    assert_eq!(review.planned_days, 1);
+    assert_eq!(review.completed_days, 0);
+    assert_eq!(review.missed_days, 1);
+    assert_eq!(review.completion_rate, Some(0.0));
+    assert_eq!(review.score, Some(0));
+    assert_eq!(review.average_quality, None);
+    assert!(review.insights.contains(&"adherence_low"));
+}
+
+#[test]
 fn mcp_incoming_draft_has_a_local_history_entry_without_invented_export_scope() {
     let db = Database::in_memory().unwrap();
     db.save_plan_draft(DraftOrigin::AiPaste, &document())

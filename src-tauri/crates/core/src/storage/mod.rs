@@ -166,7 +166,9 @@ const SPACE_SAFETY_MARGIN_BYTES: u64 = 200 * 1024 * 1024;
 pub mod analytics;
 pub mod backup;
 pub mod detail_queue;
+pub mod morning_guidance;
 pub mod performance;
+pub mod running_review;
 pub mod workout_edits;
 
 pub mod corrections;
@@ -226,6 +228,7 @@ mod structure_sample;
 pub mod training_context;
 pub(crate) mod training_coverage;
 pub mod training_plan;
+pub mod training_quality;
 mod util;
 pub mod vacuum;
 pub(crate) mod workout_codec;

@@ -2,6 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 
+bool isRunningWorkoutType(String type) =>
+    type == 'run' ||
+    type == 'running' ||
+    type == 'trail_running' ||
+    type == 'trail_run' ||
+    type == 'treadmill';
+
 /// 运动类型在界面上的名字。用户给未知编号起的名字优先。
 String workoutTypeLabel(
   AppLocalizations l10n,

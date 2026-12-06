@@ -22,13 +22,15 @@ PaceWise is a fork of [ZeppBridge](https://github.com/lingcang728/ZeppBridge). T
 - Overview: current running power, distance, average pace, training load, recovery and training trend.
 - Compare: 30 / 90 / 180-day windows with five metrics and previous-period deltas.
 - Performance: performance power, 5K / 10K / half-marathon / marathon predictions, personal records, training pace zones, cadence and stride.
-- Workout detail: splits, heart-rate zones, running form, stable power segments and a GPS map that only loads after explicit confirmation.
+- Workout detail: split pace / heart-rate trends, heart-rate zones, running form, stable power segments and a GPS map that only loads after explicit confirmation.
+- Training quality: an explainable score and suggestions based on completion, pacing stability, heart-rate target, load/recovery and your feedback.
 
 ### Training plans
 
 - Edit workouts by week with warm-up, main set, intervals and cool-down steps.
 - Publish the whole plan to a Zepp watch in rolling 7-day windows.
 - **Clear the cloud plan**: remove every plan ZeppBridge sent from today onward; plans from other sources (such as RQrun) are not affected.
+- **Plan review**: completion, volume, average quality and day-by-day results for the last 28 days, with adjustments for the next block.
 
 ### Local AI (MCP)
 

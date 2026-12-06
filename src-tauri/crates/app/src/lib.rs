@@ -26,8 +26,9 @@ use zeppbridge_core::official::{
     OfficialClient, OfficialStore,
 };
 pub use zeppbridge_core::storage::analytics::{
-    LoadDay, LoadStatePoint, MetricSummary, PeriodBucket, PeriodStats, RecoveryDay, TechnicalStats,
-    TechnicalZoneStats, TrendPoint, WorkoutMonthSummary, WorkoutPower,
+    LactateThreshold, LoadDay, LoadStatePoint, MetricSummary, PeriodBucket, PeriodStats,
+    RecoveryDay, SleepSummary, SleepSummaryDay, TechnicalStats, TechnicalZoneStats,
+    ThresholdReading, TrendPoint, WorkoutMonthSummary, WorkoutPower,
 };
 use zeppbridge_core::storage::configured_accounts;
 pub use zeppbridge_core::storage::logbook::records::{
@@ -100,12 +101,27 @@ fn local_today() -> NaiveDate {
     chrono::Local::now().date_naive()
 }
 
+fn parse_training_date(value: &str) -> Result<NaiveDate, AppError> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .map_err(|_| ZeppBridgeError::ConfigError("日期必须采用 YYYY-MM-DD 格式".into()).into())
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     pub data_dir: String,
     pub schema_version: i64,
     pub analytics_ready: bool,
+}
+
+pub struct WeeklyTrainingData {
+    pub workouts: Vec<Workout>,
+    pub summary: MetricSummary,
+    pub baseline: MetricSummary,
+    pub sleep: Option<SleepSummary>,
+    pub recovery: Vec<RecoveryDay>,
+    pub plan_review_json: Option<String>,
+    pub running_review_json: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -642,9 +658,91 @@ impl AppCore {
         Ok(self.lock().workouts_page(limit, offset)?)
     }
 
+    pub fn workouts_page_between(
+        &self,
+        from: &str,
+        to: &str,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Workout>, AppError> {
+        let (from, to) = (parse_training_date(from)?, parse_training_date(to)?);
+        let limit = usize::try_from(limit).unwrap_or(0).min(50);
+        let offset = usize::try_from(offset).unwrap_or(0);
+        Ok(self.lock().workouts_page_between(from, to, limit, offset)?)
+    }
+
+    pub fn running_review_json(&self, from: &str, to: &str) -> Result<String, AppError> {
+        let (from, to) = (parse_training_date(from)?, parse_training_date(to)?);
+        Ok(serde_json::to_string(
+            &self.lock().running_review(from, to)?,
+        )?)
+    }
+
+    pub fn taper_reference_json(&self) -> Result<String, AppError> {
+        let end = local_today() - chrono::Duration::days(1);
+        Ok(serde_json::to_string(&self.lock().taper_reference(end)?)?)
+    }
+
+    pub fn morning_guidance_json(&self) -> Result<String, AppError> {
+        Ok(serde_json::to_string(
+            &self.lock().morning_guidance(local_today())?,
+        )?)
+    }
+
+    /// Resolve all inputs for a seven-day analysis using the same calendar dates.
+    pub fn weekly_training_data(
+        &self,
+        from: &str,
+        baseline_days: i64,
+        include_recovery: bool,
+        include_plan: bool,
+    ) -> Result<WeeklyTrainingData, AppError> {
+        let from = parse_training_date(from)?;
+        let to = from + chrono::Duration::days(6);
+        let db = self.lock();
+        let workouts = db
+            .workouts_page_between(from, to, usize::MAX, 0)?
+            .into_iter()
+            .filter(|workout| {
+                zeppbridge_core::storage::logbook::RUN_TYPES
+                    .contains(&workout.effective_type.as_str())
+            })
+            .collect();
+        let (sleep, recovery) = if include_recovery {
+            (
+                Some(db.sleep_summary_between(from, to)?),
+                db.recovery_days_between(from, to)?,
+            )
+        } else {
+            (None, Vec::new())
+        };
+        let plan_review_json = if include_plan {
+            Some(serde_json::to_string(&db.plan_review(from, to)?)?)
+        } else {
+            None
+        };
+        Ok(WeeklyTrainingData {
+            workouts,
+            summary: db.running_metric_summary_ending(7, to)?,
+            baseline: db
+                .running_metric_summary_ending(baseline_days, from - chrono::Duration::days(1))?,
+            sleep,
+            recovery,
+            plan_review_json,
+            running_review_json: serde_json::to_string(&db.running_review(from, to)?)?,
+        })
+    }
+
     /// 单条运动详情：汇总字段。
     pub fn workout_detail(&self, workout_id: &str) -> Result<Option<Workout>, AppError> {
         Ok(self.lock().get_workout_detail(workout_id)?)
+    }
+
+    /// 单条训练的可解释质量分。没有足够数据时分数为空。
+    pub fn workout_quality_json(&self, workout_id: &str) -> Result<String, AppError> {
+        Ok(serde_json::to_string(
+            &self.lock().workout_quality(workout_id)?,
+        )?)
     }
 
     /// 单条运动的逐点序列、轨迹和分段。
@@ -708,9 +806,19 @@ impl AppCore {
         Ok(self.lock().workout_months()?)
     }
 
-    /// 按配速区间汇总的步频 / 步幅。
+    /// 按配速区间汇总的跑步技术指标。
     pub fn technical_stats(&self, window_days: i64) -> Result<TechnicalStats, AppError> {
         Ok(self.lock().technical_stats(window_days)?)
+    }
+
+    /// 最近若干天的夜间睡眠摘要。
+    pub fn sleep_summary(&self, window_days: i64) -> Result<SleepSummary, AppError> {
+        Ok(self.lock().sleep_summary(window_days)?)
+    }
+
+    /// 当前乳酸阈值心率与配速。
+    pub fn lactate_threshold(&self) -> Result<LactateThreshold, AppError> {
+        Ok(self.lock().lactate_threshold()?)
     }
 
     // -----------------------------------------------------------------------
@@ -731,6 +839,16 @@ impl AppCore {
         Ok(serde_json::to_string(&PlanDocument::from_workouts(
             &workouts, today, to,
         ))?)
+    }
+
+    /// 最近 `days` 天的课表完成情况与训练质量复盘。
+    pub fn plan_review_json(&self, days: i64) -> Result<String, AppError> {
+        let days = days.clamp(1, 366);
+        let today = local_today();
+        let from = today - chrono::Duration::days(days - 1);
+        Ok(serde_json::to_string(
+            &self.lock().plan_review(from, today)?,
+        )?)
     }
 
     /// 手表上「按账本发过去的」与生效计划的对照。

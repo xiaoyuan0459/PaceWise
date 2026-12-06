@@ -1,10 +1,11 @@
-//! PB 墙：5K / 10K / 半马 / 全马的最快一段，全在本机算。
+//! PB 墙：1.6K / 3K / 5K / 10K / 半马 / 全马的最快一段，全在本机算。
 //!
 //! 每次跑步按这个顺序找，找到就停（`method` 写明是哪种）：
 //!
 //! 1. `samples`：逐秒采样的累计距离，滑动窗口找覆盖目标距离的最短时间。窗口两头落在采样点上、
 //!    不插值，所以距离只会多一点不会少——时间只会偏慢，不会比真实的快。暂停时间算在里面。
-//! 2. `splits`：没有采样距离的旧记录，5K / 10K 用连续的整公里分段（每段正好 1000 m）相加。
+//! 2. `splits`：没有采样距离的旧记录，3K / 5K / 10K 用连续的整公里分段（每段 1000 ± 1 m）相加。
+//!    1.6K 不用整公里分段拼接，也不按比例估算 600 m。
 //! 3. `whole`：整次运动的距离就在目标距离到它的 103% 之间，用开始到结束的时间（多见于比赛）。
 //!
 //! 另外，用户在比赛日历里填了成绩、距离对得上的比赛（`race`）也算进来——官方成绩比手表准。
@@ -18,7 +19,9 @@ use serde::Serialize;
 use std::collections::HashMap;
 
 /// (键, 目标距离 m)。
-pub const TARGETS: [(&str, f64); 4] = [
+pub const TARGETS: [(&str, f64); 6] = [
+    ("1.6k", 1600.0),
+    ("3k", 3000.0),
     ("5k", 5000.0),
     ("10k", 10000.0),
     ("half", 21097.5),
@@ -178,10 +181,14 @@ impl Database {
                 }
                 let found = if points.len() >= 2 {
                     fastest_span(&points, target).map(|s| (s, "samples"))
-                } else if target <= 10_000.0 {
-                    fastest_splits(&km_splits, (target / 1000.0) as usize).map(|s| (s, "splits"))
                 } else {
-                    None
+                    match key {
+                        "3k" => fastest_splits(&km_splits, 3).map(|s| (s, "splits")),
+                        "5k" => fastest_splits(&km_splits, 5).map(|s| (s, "splits")),
+                        "10k" => fastest_splits(&km_splits, 10).map(|s| (s, "splits")),
+                        // 1.6K 没有逐点距离时，只接受精确比赛成绩或 1600–1648 m 的整次运动。
+                        _ => None,
+                    }
                 }
                 .or_else(|| {
                     (*distance >= target && *distance <= target * 1.03)

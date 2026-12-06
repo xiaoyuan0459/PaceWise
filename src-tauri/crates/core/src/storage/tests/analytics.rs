@@ -12,8 +12,10 @@ fn local_start(days_ago: i64) -> DateTime<Utc> {
 }
 
 fn insert_run(db: &Database, workout_id: &str, days_ago: i64, with_hr: bool) {
+    // 20 分钟 3.6 公里的稳定配速跑：过了即时跑力的资格线（稳定 10 分钟、
+    // 整次 15 分钟、2 公里），能参与跑力与负荷。
     let start = local_start(days_ago);
-    let end = start + ChronoDuration::seconds(600);
+    let end = start + ChronoDuration::seconds(1200);
     db.insert_workout(&Workout {
         workout_id: workout_id.into(),
         workout_type: "run".into(),
@@ -22,17 +24,17 @@ fn insert_run(db: &Database, workout_id: &str, days_ago: i64, with_hr: bool) {
         effective_type: "run".into(),
         start_time: start,
         end_time: end,
-        distance_meters: Some(1800.0),
+        distance_meters: Some(3600.0),
         avg_hr: with_hr.then_some(150),
         max_hr: with_hr.then_some(190),
-        moving_seconds: Some(600),
+        moving_seconds: Some(1200),
         source_scope: SourceScope::Device,
-        sample_count: 121,
+        sample_count: 241,
         ..Default::default()
     })
     .unwrap();
 
-    let samples = (0..=600)
+    let samples = (0..=1200)
         .step_by(5)
         .map(|offset| crate::decoder::WorkoutSample {
             timestamp: start + ChronoDuration::seconds(offset),
@@ -86,6 +88,37 @@ fn set_technique(db: &Database, workout_id: &str, cadence: f64, stride: f64) {
             "UPDATE workouts SET avg_cadence_spm = ?1, avg_stride_cm = ?2
              WHERE workout_id = ?3",
             params![cadence, stride, workout_id],
+        )
+        .unwrap();
+}
+
+fn insert_sleep_at(
+    db: &Database,
+    sleep_id: &str,
+    days_ago: i64,
+    hour: u32,
+    minute: u32,
+    duration_minutes: i64,
+) {
+    let date = Local::now().date_naive() - ChronoDuration::days(days_ago);
+    let start = Local
+        .from_local_datetime(&date.and_hms_opt(hour, minute, 0).unwrap())
+        .single()
+        .unwrap()
+        .with_timezone(&Utc);
+    let end = start + ChronoDuration::minutes(duration_minutes);
+    db.conn
+        .execute(
+            "INSERT INTO sleep_sessions
+                (sleep_id, start_time, end_time, score, duration_minutes,
+                 deep_minutes, light_minutes, rem_minutes, awake_minutes, source_scope)
+             VALUES(?1, ?2, ?3, 80, ?4, 90, 240, 70, 20, 'device')",
+            params![
+                sleep_id,
+                start.to_rfc3339(),
+                end.to_rfc3339(),
+                duration_minutes
+            ],
         )
         .unwrap();
 }
@@ -156,14 +189,23 @@ fn recompute_materializes_workout_and_daily_analytics() {
 
     let summary = db.metric_summary(30).unwrap();
     assert_eq!(summary.workouts, 4);
-    assert!((summary.distance_meters - 7200.0).abs() < 0.1);
+    assert!((summary.distance_meters - 14400.0).abs() < 0.1);
     assert!(
         summary.current_power.is_some(),
         "four stable runs over 21 days"
     );
     assert!(summary.training_load.is_some());
-    assert_eq!(summary.recovery_ratio, Some(100.0));
+    // 与基线持平的日子一律 65 分，够不到完全恢复线（≥ 75）。
+    assert_eq!(summary.recovery_ratio, Some(0.0));
     assert!((summary.avg_pace_sec_per_km.unwrap() - 333.3).abs() < 1.0);
+
+    // 周均负荷就是原始 TRIMP 的周均值，不再映射到 0–1000。
+    let week = db.metric_summary(7).unwrap();
+    assert!(week.training_load.is_some() && week.training_load_score.is_some());
+    assert!(
+        (f64::from(week.training_load_score.unwrap()) - week.training_load.unwrap()).abs() <= 1.0,
+        "weekly score {week:?} should equal raw weekly TRIMP"
+    );
 
     let power = db.metric_trend("power", 30).unwrap();
     assert!(!power.is_empty());
@@ -184,7 +226,11 @@ fn recompute_materializes_workout_and_daily_analytics() {
     assert_eq!(db.recovery_days(30).unwrap().len(), 30);
     let load_state = db.load_state(30).unwrap();
     assert_eq!(load_state.len(), 30);
-    assert!(load_state.last().unwrap().fitness.is_some());
+    assert!(load_state[28].fitness.is_some());
+    assert!(
+        load_state[29].fitness.is_none(),
+        "today has no completed workout yet"
+    );
     let zones = db.training_zones().unwrap();
     assert!(zones.power.is_some());
     assert_eq!(zones.source, "current");
@@ -206,8 +252,12 @@ fn performance_power_uses_the_best_recent_five_kilometres() {
     let best_10k = performance.best_10k.expect("10K from the steady run");
     assert_eq!(best_10k.duration_seconds, 2500);
     assert_eq!(performance.efforts.len(), 3);
-    assert_eq!(performance.confidence, "high");
-    assert!(performance.riegel_exponent.is_some());
+    // 全量成绩接口不设窗口：两条跑各贡献 3K / 5K，10K 跑再贡献 10K。
+    let all_efforts = db.performance_efforts().unwrap();
+    assert_eq!(all_efforts.len(), 5);
+    assert!(all_efforts.iter().all(|effort| effort.date.len() == 10));
+    assert_eq!(performance.confidence, "medium");
+    assert!(performance.riegel_exponent.is_none());
     assert_eq!(performance.predictions.len(), 4);
     assert!(performance
         .predictions
@@ -217,6 +267,11 @@ fn performance_power_uses_the_best_recent_five_kilometres() {
                 && prediction.time_seconds <= prediction.high_seconds
         ));
     assert!(performance.previous_power.is_none());
+
+    let before_fast_run = db
+        .performance_summary_ending(Local::now().date_naive() - ChronoDuration::days(4))
+        .unwrap();
+    assert_eq!(before_fast_run.best_5k.unwrap().duration_seconds, 1250);
 
     let trend = db.metric_trend("performance_power", 30).unwrap();
     assert!(!trend.is_empty());
@@ -278,7 +333,7 @@ fn performance_predictions_keep_long_distances_conservative() {
         marathon.time_seconds,
         half.time_seconds
     );
-    assert!(performance.riegel_exponent.is_some());
+    assert!(performance.riegel_exponent.is_none());
 }
 
 #[test]
@@ -287,9 +342,62 @@ fn training_zones_prefer_result_power_over_heart_rate_power() {
     insert_split_run(&db, "recent-5k", 3, &[240, 239, 238, 241, 242]);
 
     let zones = db.training_zones().unwrap();
-    assert_eq!(zones.source, "race");
+    assert_eq!(zones.source, "training");
     assert!(zones.power.is_some());
     assert_eq!(zones.zones.len(), 6);
+}
+
+#[test]
+fn running_review_keeps_surfaces_separate_and_uses_threshold_at_period_end() {
+    let db = Database::in_memory().unwrap();
+    let today = Local::now().date_naive();
+    let to = today - ChronoDuration::days(2);
+    let from = to - ChronoDuration::days(6);
+    insert_split_run(&db, "steady-road", 3, &[360; 8]);
+    insert_split_run(&db, "steady-treadmill", 4, &[340; 8]);
+    db.conn
+        .execute_batch(
+            "UPDATE workouts SET workout_type='treadmill' WHERE workout_id='steady-treadmill';
+         UPDATE workouts SET max_hr=185 WHERE workout_id='steady-road';
+         UPDATE workout_splits SET avg_hr=CASE WHEN split_index<=4 THEN 140 ELSE 160 END,
+                elevation_gain_m=4, elevation_loss_m=4;",
+        )
+        .unwrap();
+    for (date, metric, value) in [
+        (to, "lactate_threshold_hr", 155.0),
+        (today, "lactate_threshold_hr", 175.0),
+        (to, "resting_hr", 55.0),
+    ] {
+        db.conn
+            .execute(
+                "INSERT INTO daily_metrics(date,metric,value,unit,source_scope)
+             VALUES(?1,?2,?3,'bpm','device')",
+                params![date.to_string(), metric, value],
+            )
+            .unwrap();
+    }
+
+    let report = db.running_review(from, to).unwrap();
+    assert_eq!((report.road_runs, report.treadmill_runs), (1, 1));
+    assert_eq!(report.threshold_hr, Some(155.0));
+    assert_eq!(report.heart_rate_seconds, Some([0, 1440, 1440]));
+    assert_eq!(report.road_stability[0].median_cv_pct, 0.0);
+    assert_eq!(report.treadmill_stability[0].workouts, 1);
+    assert_eq!(
+        report
+            .pace_zones
+            .iter()
+            .map(|zone| zone.seconds)
+            .sum::<i64>(),
+        2880
+    );
+    assert!(report
+        .pace_zones
+        .iter()
+        .any(|zone| zone.measured_trimp.is_some()));
+    assert_eq!(report.durability_samples, 1);
+    let decoupling = report.median_decoupling_pct.unwrap();
+    assert!((decoupling - 14.3).abs() < 0.1);
 }
 
 #[test]
@@ -347,12 +455,12 @@ fn period_stats_use_calendar_week_and_fill_buckets() {
     assert_eq!(stats.period, "week");
     assert_eq!(stats.granularity, "day");
     assert_eq!(stats.workouts, 2);
-    assert!((stats.distance_meters - 3600.0).abs() < 0.1);
-    assert_eq!(stats.moving_seconds, 1200);
+    assert!((stats.distance_meters - 7200.0).abs() < 0.1);
+    assert_eq!(stats.moving_seconds, 2400);
     assert_eq!(stats.buckets.len(), 7);
     assert!(stats.has_next);
-    assert!((stats.buckets[0].distance_meters - 1800.0).abs() < 0.1);
-    assert!((stats.buckets[2].distance_meters - 1800.0).abs() < 0.1);
+    assert!((stats.buckets[0].distance_meters - 3600.0).abs() < 0.1);
+    assert!((stats.buckets[2].distance_meters - 3600.0).abs() < 0.1);
     assert!(stats.avg_hr.is_some());
 
     let current = db.period_stats("week", 0).unwrap();
@@ -369,7 +477,7 @@ fn period_stats_all_starts_at_the_earliest_run() {
     let stats = db.period_stats("all", 0).unwrap();
     assert_eq!(stats.period, "all");
     assert_eq!(stats.workouts, 2);
-    assert!((stats.distance_meters - 3600.0).abs() < 0.1);
+    assert!((stats.distance_meters - 7200.0).abs() < 0.1);
     assert!(!stats.has_previous);
     assert!(!stats.has_next);
     assert!(!stats.buckets.is_empty());
@@ -394,7 +502,7 @@ fn workout_months_group_runs_by_local_month() {
     let months = db.workout_months().unwrap();
     assert_eq!(months.iter().map(|month| month.workouts).sum::<i64>(), 3);
     let distance: f64 = months.iter().map(|month| month.distance_meters).sum();
-    assert!((distance - 5400.0).abs() < 0.1);
+    assert!((distance - 10800.0).abs() < 0.1);
     assert!(months.windows(2).all(|pair| pair[0].month >= pair[1].month));
 }
 
@@ -423,6 +531,226 @@ fn technical_stats_group_cadence_and_stride_by_pace_zone() {
     assert!(used
         .iter()
         .all(|zone| zone.cadence_spm.is_some() && zone.stride_cm.is_some()));
+    assert!(used.iter().all(|zone| zone.ground_contact_ms.is_none()
+        && zone.vertical_oscillation_mm.is_none()
+        && zone.flight_time_ms.is_none()
+        && zone.ground_contact_balance_left_pct.is_none()));
+}
+
+#[test]
+fn technical_stats_aggregate_posture_samples_without_inventing_missing_metrics() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    for (index, days_ago) in [1, 7, 14, 21].into_iter().enumerate() {
+        let workout_id = format!("posture-{index}");
+        insert_run(&db, &workout_id, days_ago, true);
+        set_technique(&db, &workout_id, 160.0, 95.0);
+        let start = local_start(days_ago);
+        let samples = (0..=600)
+            .step_by(5)
+            .map(|offset| crate::decoder::WorkoutSample {
+                timestamp: start + ChronoDuration::seconds(offset),
+                heart_rate: Some(150),
+                speed: Some(3.0),
+                cadence: Some(180.0),
+                stride_cm: Some(110.0),
+                ground_contact_ms: Some(250.0),
+                vertical_oscillation_mm: Some(80.0),
+                ..Default::default()
+            })
+            .collect();
+        replace_series(&db, &workout_id, samples, Vec::new());
+    }
+    db.recompute_analytics(30).unwrap();
+
+    let stats = db.technical_stats(30).unwrap();
+    let zone = stats.zones.iter().find(|zone| zone.workouts > 0).unwrap();
+    assert_eq!(zone.workouts, 4);
+    assert_eq!(zone.cadence_spm, Some(180.0));
+    assert_eq!(zone.stride_cm, Some(110.0));
+    assert_eq!(zone.ground_contact_ms, Some(250.0));
+    assert_eq!(zone.vertical_oscillation_mm, Some(80.0));
+    assert_eq!(zone.vertical_ratio_pct, Some(7.3));
+    // 步频 180 → 单步 333.3 ms，触地 250 ms → 腾空 83.3 ms。
+    assert_eq!(zone.flight_time_ms, Some(83.3));
+    assert_eq!(zone.contact_flight_ratio, Some(0.33));
+    assert!(zone.ground_contact_balance_left_pct.is_none());
+    assert!(zone.ground_contact_balance_right_pct.is_none());
+}
+
+#[test]
+fn instant_power_is_anchored_to_race_performance_from_its_own_day() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    // 一场远快于日常心率水平的 5K（约 3:00/km 的合成数值）在 30 天前；
+    // 日常跑分布在它前后，最近的一次攒够了 5 次的中心样本。
+    let race_date = (Local::now().date_naive() - ChronoDuration::days(30)).to_string();
+    let now = Utc::now().to_rfc3339();
+    db.conn
+        .execute(
+            "INSERT INTO races
+                (name, race_date, sport, distance_m, priority, result_seconds, notes,
+                 created_at, updated_at)
+             VALUES('Anchor 5K', ?1, 'running', 5000.0, 'a', 900, '', ?2, ?2)",
+            params![race_date, now],
+        )
+        .unwrap();
+    for (index, days_ago) in [32, 20, 16, 12, 8, 4, 2].into_iter().enumerate() {
+        insert_run(&db, &format!("base-{index}"), days_ago, true);
+    }
+    db.recompute_analytics(40).unwrap();
+
+    let instant = |workout_id: &str| -> f64 {
+        db.conn
+            .query_row(
+                "SELECT instant_power FROM workout_analytics WHERE workout_id = ?1",
+                [workout_id],
+                |row| row.get::<_, Option<f64>>(0),
+            )
+            .unwrap()
+            .expect("qualified run gets an instant power")
+    };
+    // 比赛之前的那次跑不吃到锚点（锚点只用截至当天的成绩），保持原值。
+    let before_race = instant("base-0");
+    // 比赛之后、中心样本攒够的那次跑被抬到成绩跑力的刻度上。
+    let anchored = instant("base-6");
+    assert!(
+        anchored > before_race + 5.0,
+        "anchored {anchored} should ride the race anchor above raw {before_race}"
+    );
+    assert!(
+        anchored <= before_race * 2.0,
+        "anchor scale stays within its clamp: {anchored} vs {before_race}"
+    );
+}
+
+#[test]
+fn sleep_summary_uses_circular_time_for_bedtime_and_wake_regularity() {
+    let db = Database::in_memory().unwrap();
+    insert_sleep_at(&db, "sleep-a", 1, 23, 50, 440);
+    insert_sleep_at(&db, "sleep-b", 3, 0, 10, 440);
+    insert_sleep_at(&db, "sleep-c", 5, 23, 40, 440);
+
+    let summary = db.sleep_summary(30).unwrap();
+    assert_eq!(summary.nights, 3);
+    assert_eq!(summary.average_duration_minutes, Some(440.0));
+    assert!(
+        summary.regularity_score.unwrap() > 85.0,
+        "规律分：{}",
+        summary.regularity_score.unwrap()
+    );
+    let bedtime = summary.average_bedtime_minutes.unwrap();
+    assert!(
+        bedtime < 60.0 || bedtime > 1380.0,
+        "跨午夜均值落在午夜附近：{bedtime}"
+    );
+    assert_eq!(summary.days.len(), 3);
+}
+
+#[test]
+fn historical_week_queries_use_calendar_dates_for_workouts_sleep_and_recovery() {
+    let db = Database::in_memory().unwrap();
+    let today = Local::now().date_naive();
+    let from = today - ChronoDuration::days(13);
+    let to = today - ChronoDuration::days(7);
+    for (id, ago) in [("older", 14), ("first", 13), ("last", 7), ("newer", 6)] {
+        insert_run(&db, id, ago, false);
+        insert_sleep_at(&db, id, ago, 0, 5, if id == "newer" { 600 } else { 420 });
+    }
+    db.recompute_analytics(30).unwrap();
+    assert_eq!(db.running_metric_summary_ending(7, to).unwrap().workouts, 2);
+    assert_eq!(
+        db.running_metric_summary_ending(7, from.pred_opt().unwrap())
+            .unwrap()
+            .workouts,
+        1
+    );
+    for (offset, expected) in [(0, "last"), (1, "first")] {
+        let workouts = db.workouts_page_between(from, to, 1, offset).unwrap();
+        assert_eq!(workouts[0].workout_id, expected);
+    }
+    let sleep = db.sleep_summary_between(from, to).unwrap();
+    assert_eq!(sleep.nights, 2);
+    assert_eq!(sleep.average_duration_minutes, Some(420.0));
+    let recovery = db.recovery_days_between(from, to).unwrap();
+    assert_eq!(recovery.len(), 7);
+    assert_eq!(recovery[0].date, from.to_string());
+    assert_eq!(recovery[6].date, to.to_string());
+}
+
+#[test]
+fn morning_guidance_uses_wake_date_and_history_before_today() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    for (index, ago) in [1, 8, 16].into_iter().enumerate() {
+        insert_run(&db, &format!("prior-run-{index}"), ago, true);
+    }
+    let today = Local::now().date_naive();
+    db.recompute_analytics(30).unwrap();
+    db.conn
+        .execute(
+            "UPDATE daily_metrics SET value=CASE metric WHEN 'sleep_hrv' THEN 35 ELSE 65 END
+         WHERE date=?1 AND metric IN ('sleep_hrv','resting_hr')",
+            [today.to_string()],
+        )
+        .unwrap();
+    db.conn.execute(
+        "UPDATE daily_performance SET fitness=900, fatigue=900, form=0,current_power=99 WHERE date=?1",
+        [today.to_string()],
+    ).unwrap();
+
+    let guidance = db.morning_guidance(today).unwrap();
+    assert_eq!(guidance.latest_sleep_date, Some(today));
+    assert_eq!(guidance.hrv_ms.value, Some(35.0));
+    assert_eq!(guidance.hrv_ms.baseline, Some(60.0));
+    assert_eq!(guidance.hrv_ms.last_week_median, Some(60.0));
+    assert_eq!(guidance.resting_hr.baseline, Some(55.0));
+    assert_eq!(guidance.action, "ease_off");
+    assert_eq!(guidance.load.unwrap().date, today.pred_opt().unwrap());
+    let power = guidance.running_power.unwrap();
+    assert_eq!(power.date, today.pred_opt().unwrap());
+    assert_ne!(power.value, 99.0);
+
+    db.conn
+        .execute(
+            "DELETE FROM sleep_sessions WHERE date(end_time,'localtime')=?1",
+            [today.to_string()],
+        )
+        .unwrap();
+    let stale = db.morning_guidance(today).unwrap();
+    assert_eq!(stale.latest_sleep_date, today.pred_opt());
+    assert_eq!(stale.action, "insufficient");
+    assert_eq!(stale.sleep_minutes.value, None);
+
+    insert_run(&db, "today-run", 0, true);
+    assert_eq!(
+        db.morning_guidance(today).unwrap().action,
+        "review_completed"
+    );
+}
+
+#[test]
+fn lactate_threshold_returns_the_latest_hr_and_pace_readings() {
+    let db = Database::in_memory().unwrap();
+    for (days_ago, hr, pace) in [(2, 168.0, 300.0), (1, 171.0, 295.0)] {
+        let date = (Local::now().date_naive() - ChronoDuration::days(days_ago)).to_string();
+        for (metric, value, unit) in [
+            ("lactate_threshold_hr", hr, "bpm"),
+            ("lactate_threshold_pace", pace, "s/km"),
+        ] {
+            db.conn
+                .execute(
+                    "INSERT INTO daily_metrics(date, metric, value, unit, source_scope)
+                     VALUES(?1, ?2, ?3, ?4, 'device')",
+                    params![date, metric, value, unit],
+                )
+                .unwrap();
+        }
+    }
+
+    let threshold = db.lactate_threshold().unwrap();
+    assert_eq!(threshold.hr.unwrap().value, 171.0);
+    assert_eq!(threshold.pace.unwrap().value, 295.0);
 }
 
 #[test]
@@ -430,6 +758,8 @@ fn missing_heart_rate_leaves_power_and_load_empty() {
     let db = Database::in_memory().unwrap();
     seed_daily_context(&db);
     insert_run(&db, "no-hr", 1, false);
+    insert_run(&db, "known-load", 1, true);
+    insert_run(&db, "prior-load", 3, true);
 
     db.recompute_analytics(30).unwrap();
     let summary = db.metric_summary(30).unwrap();
@@ -451,12 +781,22 @@ fn missing_heart_rate_leaves_power_and_load_empty() {
         .conn
         .query_row(
             "SELECT trimp_total FROM daily_performance WHERE date = ?1",
-            [day],
+            [&day],
             |row| row.get(0),
         )
         .unwrap();
     assert!(
         trimp.is_none(),
-        "a workout without HR has no load for that day"
+        "partially measured training must not look like a complete day"
+    );
+    let state = db.load_state(4).unwrap();
+    assert_eq!(state[2].date, day);
+    assert!(
+        state[1].fatigue.is_some(),
+        "a completed observed rest day advances the load model"
+    );
+    assert!(
+        state[2].fatigue.is_none(),
+        "missing load must not appear as recovery"
     );
 }

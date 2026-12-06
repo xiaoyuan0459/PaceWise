@@ -7,11 +7,11 @@ use std::sync::OnceLock;
 
 use anyhow::{anyhow, Result};
 use zeppbridge_app::{
-    AdvancedStatus, AppCore, AuthPoll, AuthStart, AuthStatus, LoadDay, LoadStatePoint,
-    MetricSummary, PerformanceEffort, PerformancePrediction, PerformanceSummary, PeriodStats,
-    PersonalRecordEffort, PersonalRecords, RecoveryDay, SyncAllSummary, SyncChannelSummary,
-    SyncReportSummary, TechnicalStats, TrainingZones, TrendPoint, Workout, WorkoutMonthSummary,
-    WorkoutPower, WorkoutRoutePoint, WorkoutSeries,
+    AdvancedStatus, AppCore, AuthPoll, AuthStart, AuthStatus, LactateThreshold, LoadDay,
+    LoadStatePoint, MetricSummary, PerformanceEffort, PerformancePrediction, PerformanceSummary,
+    PeriodStats, PersonalRecordEffort, PersonalRecords, RecoveryDay, SleepSummary, SyncAllSummary,
+    SyncChannelSummary, SyncReportSummary, TechnicalStats, ThresholdReading, TrainingZones,
+    TrendPoint, Workout, WorkoutMonthSummary, WorkoutPower, WorkoutRoutePoint, WorkoutSeries,
 };
 
 static CORE: OnceLock<AppCore> = OnceLock::new();
@@ -193,6 +193,69 @@ pub fn workouts_page(limit: i64, offset: i64) -> Result<Vec<WorkoutSummaryDto>> 
         .collect())
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn workouts_page_between(
+    from: String,
+    to: String,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<WorkoutSummaryDto>> {
+    let core = core()?;
+    Ok(core
+        .workouts_page_between(&from, &to, limit, offset)
+        .map_err(to_anyhow)?
+        .into_iter()
+        .map(|workout| workout_summary(core, workout))
+        .collect())
+}
+
+pub fn weekly_training_data(
+    from: String,
+    baseline_days: i64,
+    include_recovery: bool,
+    include_plan: bool,
+) -> Result<WeeklyTrainingDataDto> {
+    let core = core()?;
+    let data = core
+        .weekly_training_data(&from, baseline_days, include_recovery, include_plan)
+        .map_err(to_anyhow)?;
+    Ok(WeeklyTrainingDataDto {
+        workouts: data
+            .workouts
+            .into_iter()
+            .map(|workout| workout_summary(core, workout))
+            .collect(),
+        summary: data.summary.into(),
+        baseline: data.baseline.into(),
+        sleep: data.sleep.map(Into::into),
+        recovery: data.recovery.into_iter().map(Into::into).collect(),
+        plan_review_json: data.plan_review_json,
+        running_review_json: data.running_review_json,
+    })
+}
+
+pub struct WeeklyTrainingDataDto {
+    pub workouts: Vec<WorkoutSummaryDto>,
+    pub summary: MetricSummaryDto,
+    pub baseline: MetricSummaryDto,
+    pub sleep: Option<SleepSummaryDto>,
+    pub recovery: Vec<RecoveryDayDto>,
+    pub plan_review_json: Option<String>,
+    pub running_review_json: String,
+}
+
+pub fn running_review_json(from: String, to: String) -> Result<String> {
+    core()?.running_review_json(&from, &to).map_err(to_anyhow)
+}
+
+pub fn taper_reference_json() -> Result<String> {
+    core()?.taper_reference_json().map_err(to_anyhow)
+}
+
+pub fn morning_guidance_json() -> Result<String> {
+    core()?.morning_guidance_json().map_err(to_anyhow)
+}
+
 fn workout_summary(core: &AppCore, workout: Workout) -> WorkoutSummaryDto {
     let instant_power = core
         .workout_power(&workout.workout_id)
@@ -223,6 +286,12 @@ pub fn workout_detail(workout_id: String) -> Result<Option<WorkoutDetailDto>> {
         power,
         performance_included,
     )))
+}
+
+/// 单次训练的质量分与分项解释。
+#[flutter_rust_bridge::frb(sync)]
+pub fn workout_quality_json(workout_id: String) -> Result<String> {
+    core()?.workout_quality_json(&workout_id).map_err(to_anyhow)
 }
 
 /// 切换这次训练是否纳入成绩跑力、比赛预测和技术统计。
@@ -293,13 +362,28 @@ pub fn workout_months() -> Result<Vec<WorkoutMonthSummaryDto>> {
         .collect())
 }
 
-/// 最近 `window_days` 天按配速区间汇总的步频 / 步幅。
+/// 最近 `window_days` 天按配速区间汇总的跑步技术指标。
 #[flutter_rust_bridge::frb(sync)]
 pub fn technical_stats(window_days: i64) -> Result<TechnicalStatsDto> {
     Ok(core()?
         .technical_stats(window_days)
         .map_err(to_anyhow)?
         .into())
+}
+
+/// 最近 `window_days` 天的夜间睡眠摘要。
+#[flutter_rust_bridge::frb(sync)]
+pub fn sleep_summary(window_days: i64) -> Result<SleepSummaryDto> {
+    Ok(core()?
+        .sleep_summary(window_days)
+        .map_err(to_anyhow)?
+        .into())
+}
+
+/// 当前乳酸阈值心率与配速。
+#[flutter_rust_bridge::frb(sync)]
+pub fn lactate_threshold() -> Result<LactateThresholdDto> {
+    Ok(core()?.lactate_threshold().map_err(to_anyhow)?.into())
 }
 
 fn core() -> Result<&'static AppCore> {
@@ -320,6 +404,11 @@ pub fn inspect_library_json(path: String) -> Result<String> {
 /// 把已有 ZeppBridge 数据目录复制到 `target_dir`；必须在 `open` 之前调用。
 pub fn import_library_json(source: String, target_dir: String) -> Result<String> {
     zeppbridge_app::import_library_json(&source, &target_dir).map_err(to_anyhow)
+}
+
+/// 最近若干天的课表完成情况与质量复盘。
+pub fn plan_review_json(days: i64) -> Result<String> {
+    core()?.plan_review_json(days).map_err(to_anyhow)
 }
 
 #[derive(Debug, Clone)]
@@ -1067,6 +1156,13 @@ pub struct TechnicalZoneStatsDto {
     pub workouts: i64,
     pub cadence_spm: Option<f64>,
     pub stride_cm: Option<f64>,
+    pub ground_contact_ms: Option<f64>,
+    pub vertical_oscillation_mm: Option<f64>,
+    pub vertical_ratio_pct: Option<f64>,
+    pub flight_time_ms: Option<f64>,
+    pub contact_flight_ratio: Option<f64>,
+    pub ground_contact_balance_left_pct: Option<f64>,
+    pub ground_contact_balance_right_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -1091,8 +1187,87 @@ impl From<TechnicalStats> for TechnicalStatsDto {
                     workouts: zone.workouts,
                     cadence_spm: zone.cadence_spm,
                     stride_cm: zone.stride_cm,
+                    ground_contact_ms: zone.ground_contact_ms,
+                    vertical_oscillation_mm: zone.vertical_oscillation_mm,
+                    vertical_ratio_pct: zone.vertical_ratio_pct,
+                    flight_time_ms: zone.flight_time_ms,
+                    contact_flight_ratio: zone.contact_flight_ratio,
+                    ground_contact_balance_left_pct: zone.ground_contact_balance_left_pct,
+                    ground_contact_balance_right_pct: zone.ground_contact_balance_right_pct,
                 })
                 .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct SleepSummaryDayDto {
+    pub date: String,
+    pub duration_minutes: i64,
+    pub bedtime_minutes: i64,
+    pub wake_minutes: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct SleepSummaryDto {
+    pub window_days: i64,
+    pub nights: i64,
+    pub average_duration_minutes: Option<f64>,
+    pub average_bedtime_minutes: Option<f64>,
+    pub average_wake_minutes: Option<f64>,
+    pub regularity_score: Option<f64>,
+    pub days: Vec<SleepSummaryDayDto>,
+}
+
+impl From<SleepSummary> for SleepSummaryDto {
+    fn from(value: SleepSummary) -> Self {
+        Self {
+            window_days: value.window_days,
+            nights: value.nights,
+            average_duration_minutes: value.average_duration_minutes,
+            average_bedtime_minutes: value.average_bedtime_minutes,
+            average_wake_minutes: value.average_wake_minutes,
+            regularity_score: value.regularity_score,
+            days: value
+                .days
+                .into_iter()
+                .map(|day| SleepSummaryDayDto {
+                    date: day.date,
+                    duration_minutes: day.duration_minutes,
+                    bedtime_minutes: day.bedtime_minutes,
+                    wake_minutes: day.wake_minutes,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ThresholdReadingDto {
+    pub date: String,
+    pub value: f64,
+}
+
+impl From<ThresholdReading> for ThresholdReadingDto {
+    fn from(value: ThresholdReading) -> Self {
+        Self {
+            date: value.date,
+            value: value.value,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LactateThresholdDto {
+    pub hr: Option<ThresholdReadingDto>,
+    pub pace: Option<ThresholdReadingDto>,
+}
+
+impl From<LactateThreshold> for LactateThresholdDto {
+    fn from(value: LactateThreshold) -> Self {
+        Self {
+            hr: value.hr.map(ThresholdReadingDto::from),
+            pace: value.pace.map(ThresholdReadingDto::from),
         }
     }
 }

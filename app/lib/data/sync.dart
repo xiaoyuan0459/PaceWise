@@ -90,13 +90,15 @@ Future<SyncOutcome> _runHistorySync() async {
 Future<SyncOutcome> _syncDays(int days) async {
   try {
     final report = await rust.syncAll(days: days);
-    if (report.success) {
-      await SyncPrefs.recordNow();
-    }
     final messages = report.channels
         .where((channel) => !channel.success && channel.message != null)
         .map((channel) => '${channel.channel}: ${channel.message}')
         .join('；');
+    if (report.success) {
+      await SyncPrefs.recordNow();
+    } else {
+      await SyncPrefs.recordError(messages.isEmpty ? 'Sync failed' : messages);
+    }
     return SyncOutcome(
       success: report.success,
       days: days,
@@ -105,6 +107,7 @@ Future<SyncOutcome> _syncDays(int days) async {
       channels: report.channels,
     );
   } catch (error) {
+    await SyncPrefs.recordError('$error');
     return SyncOutcome(
       success: false,
       days: days,

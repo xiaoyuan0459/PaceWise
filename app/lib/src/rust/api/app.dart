@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `core`, `downsample_route`, `new`, `new`, `status`, `to_anyhow`, `workout_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AppInfo open({required String dataDir}) =>
     RustLib.instance.api.crateApiAppOpen(dataDir: dataDir);
@@ -104,12 +104,49 @@ List<WorkoutSummaryDto> workoutsPage({
 }) =>
     RustLib.instance.api.crateApiAppWorkoutsPage(limit: limit, offset: offset);
 
+List<WorkoutSummaryDto> workoutsPageBetween({
+  required String from,
+  required String to,
+  required PlatformInt64 limit,
+  required PlatformInt64 offset,
+}) => RustLib.instance.api.crateApiAppWorkoutsPageBetween(
+  from: from,
+  to: to,
+  limit: limit,
+  offset: offset,
+);
+
+Future<WeeklyTrainingDataDto> weeklyTrainingData({
+  required String from,
+  required PlatformInt64 baselineDays,
+  required bool includeRecovery,
+  required bool includePlan,
+}) => RustLib.instance.api.crateApiAppWeeklyTrainingData(
+  from: from,
+  baselineDays: baselineDays,
+  includeRecovery: includeRecovery,
+  includePlan: includePlan,
+);
+
+Future<String> runningReviewJson({required String from, required String to}) =>
+    RustLib.instance.api.crateApiAppRunningReviewJson(from: from, to: to);
+
+Future<String> taperReferenceJson() =>
+    RustLib.instance.api.crateApiAppTaperReferenceJson();
+
+Future<String> morningGuidanceJson() =>
+    RustLib.instance.api.crateApiAppMorningGuidanceJson();
+
 /// 单条训练的详情：汇总字段、每公里分段和降采样后的轨迹。
 ///
 /// 轨迹最多 1000 个点，断点（`segmentStart`）全部保留，地图上不会把两段
 /// GPS 断开的轨迹连成一条直线。
 WorkoutDetailDto? workoutDetail({required String workoutId}) =>
     RustLib.instance.api.crateApiAppWorkoutDetail(workoutId: workoutId);
+
+/// 单次训练的质量分与分项解释。
+String workoutQualityJson({required String workoutId}) =>
+    RustLib.instance.api.crateApiAppWorkoutQualityJson(workoutId: workoutId);
 
 /// 切换这次训练是否纳入成绩跑力、比赛预测和技术统计。
 void setWorkoutPerformanceIncluded({
@@ -154,9 +191,17 @@ PeriodStatsDto periodStats({
 List<WorkoutMonthSummaryDto> workoutMonths() =>
     RustLib.instance.api.crateApiAppWorkoutMonths();
 
-/// 最近 `window_days` 天按配速区间汇总的步频 / 步幅。
+/// 最近 `window_days` 天按配速区间汇总的跑步技术指标。
 TechnicalStatsDto technicalStats({required PlatformInt64 windowDays}) =>
     RustLib.instance.api.crateApiAppTechnicalStats(windowDays: windowDays);
+
+/// 最近 `window_days` 天的夜间睡眠摘要。
+SleepSummaryDto sleepSummary({required PlatformInt64 windowDays}) =>
+    RustLib.instance.api.crateApiAppSleepSummary(windowDays: windowDays);
+
+/// 当前乳酸阈值心率与配速。
+LactateThresholdDto lactateThreshold() =>
+    RustLib.instance.api.crateApiAppLactateThreshold();
 
 /// 查看一份已有 ZeppBridge 库的概况；不改文件。
 String inspectLibraryJson({required String path}) =>
@@ -170,6 +215,10 @@ Future<String> importLibraryJson({
   source: source,
   targetDir: targetDir,
 );
+
+/// 最近若干天的课表完成情况与质量复盘。
+Future<String> planReviewJson({required PlatformInt64 days}) =>
+    RustLib.instance.api.crateApiAppPlanReviewJson(days: days);
 
 /// 现有课表（今天起 `days` 天）的书写格式 JSON。
 String planDocumentJson({required PlatformInt64 days}) =>
@@ -376,6 +425,24 @@ class HeartRateZoneDto {
           index == other.index &&
           upperBoundBpm == other.upperBoundBpm &&
           seconds == other.seconds;
+}
+
+class LactateThresholdDto {
+  final ThresholdReadingDto? hr;
+  final ThresholdReadingDto? pace;
+
+  const LactateThresholdDto({this.hr, this.pace});
+
+  @override
+  int get hashCode => hr.hashCode ^ pace.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LactateThresholdDto &&
+          runtimeType == other.runtimeType &&
+          hr == other.hr &&
+          pace == other.pace;
 }
 
 class LoadDayDto {
@@ -906,6 +973,80 @@ class RoutePointDto {
           segmentStart == other.segmentStart;
 }
 
+class SleepSummaryDayDto {
+  final String date;
+  final PlatformInt64 durationMinutes;
+  final PlatformInt64 bedtimeMinutes;
+  final PlatformInt64 wakeMinutes;
+
+  const SleepSummaryDayDto({
+    required this.date,
+    required this.durationMinutes,
+    required this.bedtimeMinutes,
+    required this.wakeMinutes,
+  });
+
+  @override
+  int get hashCode =>
+      date.hashCode ^
+      durationMinutes.hashCode ^
+      bedtimeMinutes.hashCode ^
+      wakeMinutes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SleepSummaryDayDto &&
+          runtimeType == other.runtimeType &&
+          date == other.date &&
+          durationMinutes == other.durationMinutes &&
+          bedtimeMinutes == other.bedtimeMinutes &&
+          wakeMinutes == other.wakeMinutes;
+}
+
+class SleepSummaryDto {
+  final PlatformInt64 windowDays;
+  final PlatformInt64 nights;
+  final double? averageDurationMinutes;
+  final double? averageBedtimeMinutes;
+  final double? averageWakeMinutes;
+  final double? regularityScore;
+  final List<SleepSummaryDayDto> days;
+
+  const SleepSummaryDto({
+    required this.windowDays,
+    required this.nights,
+    this.averageDurationMinutes,
+    this.averageBedtimeMinutes,
+    this.averageWakeMinutes,
+    this.regularityScore,
+    required this.days,
+  });
+
+  @override
+  int get hashCode =>
+      windowDays.hashCode ^
+      nights.hashCode ^
+      averageDurationMinutes.hashCode ^
+      averageBedtimeMinutes.hashCode ^
+      averageWakeMinutes.hashCode ^
+      regularityScore.hashCode ^
+      days.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SleepSummaryDto &&
+          runtimeType == other.runtimeType &&
+          windowDays == other.windowDays &&
+          nights == other.nights &&
+          averageDurationMinutes == other.averageDurationMinutes &&
+          averageBedtimeMinutes == other.averageBedtimeMinutes &&
+          averageWakeMinutes == other.averageWakeMinutes &&
+          regularityScore == other.regularityScore &&
+          days == other.days;
+}
+
 class SyncAllSummaryDto {
   final bool success;
   final PlatformInt64 recordsWritten;
@@ -1079,12 +1220,26 @@ class TechnicalZoneStatsDto {
   final PlatformInt64 workouts;
   final double? cadenceSpm;
   final double? strideCm;
+  final double? groundContactMs;
+  final double? verticalOscillationMm;
+  final double? verticalRatioPct;
+  final double? flightTimeMs;
+  final double? contactFlightRatio;
+  final double? groundContactBalanceLeftPct;
+  final double? groundContactBalanceRightPct;
 
   const TechnicalZoneStatsDto({
     required this.key,
     required this.workouts,
     this.cadenceSpm,
     this.strideCm,
+    this.groundContactMs,
+    this.verticalOscillationMm,
+    this.verticalRatioPct,
+    this.flightTimeMs,
+    this.contactFlightRatio,
+    this.groundContactBalanceLeftPct,
+    this.groundContactBalanceRightPct,
   });
 
   @override
@@ -1092,7 +1247,14 @@ class TechnicalZoneStatsDto {
       key.hashCode ^
       workouts.hashCode ^
       cadenceSpm.hashCode ^
-      strideCm.hashCode;
+      strideCm.hashCode ^
+      groundContactMs.hashCode ^
+      verticalOscillationMm.hashCode ^
+      verticalRatioPct.hashCode ^
+      flightTimeMs.hashCode ^
+      contactFlightRatio.hashCode ^
+      groundContactBalanceLeftPct.hashCode ^
+      groundContactBalanceRightPct.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1102,7 +1264,32 @@ class TechnicalZoneStatsDto {
           key == other.key &&
           workouts == other.workouts &&
           cadenceSpm == other.cadenceSpm &&
-          strideCm == other.strideCm;
+          strideCm == other.strideCm &&
+          groundContactMs == other.groundContactMs &&
+          verticalOscillationMm == other.verticalOscillationMm &&
+          verticalRatioPct == other.verticalRatioPct &&
+          flightTimeMs == other.flightTimeMs &&
+          contactFlightRatio == other.contactFlightRatio &&
+          groundContactBalanceLeftPct == other.groundContactBalanceLeftPct &&
+          groundContactBalanceRightPct == other.groundContactBalanceRightPct;
+}
+
+class ThresholdReadingDto {
+  final String date;
+  final double value;
+
+  const ThresholdReadingDto({required this.date, required this.value});
+
+  @override
+  int get hashCode => date.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ThresholdReadingDto &&
+          runtimeType == other.runtimeType &&
+          date == other.date &&
+          value == other.value;
 }
 
 class TrainingPaceZoneDto {
@@ -1169,6 +1356,49 @@ class TrendPointDto {
           runtimeType == other.runtimeType &&
           date == other.date &&
           value == other.value;
+}
+
+class WeeklyTrainingDataDto {
+  final List<WorkoutSummaryDto> workouts;
+  final MetricSummaryDto summary;
+  final MetricSummaryDto baseline;
+  final SleepSummaryDto? sleep;
+  final List<RecoveryDayDto> recovery;
+  final String? planReviewJson;
+  final String runningReviewJson;
+
+  const WeeklyTrainingDataDto({
+    required this.workouts,
+    required this.summary,
+    required this.baseline,
+    this.sleep,
+    required this.recovery,
+    this.planReviewJson,
+    required this.runningReviewJson,
+  });
+
+  @override
+  int get hashCode =>
+      workouts.hashCode ^
+      summary.hashCode ^
+      baseline.hashCode ^
+      sleep.hashCode ^
+      recovery.hashCode ^
+      planReviewJson.hashCode ^
+      runningReviewJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WeeklyTrainingDataDto &&
+          runtimeType == other.runtimeType &&
+          workouts == other.workouts &&
+          summary == other.summary &&
+          baseline == other.baseline &&
+          sleep == other.sleep &&
+          recovery == other.recovery &&
+          planReviewJson == other.planReviewJson &&
+          runningReviewJson == other.runningReviewJson;
 }
 
 /// 训练详情页用的扁平结构。逐点采样不跨桥：页面只需要汇总、分段和轨迹。

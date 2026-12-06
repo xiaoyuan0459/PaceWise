@@ -4,9 +4,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/core.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
+import 'package:pacebridge/widgets/ui.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 
 class McpSettingsPage extends ConsumerStatefulWidget {
@@ -144,18 +145,16 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.mcpTitle)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+    return PageScaffold(
+      title: l10n.mcpTitle,
+      maxWidth: 760,
+      body: PageBody(
         children: [
           _Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SectionTitle(
-                  icon: Icons.date_range,
-                  color: AppPalette.pace(context),
                   title: l10n.mcpReadRange,
                 ),
                 const SizedBox(height: 10),
@@ -179,30 +178,28 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.section),
           _Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SectionTitle(
-                  icon: Icons.checklist,
-                  color: AppPalette.distance(context),
                   title: l10n.mcpCategories,
                 ),
                 const SizedBox(height: 4),
-                _switchTile(l10n.mcpWorkouts, 'workouts', Icons.directions_run),
-                _switchTile(l10n.mcpHeartRate, 'heartRate', Icons.favorite_outline),
-                _switchTile(l10n.mcpCadence, 'cadence', Icons.speed),
-                _switchTile(l10n.mcpSleep, 'sleep', Icons.bedtime_outlined),
-                _switchTile(l10n.mcpRecovery, 'recovery', Icons.healing_outlined),
-                _switchTile(l10n.mcpTraining, 'training', Icons.fitness_center),
-                _switchTile(l10n.mcpBody, 'body', Icons.monitor_weight_outlined),
-                _switchTile(l10n.mcpRoute, 'route', Icons.map_outlined),
-                _switchTile(l10n.mcpJournal, 'journal', Icons.menu_book_outlined),
+                _switchTile(l10n.mcpWorkouts, 'workouts'),
+                _switchTile(l10n.mcpHeartRate, 'heartRate'),
+                _switchTile(l10n.mcpCadence, 'cadence'),
+                _switchTile(l10n.mcpSleep, 'sleep'),
+                _switchTile(l10n.mcpRecovery, 'recovery'),
+                _switchTile(l10n.mcpTraining, 'training'),
+                _switchTile(l10n.mcpBody, 'body'),
+                _switchTile(l10n.mcpRoute, 'route'),
+                _switchTile(l10n.mcpJournal, 'journal'),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.section),
           _Card(
             child: Column(
               children: [
@@ -239,8 +236,6 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SectionTitle(
-                  icon: Icons.terminal,
-                  color: AppPalette.cadence(context),
                   title: l10n.mcpTitle,
                 ),
                 const SizedBox(height: 8),
@@ -263,8 +258,8 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppPalette.tint(scheme.primary, alpha: .07),
-                    borderRadius: BorderRadius.circular(14),
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: SelectableText(
                     _configJson(appInfo.dataDir),
@@ -292,10 +287,9 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
     );
   }
 
-  Widget _switchTile(String title, String key, IconData icon) {
+  Widget _switchTile(String title, String key) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      secondary: Icon(icon, size: 20),
       title: Text(title),
       value: _categories[key] ?? true,
       onChanged: (value) => setState(() => _categories[key] = value),
@@ -310,47 +304,18 @@ class _Card extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
-    );
+    return Panel(child: child);
   }
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.icon,
-    required this.color,
-    required this.title,
-  });
+  const _SectionTitle({required this.title});
 
-  final IconData icon;
-  final Color color;
   final String title;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: color),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
+    return Text(title, style: Theme.of(context).textTheme.titleMedium);
   }
 }
 
@@ -367,16 +332,10 @@ class _RangeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
       onSelected: (_) => onTap(),
-      selectedColor: scheme.primaryContainer,
-      labelStyle: TextStyle(
-        color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-      ),
     );
   }
 }

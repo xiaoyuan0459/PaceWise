@@ -25,15 +25,17 @@ class PrivacyNoticeStore {
 
 /// 上次成功同步的时间；首次同步要用更长的窗口。
 class SyncState {
-  const SyncState({this.lastSync});
+  const SyncState({this.lastSync, this.lastError});
 
   final DateTime? lastSync;
+  final String? lastError;
 
   bool get hasSynced => lastSync != null;
 }
 
 class SyncPrefs {
   static const _lastSyncKey = 'last_sync_epoch_ms';
+  static const _lastErrorKey = 'last_sync_error_v1';
   static const _historyYearsKey = 'sync_history_years';
   static const defaultHistoryYears = 1;
   static const historyYearOptions = [1, 2, 3, 5, 10];
@@ -53,6 +55,23 @@ class SyncPrefs {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_lastSyncKey, DateTime.now().millisecondsSinceEpoch);
+      await prefs.remove(_lastErrorKey);
+    } catch (_) {}
+  }
+
+  static Future<String?> lastError() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_lastErrorKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> recordError(String message) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_lastErrorKey, message);
     } catch (_) {}
   }
 
@@ -80,7 +99,8 @@ class SyncPrefs {
 
 final syncStateProvider = FutureProvider<SyncState>((ref) async {
   final lastSync = await SyncPrefs.lastSync();
-  return SyncState(lastSync: lastSync);
+  final lastError = await SyncPrefs.lastError();
+  return SyncState(lastSync: lastSync, lastError: lastError);
 });
 
 /// 数据导入 / 清除要等下次启动、在打开数据库之前做。

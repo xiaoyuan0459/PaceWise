@@ -47,6 +47,24 @@ fn flat_run_gets_high_confidence_power() {
 }
 
 #[test]
+fn steady_seven_second_samples_produce_power_without_bridging_pauses() {
+    let sample = |offset| {
+        TrainingSample::new(offset)
+            .with_speed(3.0)
+            .with_heart_rate(150.0)
+    };
+    let sampled: Vec<_> = (0..=595).step_by(7).map(sample).collect();
+    let steady = instant_power(&sampled, thresholds());
+    assert_close(steady.gap_pace_sec_km.unwrap(), 333.3, 0.1);
+    assert_eq!(steady.stable_seconds, 595);
+
+    let interrupted = [0, 5, 175, 180].map(sample);
+    let result = instant_power(&interrupted, thresholds());
+    assert_eq!(result.power, None);
+    assert_eq!(result.stable_seconds, 0);
+}
+
+#[test]
 fn pace_zone_index_picks_containing_or_nearest_zone() {
     let zones = training_paces(50.0);
     assert_eq!(zones.len(), 6);
@@ -102,24 +120,114 @@ fn uphill_adjustment_raises_power() {
 }
 
 #[test]
+fn cardiac_drift_reduces_instant_power() {
+    let steady = instant_power(&run(600, 3.0, 160.0, 0.0), thresholds());
+    let mut drifting = run(600, 3.0, 155.0, 0.0);
+    for sample in &mut drifting {
+        let progress = sample.offset_seconds as f64 / 600.0;
+        sample.heart_rate = Some(155.0 + 10.0 * progress);
+    }
+    let drifting = instant_power(&drifting, thresholds());
+    assert!(
+        drifting.power.expect("drifting power") < steady.power.expect("steady power"),
+        "heart-rate drift should reduce the estimated power"
+    );
+}
+
+#[test]
 fn current_power_weights_recent_more() {
     let history = [
         DatedPower {
             days_ago: 30.0,
             power: 40.0,
+            quality: 1.0,
         },
         DatedPower {
             days_ago: 7.0,
             power: 55.0,
+            quality: 1.0,
         },
         DatedPower {
             days_ago: 1.0,
             power: 60.0,
+            quality: 1.0,
         },
     ];
     let power = current_power(&history).expect("three sessions over 29 days");
-    assert!(power > 55.0, "recent sessions should dominate: {power}");
-    assert!(power < 60.0);
+    assert_close(power, 55.7, 0.05);
+}
+
+#[test]
+fn current_power_downweights_low_confidence_and_short_stable_data() {
+    // 最近一次质量差（低置信、稳定段短），当前跑力被更旧的高质量读数拉近。
+    let mixed = [
+        DatedPower {
+            days_ago: 1.0,
+            power: 70.0,
+            quality: 0.1,
+        },
+        DatedPower {
+            days_ago: 10.0,
+            power: 55.0,
+            quality: 1.0,
+        },
+        DatedPower {
+            days_ago: 20.0,
+            power: 55.0,
+            quality: 1.0,
+        },
+    ];
+    let power = current_power(&mixed).expect("three qualifying sessions");
+    assert!(
+        power < 65.0,
+        "a weak recent session should not dominate: {power}"
+    );
+
+    // 质量乘子为零的样本被剔除，剩下的凑不够最少次数。
+    let with_zero = [
+        DatedPower {
+            days_ago: 1.0,
+            power: 90.0,
+            quality: 0.0,
+        },
+        DatedPower {
+            days_ago: 5.0,
+            power: 55.0,
+            quality: 1.0,
+        },
+        DatedPower {
+            days_ago: 15.0,
+            power: 55.0,
+            quality: 1.0,
+        },
+    ];
+    assert!(current_power(&with_zero).is_none());
+}
+
+#[test]
+fn power_quality_factor_combines_confidence_and_stable_minutes() {
+    // 稳定满 30 分钟封顶：更长的稳定数据不再加分。
+    assert_close(power_quality_factor(Confidence::High, 1_800), 1.0, 1e-9);
+    assert_close(power_quality_factor(Confidence::High, 3_600), 1.0, 1e-9);
+    assert_close(power_quality_factor(Confidence::Medium, 3_600), 0.6, 1e-9);
+    // 低置信 + 稳定 15 分钟 = 0.3 × 0.5。
+    assert_close(power_quality_factor(Confidence::Low, 900), 0.15, 1e-9);
+}
+
+#[test]
+fn power_qualification_needs_stable_duration_and_distance() {
+    let long = instant_power(&run(3_600, 3.0, 150.0, 0.0), thresholds());
+    assert!(long.stable_seconds >= 600);
+    assert!(power_qualified(&long, Some(3_600), Some(7_200.0)));
+
+    // 稳定段不足 10 分钟、总时长不足 15 分钟、距离不足 2 公里都不给。
+    let short = instant_power(&run(300, 3.0, 150.0, 0.0), thresholds());
+    assert!(!power_qualified(&short, Some(1_200), Some(3_600.0)));
+    assert!(!power_qualified(&long, Some(600), Some(7_200.0)));
+    assert!(!power_qualified(&long, Some(3_600), Some(1_500.0)));
+    // 汇总缺时长或缺距离时按不够格处理。
+    assert!(!power_qualified(&long, None, Some(7_200.0)));
+    assert!(!power_qualified(&long, Some(3_600), None));
 }
 
 #[test]
@@ -128,10 +236,12 @@ fn current_power_needs_three_sessions_and_two_weeks() {
         DatedPower {
             days_ago: 1.0,
             power: 50.0,
+            quality: 1.0,
         },
         DatedPower {
             days_ago: 3.0,
             power: 52.0,
+            quality: 1.0,
         },
     ])
     .is_none());
@@ -140,14 +250,17 @@ fn current_power_needs_three_sessions_and_two_weeks() {
         DatedPower {
             days_ago: 0.0,
             power: 50.0,
+            quality: 1.0,
         },
         DatedPower {
             days_ago: 2.0,
             power: 51.0,
+            quality: 1.0,
         },
         DatedPower {
             days_ago: 5.0,
             power: 52.0,
+            quality: 1.0,
         },
     ];
     assert!(current_power(&same_week).is_none());
@@ -158,13 +271,31 @@ fn trimp_integrates_samples() {
     let samples = run(3600, 3.0, 150.0, 0.0);
     let value = trimp(3600, Some(150.0), &samples, thresholds()).expect("trimp");
     assert!((90.0..=115.0).contains(&value), "unexpected trimp {value}");
-    assert!((360..=460).contains(&display_load(value)));
+    // 展示负荷就是原始 TRIMP 取整，不再映射到 0–1000。
+    assert!((90.0..=115.0).contains(&(display_load(value) as f64)));
 }
 
 #[test]
 fn trimp_falls_back_to_average_heart_rate() {
     let value = trimp(3600, Some(150.0), &[], thresholds()).expect("fallback trimp");
     assert!((90.0..=115.0).contains(&value));
+}
+
+#[test]
+fn trimp_uses_full_duration_when_heart_rate_coverage_is_sparse() {
+    let half = run(300, 3.0, 150.0, 0.0);
+    let full = run(600, 3.0, 150.0, 0.0);
+    let expected = trimp(600, Some(150.0), &full, thresholds()).unwrap();
+    assert_eq!(trimp(600, Some(150.0), &half, thresholds()), Some(expected));
+    assert_eq!(trimp(600, None, &half, thresholds()), None);
+
+    // A watch may keep its timestamps running while the moving clock is paused.
+    let sparse = [full[0], full[120]];
+    assert_eq!(trimp(600, None, &sparse, thresholds()), None);
+    assert_eq!(
+        trimp(300, None, &full, thresholds()),
+        trimp(300, None, &half, thresholds())
+    );
 }
 
 #[test]
@@ -176,63 +307,105 @@ fn trimp_rejects_invalid_thresholds() {
     assert!(trimp(600, Some(140.0), &[], invalid).is_none());
 }
 
+fn baseline(median: f64, sigma: f64) -> RecoveryBaseline {
+    RecoveryBaseline { median, sigma }
+}
+
 #[test]
-fn recovery_full_score_is_one_hundred() {
+fn recovery_average_day_scores_sixty_five() {
     let score = recovery(RecoveryInput {
         sleep_minutes: Some(420.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
         sleep_hrv: Some(60.0),
-        hrv_baseline: Some(60.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
         resting_hr: Some(50.0),
-        rhr_baseline: Some(50.0),
-        previous_day_trimp: Some(80.0),
-        chronic_daily_trimp: Some(100.0),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
     });
-    assert_eq!(score.score, Some(100));
-    assert_eq!(score.fully_recovered, Some(true));
+    assert_eq!(score.score, Some(65));
+    assert_eq!(score.fully_recovered, Some(false));
     assert!(!score.partial);
 }
 
 #[test]
-fn recovery_penalizes_high_previous_load() {
-    let score = recovery(RecoveryInput {
-        sleep_minutes: Some(420.0),
-        sleep_hrv: Some(60.0),
-        hrv_baseline: Some(60.0),
-        resting_hr: Some(50.0),
-        rhr_baseline: Some(50.0),
-        previous_day_trimp: Some(200.0),
-        chronic_daily_trimp: Some(100.0),
+fn recovery_moves_twelve_points_per_sigma() {
+    let better = recovery(RecoveryInput {
+        sleep_minutes: Some(440.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
+        sleep_hrv: Some(63.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(48.5),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
     });
-    assert_eq!(score.score, Some(80));
-    assert_eq!(score.load_adjustment, Some(-10.0));
+    assert_eq!(better.score, Some(77));
+    assert_eq!(better.fully_recovered, Some(true));
+
+    let worse = recovery(RecoveryInput {
+        sleep_minutes: Some(400.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
+        sleep_hrv: Some(57.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(51.5),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
+    });
+    assert_eq!(worse.score, Some(53));
+    assert_eq!(worse.fully_recovered, Some(false));
 }
 
 #[test]
-fn recovery_without_hrv_renormalizes_and_marks_partial() {
-    let score = recovery(RecoveryInput {
-        sleep_minutes: Some(420.0),
-        sleep_hrv: None,
-        hrv_baseline: None,
-        resting_hr: Some(50.0),
-        rhr_baseline: Some(50.0),
-        previous_day_trimp: Some(80.0),
-        chronic_daily_trimp: Some(100.0),
+fn recovery_caps_extreme_days_at_two_point_five_sigma() {
+    let extreme = recovery(RecoveryInput {
+        sleep_minutes: Some(600.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
+        sleep_hrv: Some(120.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(30.0),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
     });
-    assert_eq!(score.score, Some(100));
-    assert!(score.partial);
-    assert!(score.hrv_score.is_none());
+    assert_eq!(extreme.score, Some(95));
 }
 
 #[test]
-fn recovery_requires_sleep() {
-    let score = recovery(RecoveryInput {
+fn recovery_reweights_missing_components_and_flags_partial() {
+    // 缺睡眠时长：两项心率信号按 0.75 重新归一。
+    let without_sleep = recovery(RecoveryInput {
         sleep_minutes: None,
-        sleep_hrv: Some(60.0),
-        hrv_baseline: Some(60.0),
+        sleep_baseline: None,
+        sleep_hrv: Some(63.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(50.0),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
+    });
+    assert_eq!(without_sleep.score, Some(71));
+    assert!(without_sleep.partial);
+
+    // 只有睡眠时长的日子也给分，但判定不了完全恢复。
+    let sleep_only = recovery(RecoveryInput {
+        sleep_minutes: Some(440.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
         ..RecoveryInput::default()
     });
-    assert_eq!(score.score, None);
-    assert_eq!(score.fully_recovered, None);
+    assert_eq!(sleep_only.score, Some(77));
+    assert_eq!(sleep_only.fully_recovered, None);
+
+    // 三个分项都缺：没有分数。
+    assert_eq!(recovery(RecoveryInput::default()).score, None);
+}
+
+#[test]
+fn personal_baseline_needs_fourteen_observations_and_floors_sigma() {
+    let flat = vec![60.0; 14];
+    let baseline = personal_baseline(&flat, 3.0).expect("14 identical readings");
+    assert_close(baseline.median, 60.0, 1e-9);
+    // MAD 为 0 时退到下限，非常稳定的人不会把 z 分放大。
+    assert_close(baseline.sigma, 3.0, 1e-9);
+
+    assert!(personal_baseline(&flat[..13], 3.0).is_none());
+
+    // 51..=65 共 15 个读数：中位 58，MAD 4 → sigma ≈ 5.93，高于下限。
+    let spread: Vec<f64> = (51..=65).map(f64::from).collect();
+    let baseline = personal_baseline(&spread, 1.0).expect("15 readings");
+    assert_close(baseline.median, 58.0, 1e-9);
+    assert_close(baseline.sigma, 5.93, 0.01);
 }
 
 #[test]
@@ -249,7 +422,8 @@ fn fitness_fatigue_decay_and_form() {
     let last = series.last().expect("ten days");
     assert!(last.fitness > 0.0);
     assert!(last.fatigue > 0.0);
-    assert!(last.fitness > last.fatigue);
+    assert!(last.fatigue > last.fitness);
+    assert!(last.form < 0.0);
     assert_close(last.form, last.fitness - last.fatigue, 1e-9);
 
     let rested = BanisterState {
@@ -260,6 +434,10 @@ fn fitness_fatigue_decay_and_form() {
     assert!(rested.fitness < last.fitness);
     assert!(rested.fatigue < last.fatigue);
     assert!(rested.form() > last.form);
+    let steady = fitness_series(&[100.0; 720]);
+    let steady = steady.last().unwrap();
+    assert_close(steady.fitness, 100.0, 0.001);
+    assert_close(steady.fatigue, 100.0, 0.001);
 }
 
 #[test]

@@ -234,11 +234,31 @@ impl Database {
         self.workouts_page_in(limit, offset, false)
     }
 
+    pub fn workouts_page_between(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Workout>> {
+        self.workouts_page_query(limit, offset, false, Some((from, to)))
+    }
+
     pub(super) fn workouts_page_in(
         &self,
         limit: usize,
         offset: usize,
         hidden: bool,
+    ) -> Result<Vec<Workout>> {
+        self.workouts_page_query(limit, offset, hidden, None)
+    }
+
+    fn workouts_page_query(
+        &self,
+        limit: usize,
+        offset: usize,
+        hidden: bool,
+        dates: Option<(NaiveDate, NaiveDate)>,
     ) -> Result<Vec<Workout>> {
         let limit = i64::try_from(limit).unwrap_or(i64::MAX).max(0);
         let offset = i64::try_from(offset).unwrap_or(i64::MAX).max(0);
@@ -247,15 +267,30 @@ impl Database {
         } else {
             "workouts_visible"
         };
+        let bounds = dates.map(|(from, to)| {
+            let (from, to) = (from.to_string(), to.to_string());
+            let (lower, upper) = super::utc_bounds_or_unbounded(&from, &to);
+            (lower, upper, from, to)
+        });
+        let (where_clause, query_params): (&str, &[&dyn rusqlite::ToSql]) =
+            if let Some((lower, upper, from, to)) = &bounds {
+                (
+                    "WHERE start_time >= ?3 AND start_time < ?4
+                           AND date(start_time, 'localtime') BETWEEN ?5 AND ?6",
+                    &[&limit, &offset, lower, upper, from, to],
+                )
+            } else {
+                ("", &[&limit, &offset])
+            };
         let mut stmt = self.conn.prepare(&format!(
             "SELECT workout_id, workout_type, start_time, end_time,
                     distance_meters, calories, avg_hr, max_hr,
                     training_load, vo2max, source_scope, device_id,
                     synced_at, gps_available, sample_count, zepp_type,
                     workout_type_source, workout_type_override, gear_id
-             FROM {table} ORDER BY start_time DESC LIMIT ?1 OFFSET ?2",
+             FROM {table} {where_clause} ORDER BY start_time DESC LIMIT ?1 OFFSET ?2",
         ))?;
-        let rows = stmt.query_map([limit, offset], |row| {
+        let rows = stmt.query_map(query_params, |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,

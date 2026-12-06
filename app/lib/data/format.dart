@@ -65,8 +65,30 @@ String formatIsoDate(DateTime value) {
 String formatShortDate(DateTime value) => '${value.month}/${value.day}';
 
 /// 训练记录的日期与开始时间 `M/d HH:mm`（本机时区）。
+/// 同步时间这类「某天某个时刻」也都用它，全应用只有这一种写法。
 String formatShortDateTime(DateTime value) =>
     '${formatShortDate(value)} ${_two(value.hour)}:${_two(value.minute)}';
+
+/// 解析 `h:mm:ss` 或 `m:ss` 完赛成绩，返回秒数；格式不合法返回 null。
+int? parseDuration(String raw) {
+  final parts = raw.trim().split(':');
+  if (parts.length < 2 || parts.length > 3) return null;
+  final values = parts.map(int.tryParse).toList();
+  if (values.any((value) => value == null)) return null;
+  if (values.last! < 0 || values.last! >= 60) return null;
+  if (values.length == 3 && values[1]! >= 60) return null;
+  final seconds = values.length == 3
+      ? values[0]! * 3600 + values[1]! * 60 + values[2]!
+      : values[0]! * 60 + values[1]!;
+  return seconds > 0 ? seconds : null;
+}
+
+/// 一天中的分钟数 → `HH:mm`。跨午夜均值也可用，1440 会归一到 00:00。
+String formatClockMinutes(num? minutesOfDay) {
+  if (minutesOfDay == null || !minutesOfDay.isFinite) return '--';
+  final total = minutesOfDay.round() % 1440;
+  return '${_two(total ~/ 60)}:${_two(total % 60)}';
+}
 
 /// 运动时长（秒）→ `h:mm:ss`，不足一小时显示 `m:ss`。
 String formatDuration(num? seconds) {
@@ -78,9 +100,5 @@ String formatDuration(num? seconds) {
   if (hours > 0) return '$hours:${_two(minutes)}:${_two(secs)}';
   return '$minutes:${_two(secs)}';
 }
-
-/// 最近同步时间 `MM-dd HH:mm`。
-String formatSyncTime(DateTime value) =>
-    '${_two(value.month)}-${_two(value.day)} ${_two(value.hour)}:${_two(value.minute)}';
 
 String _two(int value) => value.toString().padLeft(2, '0');

@@ -19,6 +19,99 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navCompare => 'Compare';
 
   @override
+  String get navRunner => 'Runner';
+
+  @override
+  String get navAnalysis => 'Analysis';
+
+  @override
+  String get navTraining => 'Training';
+
+  @override
+  String get runnerRecords => 'Workouts';
+
+  @override
+  String get runnerStatus => 'My status';
+
+  @override
+  String get runnerStatistics => 'Statistics';
+
+  @override
+  String get analysisFitness => 'Fitness';
+
+  @override
+  String get analysisPower => 'Power';
+
+  @override
+  String get analysisTechnical => 'Technique';
+
+  @override
+  String get trainingRaces => 'Races';
+
+  @override
+  String get trainingLog => 'Log';
+
+  @override
+  String get trainingPlan => 'Plan';
+
+  @override
+  String get logNoTraining => 'No training on this day';
+
+  @override
+  String get logNoTrainingBody => 'Choose another day or sync new workouts.';
+
+  @override
+  String get logPlanned => 'Planned';
+
+  @override
+  String get logActual => 'Actual';
+
+  @override
+  String get logActualVsPlanned => 'Actual vs planned';
+
+  @override
+  String get logAiAnalysis => 'AI training analysis';
+
+  @override
+  String aiDayAnalysisPrompt(String date) {
+    return 'Review my workout on $date, including pace, heart rate, load and recovery.';
+  }
+
+  @override
+  String get aiWeekAnalysisPrompt =>
+      'Analyze my last 7 days of training, including volume, load, recovery and next steps.';
+
+  @override
+  String get aiWeeklySummaryPrompt => 'Weekly summary prompt';
+
+  @override
+  String get logDayAnalysis => 'Single-day review';
+
+  @override
+  String get logWeekAnalysis => 'Last 7 days';
+
+  @override
+  String get logWeeklySummary => 'Weekly summary';
+
+  @override
+  String get logAnalyzeDisabled =>
+      'Sync at least one workout before asking for analysis.';
+
+  @override
+  String get logDayAnalysisDisabled =>
+      'Select a day with one workout to open its review.';
+
+  @override
+  String get logWeekAnalysisDisabled => 'No workouts in the last 7 days yet.';
+
+  @override
+  String get logWeeklySummaryDisabled =>
+      'No workouts in the last complete week yet.';
+
+  @override
+  String get logNoPlan => 'No plan';
+
+  @override
   String get navRaces => 'Races';
 
   @override
@@ -88,6 +181,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsNotConnected => 'Not connected';
 
   @override
+  String get connectionBannerBody =>
+      'Connect Zepp to sync workouts, statistics and analysis.';
+
+  @override
   String get accountConnected => 'Connected';
 
   @override
@@ -110,6 +207,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get raceAdd => 'Add race';
+
+  @override
+  String get raceSummaryTitle => 'Race summary';
+
+  @override
+  String raceHalfCount(int count) {
+    return '$count half marathons';
+  }
+
+  @override
+  String raceFullCount(int count) {
+    return '$count marathons';
+  }
+
+  @override
+  String get racePbHalf => 'Half marathon PB';
+
+  @override
+  String get racePbFull => 'Marathon PB';
+
+  @override
+  String get racePbEmpty => 'No finish time recorded yet';
+
+  @override
+  String get raceRecentResults => 'Recent five results';
+
+  @override
+  String get raceRecentResultsEmpty => 'Record finish times to see a trend';
 
   @override
   String get retry => 'Retry';
@@ -300,7 +425,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deltaUnknown => 'not comparable';
 
   @override
-  String get insightTitle => 'Smart insight';
+  String get insightTitle => 'What changed';
 
   @override
   String insightPower(String value, String change) {
@@ -340,13 +465,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dataIncomplete => 'Incomplete data';
 
   @override
-  String get calibratedUnits => 'Units are normalized before comparison.';
+  String get calibratedUnits => 'Units are normalized before comparison';
 
   @override
   String get weeklyAverage => 'Weekly avg';
 
   @override
-  String get fullyRecovered => 'Fully recovered';
+  String get fullyRecovered => 'Recovery near baseline';
 
   @override
   String get loadEasy => 'Easy';
@@ -368,6 +493,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get raceTargetPace => 'Target pace';
+
+  @override
+  String get raceResult => 'Finish time';
+
+  @override
+  String get raceResultHint => 'e.g. 1:45:30 or 42:10';
+
+  @override
+  String get raceResultInvalid => 'Use h:mm:ss or m:ss';
+
+  @override
+  String get raceResultPace => 'Finish pace';
 
   @override
   String get raceNameHint => 'e.g. City Marathon';
@@ -505,7 +642,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performancePowerEmpty =>
-      'Run a valid effort from 3K to marathon to see result power.';
+      'Run a valid effort from 3K to marathon to see result power';
 
   @override
   String get performanceWindowNote => 'Last 180 days vs previous 180 days';
@@ -523,7 +660,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get racePredictionNote =>
-      'Equivalent times from recent results and the Daniels / Riegel models.';
+      'Equivalent times from recent results and the Daniels / Riegel models';
 
   @override
   String racePredictionBasis(String basis) {
@@ -532,7 +669,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get racePredictionModelInfo =>
-      'A recent result at the same distance comes first. Otherwise Daniels VDOT is used, and half/marathon predictions take the slower of Daniels and Riegel. The range reflects evidence freshness; it is not a guarantee.';
+      'Recent same-distance results come first. Cross-distance estimates use Daniels equivalents, with the slower of Daniels and Riegel for half and full marathons. A personal Riegel exponent requires race results on separate dates and at different distances. Ranges are heuristics based on recency and model disagreement.';
 
   @override
   String get racePredictionSourceRace => 'Race result';
@@ -564,13 +701,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get predictionBasisTitle => 'Basis';
 
   @override
-  String get performancePowerTrend => 'Result power trend';
+  String get performancePowerTrend => 'Result-based power trend';
 
   @override
-  String get racePowerHr => 'HR power';
+  String get racePowerHr => 'HR-based power';
 
   @override
-  String get racePowerResult => 'Result power';
+  String get racePowerResult => 'Result-based power';
 
   @override
   String get racePrediction5K => '5K';
@@ -586,7 +723,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get racePredictionEmpty =>
-      'Run a valid effort from 3K to marathon to unlock race predictions.';
+      'Run a valid effort from 3K to marathon to unlock race predictions';
 
   @override
   String get workoutDetailTitle => 'Workout details';
@@ -600,7 +737,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get instantPowerEmpty =>
-      'Not enough stable segments to estimate instant power for this workout.';
+      'Not enough stable segments to estimate instant power for this workout';
 
   @override
   String instantPowerStable(String time) {
@@ -633,7 +770,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get personalRecordsNote =>
-      'Fastest efforts found in your local workouts.';
+      'Fastest efforts found in your local workouts';
 
   @override
   String get personalRecordEmpty => 'No qualifying effort yet';
@@ -648,6 +785,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get personalRecordWatch => 'Watch record';
+
+  @override
+  String get recordDistance1600 => '1.6K';
+
+  @override
+  String get recordDistance3K => '3K';
 
   @override
   String get recordDistance5K => '5K';
@@ -679,7 +822,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get paceZonesEmpty => 'Sync more workouts to unlock pace zones.';
+  String get paceZonesEmpty => 'Sync more workouts to unlock pace zones';
 
   @override
   String get paceZoneEasy => 'Easy E';
@@ -712,20 +855,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loadStateForm => 'Form';
 
   @override
-  String get loadStateReady => 'Race-ready';
+  String get loadStateReady => 'Lower recent load';
 
   @override
-  String get loadStateNormal => 'Normal training';
+  String get loadStateNormal => 'Balanced load';
 
   @override
-  String get loadStateTired => 'High fatigue';
+  String get loadStateTired => 'Higher recent load';
 
   @override
-  String get loadStateEmpty => 'No load data yet.';
+  String get loadStateEmpty => 'Load data incomplete';
+
+  @override
+  String loadStateAsOf(String date) {
+    return 'As of $date';
+  }
 
   @override
   String get loadStateInfo =>
-      'Fitness and fatigue follow the Banister model; form = fitness − fatigue.';
+      'Fitness and fatigue are modeled from long- and short-term daily TRIMP, using 45- and 15-day decay time constants. The balance represents load history. It requires 10 usable days in the latest 14.';
 
   @override
   String get formTrend => 'Form trend';
@@ -740,19 +888,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loadMore => 'Load more';
 
   @override
-  String get loadFailed => 'Could not load workouts. Try again.';
+  String get loadFailed => 'Could not load workouts. Try again';
 
   @override
   String get noMoreWorkouts => 'No more workouts';
 
   @override
-  String get workoutListEmpty => 'No workouts yet.';
+  String get workoutListEmpty => 'No workouts yet';
+
+  @override
+  String get workoutListEmptyHint =>
+      'Connect Zepp and sync your first workout to get started.';
+
+  @override
+  String get workoutFilterAllTypes => 'All types';
+
+  @override
+  String get workoutFilterAllMonths => 'All months';
+
+  @override
+  String get workoutSearchHint => 'Search workouts';
+
+  @override
+  String get workoutFilterEmpty => 'No workouts match the current filters';
+
+  @override
+  String get workoutCollapseMonth => 'Collapse month';
+
+  @override
+  String get workoutExpandMonth => 'Expand month';
 
   @override
   String get hrZones => 'Heart rate zones';
 
   @override
-  String get hrZonesEmpty => 'No heart rate zone data.';
+  String get hrZonesEmpty => 'No heart rate zone data';
 
   @override
   String get detailSummary => 'Summary';
@@ -771,10 +941,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Map tiles are loaded from OpenStreetMap only after you tap Show map.';
 
   @override
-  String get detailNoRoute => 'This workout has no GPS route.';
+  String get detailNoRoute => 'This workout has no GPS route';
 
   @override
-  String get detailNoSplits => 'No kilometer splits recorded.';
+  String get detailNoSplits => 'No kilometer splits recorded';
 
   @override
   String get detailDistance => 'Distance';
@@ -822,7 +992,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get detailPartial => 'partial';
 
   @override
-  String get detailNotFound => 'This workout is no longer available.';
+  String get detailNotFound => 'This workout is no longer available';
 
   @override
   String detailSplitLabel(int index) {
@@ -851,11 +1021,254 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planSave => 'Save';
 
   @override
-  String get planLoadFailed => 'Could not load the plan.';
+  String get planLoadFailed => 'Could not load the plan';
 
   @override
   String get planEmptyBody =>
-      'Tap any day to add a workout, then publish the plan to your Zepp watch.';
+      'Tap any day to add a workout, then publish the plan to your Zepp watch';
+
+  @override
+  String get planMyPlan => 'My plan';
+
+  @override
+  String get planDefaultTemplates => 'Templates';
+
+  @override
+  String get planEmptyTitle => 'No plan yet';
+
+  @override
+  String get planEmptyHint =>
+      'Create a plan that fits you, or start from a template';
+
+  @override
+  String get planCreate => 'Create plan';
+
+  @override
+  String get planStartTemplate => 'Start from a template';
+
+  @override
+  String get planAskAi => 'Ask AI to build a plan';
+
+  @override
+  String get planTemplateSingle => 'Single session';
+
+  @override
+  String get planTemplateSingleDesc => 'Quickly schedule one complete workout';
+
+  @override
+  String get planTemplateShort => '5–10K';
+
+  @override
+  String get planTemplateShortDesc => 'Four-week short-distance block';
+
+  @override
+  String get planTemplateHalf => 'Half marathon';
+
+  @override
+  String get planTemplateHalfDesc => '12–14 week half marathon build';
+
+  @override
+  String get planTemplateFull => 'Marathon';
+
+  @override
+  String get planTemplateFullDesc => '14–16 week marathon build';
+
+  @override
+  String get planTemplatePeriod => 'Period';
+
+  @override
+  String get planTemplateWeeks => 'weeks';
+
+  @override
+  String get planTemplateWeekStructure => 'Weekly structure';
+
+  @override
+  String get planTemplateTarget => 'Goal';
+
+  @override
+  String get planTemplateUse => 'Use this template';
+
+  @override
+  String get planTemplateLoadNote =>
+      'The current editor loads the first 4 weeks. The full cycle stays visible in this preview.';
+
+  @override
+  String get auxiliaryPlansTitle => 'Auxiliary sessions';
+
+  @override
+  String get auxiliaryWarmupTitle => 'Dynamic warmup';
+
+  @override
+  String get auxiliaryWarmupDescription =>
+      'A short mobility and activation routine before a run or quality session.';
+
+  @override
+  String get auxiliaryWarmupFocus => 'Mobility and activation';
+
+  @override
+  String get auxiliaryWarmupEasyJog => 'Easy jog';
+
+  @override
+  String get auxiliaryWarmupMobility => 'Leg swings and ankle circles';
+
+  @override
+  String get auxiliaryWarmupDrills => 'High knees and butt kicks';
+
+  @override
+  String get auxiliaryWarmupStrides => 'Relaxed strides';
+
+  @override
+  String get auxiliaryWarmupCooldown => 'Easy walk and breathing';
+
+  @override
+  String get auxiliaryWarmupPreview => 'Preview warmup';
+
+  @override
+  String get auxiliaryUseWarmup => 'Use this warmup';
+
+  @override
+  String get auxiliaryStrengthTitle => 'Strength training';
+
+  @override
+  String get auxiliaryStrengthDescription =>
+      'A simple full-body routine for runners.';
+
+  @override
+  String get auxiliaryStrengthPreview => 'Preview strength';
+
+  @override
+  String get auxiliaryStrengthSquats => 'Squats · 3 × 10';
+
+  @override
+  String get auxiliaryStrengthCalfRaises => 'Calf raises · 3 × 12';
+
+  @override
+  String get auxiliaryStrengthSingleLegDeadlift =>
+      'Single-leg deadlift · 3 × 8 per side';
+
+  @override
+  String get auxiliaryStrengthGluteBridge => 'Glute bridge · 3 × 12';
+
+  @override
+  String get auxiliaryStrengthPlank => 'Plank · 3 × 30 sec';
+
+  @override
+  String get auxiliaryStrengthSidePlank => 'Side plank · 3 × 20 sec per side';
+
+  @override
+  String get auxiliaryStrengthReferenceOnly =>
+      'Reference only. Zepp publishing currently supports running, cycling and swimming, so this routine is not pushed to the watch.';
+
+  @override
+  String get planTemplateSaveAsTitle => 'Save the current plan?';
+
+  @override
+  String get planTemplateSaveAsBody =>
+      'Save the current plan to Saved plans and load this template, or replace the editor content. Nothing is sent to the watch until you publish.';
+
+  @override
+  String get planTemplateSaveAs => 'Save as new plan';
+
+  @override
+  String get planTemplateReplaceTitle => 'Replace the current plan?';
+
+  @override
+  String get planTemplateReplaceBody =>
+      'This replaces the plan in the editor. Nothing is sent to the watch until you publish.';
+
+  @override
+  String get planTemplateReplace => 'Replace current plan';
+
+  @override
+  String get planTemplateLoaded => 'Template loaded into the editor';
+
+  @override
+  String get planSavedPlans => 'Saved plans';
+
+  @override
+  String get planSnapshotsEmptyTitle => 'No saved plans';
+
+  @override
+  String get planSnapshotsEmptyBody =>
+      'Save the current plan before loading a template.';
+
+  @override
+  String planSnapshotDefaultName(Object date) {
+    return 'My plan · $date';
+  }
+
+  @override
+  String get planSnapshotLoad => 'Load';
+
+  @override
+  String get planSnapshotDelete => 'Delete';
+
+  @override
+  String get planSnapshotSaved => 'Current plan saved';
+
+  @override
+  String get planSnapshotLoaded => 'Saved plan loaded';
+
+  @override
+  String get planSnapshotDeleted => 'Saved plan deleted';
+
+  @override
+  String get planSnapshotDeleteTitle => 'Delete saved plan?';
+
+  @override
+  String get planSnapshotDeleteBody =>
+      'This removes the local copy. The current editor plan is not changed.';
+
+  @override
+  String get planTemplateSingleTarget => 'One complete session';
+
+  @override
+  String get planTemplateShortTarget => '5–10 km race';
+
+  @override
+  String get planTemplateHalfTarget => '21.1 km race';
+
+  @override
+  String get planTemplateFullTarget => '42.2 km race';
+
+  @override
+  String planTemplateWeek(int number) {
+    return 'Week $number';
+  }
+
+  @override
+  String get planTemplateEasy => 'Easy run';
+
+  @override
+  String get planTemplateTempo => 'Tempo run';
+
+  @override
+  String get planTemplateLong => 'Long run';
+
+  @override
+  String get planTemplateEasyFocus => 'Aerobic endurance';
+
+  @override
+  String get planTemplateTempoFocus => 'Threshold control';
+
+  @override
+  String get planTemplateLongFocus => 'Endurance';
+
+  @override
+  String get planTemplateEasyDesc =>
+      'Keep a conversational effort and a relaxed cadence.';
+
+  @override
+  String get planTemplateTempoDesc =>
+      'Warm up, hold a steady threshold effort, then cool down.';
+
+  @override
+  String get planTemplateLongDesc =>
+      'Build time on feet with a comfortable, controlled effort.';
+
+  @override
+  String get planTemplateSingleDescLong =>
+      'A balanced session with warm-up, main set and cool-down.';
 
   @override
   String planSummary(int count, String duration) {
@@ -867,7 +1280,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planUncertain =>
-      'The watch side could not be confirmed last time. Publish again to line it up.';
+      'The watch side could not be confirmed last time. Publish again to line it up';
 
   @override
   String get planWeekInSync => 'Synced';
@@ -1054,7 +1467,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planPowerHigh => 'Power high';
 
   @override
-  String get planNoSteps => 'Add at least one step.';
+  String get planNoSteps => 'Add at least one step';
 
   @override
   String get planStepsRequired => 'Add at least one step first.';
@@ -1066,11 +1479,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planInvalidPace => 'Use m:ss, e.g. 5:30';
 
   @override
-  String get planSwimNoPace => 'Swimming does not use pace targets.';
+  String get planSwimNoPace => 'Swimming does not use pace targets';
 
   @override
   String get planPublishNeedsAuth =>
-      'Connect Zepp in Settings before publishing.';
+      'Connect Zepp in Settings before publishing';
 
   @override
   String get planPublishConfirmTitle => 'Publish to Zepp?';
@@ -1080,7 +1493,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'These days will change. Publishing replaces whole 7-day windows, so every affected window starting today is re-sent.';
 
   @override
-  String get planPreviewEmpty => 'No changes in these days.';
+  String get planPreviewEmpty => 'No changes in these days';
 
   @override
   String get planPreviewWarnings =>
@@ -1109,7 +1522,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planClearConfirm => 'Clear and publish';
 
   @override
-  String get planNoChanges => 'Nothing to publish.';
+  String get planNoChanges => 'Nothing to publish';
 
   @override
   String get planPublished => 'Published to Zepp';
@@ -1120,7 +1533,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planPublishedPartial =>
-      'Some weeks did not arrive; the next publish will retry them.';
+      'Some weeks did not arrive; the next publish will retry them';
 
   @override
   String get planPublishFailed => 'Publish failed';
@@ -1223,6 +1636,259 @@ class AppLocalizationsEn extends AppLocalizations {
   String get planIssueGeneric => 'This workout needs a fix';
 
   @override
+  String get qualityTitle => 'Training quality';
+
+  @override
+  String get qualityInfo =>
+      'Combines plan completion, pacing stability, heart-rate target, load/recovery and your feedback. Missing parts are not treated as zero; the score reviews execution, not medical fitness.';
+
+  @override
+  String get qualityScore => 'Quality score';
+
+  @override
+  String get qualityConfidence => 'Confidence';
+
+  @override
+  String get qualityCompletion => 'Completion';
+
+  @override
+  String get qualityPacing => 'Pacing stability';
+
+  @override
+  String get qualityHeartRate => 'Heart-rate target';
+
+  @override
+  String get qualityLoadRecovery => 'Load & recovery';
+
+  @override
+  String get qualityFeedback => 'How it felt';
+
+  @override
+  String get qualityNoData => 'Not enough data to score this workout';
+
+  @override
+  String get qualityPaceBasisMainSet =>
+      'Pacing stability uses the main set only; warm-up and cool-down are excluded.';
+
+  @override
+  String get qualityPaceBasisWholeRun =>
+      'No usable plan segments were found, so pacing uses the whole run.';
+
+  @override
+  String get qualityPaceBasisVariableSession =>
+      'Pace varied widely. Without a plan, this could be intervals or a variable run, so pacing stability is not penalized.';
+
+  @override
+  String get qualityPaceBasisInterval =>
+      'Interval sessions are scored against the planned intensity; pace changes are expected.';
+
+  @override
+  String get qualityPaceBasisUnavailable =>
+      'Fewer than two complete main-set splits are available, so pacing is not scored.';
+
+  @override
+  String get detailWarmup => 'Warm-up';
+
+  @override
+  String get detailMainSet => 'Main set';
+
+  @override
+  String get detailCooldown => 'Cool-down';
+
+  @override
+  String get detailUnlabeled => 'Unlabeled';
+
+  @override
+  String get detailMainSetPace => 'Main-set pace';
+
+  @override
+  String get detailMainSetHr => 'Main-set heart rate';
+
+  @override
+  String qualityCompletionValue(Object value) {
+    return '$value complete';
+  }
+
+  @override
+  String get gradeExcellent => 'Excellent';
+
+  @override
+  String get gradeGood => 'Good';
+
+  @override
+  String get gradeFair => 'Fair';
+
+  @override
+  String get gradePoor => 'Needs adjustment';
+
+  @override
+  String get gradeUnknown => 'Not enough data';
+
+  @override
+  String get suggestionShortSession =>
+      'The session was short. Protect a full training window next time.';
+
+  @override
+  String get suggestionOverSession =>
+      'This exceeded the plan; watch the extra load and recovery.';
+
+  @override
+  String get suggestionPacingVariable =>
+      'Pacing varied widely. For steady runs, start controlled and hold it.';
+
+  @override
+  String get suggestionHrOffTarget =>
+      'Average heart rate missed the target. Check the warm-up and intensity next time.';
+
+  @override
+  String get suggestionSubjectiveFatigue =>
+      'You felt low on energy. Prioritize recovery before another similar session.';
+
+  @override
+  String get suggestionRecoveryNeeded =>
+      'Load is high or recovery is low. Reduce intensity or take a rest day.';
+
+  @override
+  String get suggestionMaintainProgress =>
+      'Steady execution. Keep the current training rhythm.';
+
+  @override
+  String get suggestionMoreData =>
+      'Add heart rate, splits or plan details before scoring again.';
+
+  @override
+  String get planReviewTitle => 'Plan review';
+
+  @override
+  String planReviewSubtitle(int days) {
+    return 'Last $days days';
+  }
+
+  @override
+  String get planReviewScore => 'Plan score';
+
+  @override
+  String get planReviewCompletion => 'Completion';
+
+  @override
+  String get planReviewVolume => 'Volume completed';
+
+  @override
+  String get planReviewAvgQuality => 'Average quality';
+
+  @override
+  String planReviewCompleted(int count) {
+    return '$count completed';
+  }
+
+  @override
+  String planReviewMissed(int count) {
+    return '$count missed';
+  }
+
+  @override
+  String planReviewExtra(int count) {
+    return '$count extra';
+  }
+
+  @override
+  String get workoutFilterPageEmpty => 'No matches in the loaded workouts';
+
+  @override
+  String planReviewPartial(int count) {
+    return 'Partially completed $count';
+  }
+
+  @override
+  String planReviewUnverified(int count) {
+    return 'Insufficient data for $count';
+  }
+
+  @override
+  String get planReviewDetails => 'View day-by-day review';
+
+  @override
+  String get planReviewEmpty => 'No delivered plan sessions yet';
+
+  @override
+  String get planReviewInsufficient =>
+      'After a few delivered sessions, this shows completion, volume and quality.';
+
+  @override
+  String get reviewDone => 'Done';
+
+  @override
+  String get reviewMissed => 'Missed';
+
+  @override
+  String get reviewPartial => 'Partially completed';
+
+  @override
+  String get reviewUnverified => 'Insufficient data';
+
+  @override
+  String get reviewExtra => 'Extra';
+
+  @override
+  String get reviewNone => 'Rest';
+
+  @override
+  String get insightAdherenceStrong =>
+      'Strong plan completion and a steady training rhythm.';
+
+  @override
+  String get insightAdherenceOk =>
+      'Most sessions are complete. Catch up on missed key sessions.';
+
+  @override
+  String get insightAdherenceLow =>
+      'Completion is low. Reduce the plan to a more realistic total first.';
+
+  @override
+  String get insightExtraSessions =>
+      'You trained outside the plan. Watch cumulative load.';
+
+  @override
+  String get insightQualityLow =>
+      'Average quality of completed sessions is low.';
+
+  @override
+  String get insightVolumeLow =>
+      'Actual volume is below plan. Protect more complete training windows.';
+
+  @override
+  String get insightPlanEffective =>
+      'This plan block was effective. Progress gradually.';
+
+  @override
+  String get insightInsufficientData =>
+      'Not enough delivered plan data to review.';
+
+  @override
+  String get reviewSuggestionKeepRegularSchedule =>
+      'Put key sessions on days when they are easiest to complete.';
+
+  @override
+  String get reviewSuggestionReviewExtraLoad =>
+      'Reduce unplanned hard sessions and leave room for recovery.';
+
+  @override
+  String get reviewSuggestionReduceIntensityOrRecover =>
+      'Lower intensity next block and recover before progressing.';
+
+  @override
+  String get reviewSuggestionAdjustPlanToTime =>
+      'Shorten the plan to fit the time you actually have.';
+
+  @override
+  String get reviewSuggestionProgressGradually =>
+      'Keep completion steady, then increase volume gradually.';
+
+  @override
+  String get reviewSuggestionMoreData =>
+      'Publish and complete a few comparable plan sessions first.';
+
+  @override
   String get weekdayMon => 'Mon';
 
   @override
@@ -1254,10 +1920,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performanceIncludedNote =>
-      'Turn off to keep this workout out of performance power, race predictions and technical stats. The original record stays.';
+      'Turn off to keep this workout out of performance power, race predictions and technical stats. The original record stays';
 
   @override
-  String get performanceIncludedFailed => 'Could not save. Please try again.';
+  String get performanceIncludedFailed => 'Could not save. Please try again';
 
   @override
   String get powerProgressTitle => 'Power change';
@@ -1265,6 +1931,252 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get powerProgressInfo =>
       'Instant power comes from a single workout; current power is smoothed over recent training.';
+
+  @override
+  String get powerHistoryTitle => 'Six-month power analysis';
+
+  @override
+  String get powerHistoryNote =>
+      'Result-based power over the last 180 days. List view shows monthly averages.';
+
+  @override
+  String get powerHistoryChart => 'Chart';
+
+  @override
+  String get powerHistoryList => 'List';
+
+  @override
+  String get powerHistoryMonthlyAverage => 'Monthly average';
+
+  @override
+  String get powerHistoryEmpty =>
+      'Not enough power history for a six-month analysis.';
+
+  @override
+  String get powerPercentileTitle => 'Percentile';
+
+  @override
+  String get powerPercentileUnavailable =>
+      'No comparable data yet. A validated reference sample is required before showing a percentile.';
+
+  @override
+  String paceZonesTrainingBasis(String power) {
+    return 'Estimated from recent training · $power';
+  }
+
+  @override
+  String get morningTitle => 'Today\'s training guidance';
+
+  @override
+  String get morningUnavailable => 'Morning readings could not be loaded';
+
+  @override
+  String get morningInsufficient => 'Today\'s recovery evidence is incomplete';
+
+  @override
+  String get morningInsufficientAdvice =>
+      'If a run is planned, start with an easy warm-up. Use how you feel to decide whether to continue with the key session.';
+
+  @override
+  String get morningEaseOff => 'Prioritize easy training or rest';
+
+  @override
+  String get morningEaseOffAdvice =>
+      'Several recovery signals are outside their usual range, or a change coincides with higher recent load. Consider a shorter run, an easy run or moving the hard session.';
+
+  @override
+  String get morningWarmup => 'Warm up easily and reassess intensity';
+
+  @override
+  String get morningWarmupAdvice =>
+      'Check the evidence below alongside how you feel. Shorten or ease the session if effort, breathing or heart rate differs from your usual response.';
+
+  @override
+  String get morningFollowPlan => 'Start with your existing plan';
+
+  @override
+  String get morningFollowPlanAdvice =>
+      'Morning signals and recent load are within the reference range. Keep the planned intensity and volume, then adjust to how the warm-up feels.';
+
+  @override
+  String get morningDone => 'Training already recorded today';
+
+  @override
+  String get morningDoneAdvice =>
+      'Review the completed session and how it felt before planning the next one.';
+
+  @override
+  String get morningSleep => 'Main sleep last night';
+
+  @override
+  String get morningShortSleep => 'Main sleep was under six hours';
+
+  @override
+  String get morningElevatedLoad =>
+      'Recent load is above the longer-term level';
+
+  @override
+  String get morningAwake => 'Awake during the night';
+
+  @override
+  String get morningHrv => 'Sleep HRV';
+
+  @override
+  String get morningSleepHr => 'Sleep resting heart rate';
+
+  @override
+  String get morningRestingHr => 'Resting heart rate from sleep summary';
+
+  @override
+  String get morningOutsideToday => 'Today outside usual range';
+
+  @override
+  String get morningOutsideWeek => 'Recent median outside usual range';
+
+  @override
+  String morningLastSleep(String date) {
+    return 'Latest recorded wake date: $date';
+  }
+
+  @override
+  String morningSignalHistory(String baseline, int count, String recent) {
+    return 'Prior 28-day baseline $baseline ($count nights) · Prior 7-day median $recent';
+  }
+
+  @override
+  String morningLoadContext(
+    String date,
+    String longTerm,
+    String shortTerm,
+    String change,
+  ) {
+    return 'As of $date: long-term load $longTerm, short-term fatigue load $shortTerm · 7-day change in long-term load $change';
+  }
+
+  @override
+  String get morningStaleLoad =>
+      'This older load estimate is shown for historical context.';
+
+  @override
+  String morningPowerContext(
+    String date,
+    String value,
+    String change,
+    String effortDate,
+  ) {
+    return 'As of $date: heart-rate-based running power $value · 7-day change $change · Latest usable run $effortDate';
+  }
+
+  @override
+  String get runningReviewTitle => 'Running intensity and pacing';
+
+  @override
+  String get runningReviewUnavailable => 'Running analysis could not be loaded';
+
+  @override
+  String get runningReviewNoData => 'Too few usable splits in this period';
+
+  @override
+  String get runningReviewStability => 'Pace stability';
+
+  @override
+  String get runningReviewStabilityNote =>
+      'Weekly median of whole-kilometre split variation (CV). Compare runs with similar workouts and conditions.';
+
+  @override
+  String get runningReviewRoad => 'Outdoor';
+
+  @override
+  String get runningReviewTreadmill => 'Treadmill';
+
+  @override
+  String runningReviewStabilityValue(String value, int count) {
+    return '$value% · $count runs';
+  }
+
+  @override
+  String get runningReviewPaceZones => 'Outdoor pace zones';
+
+  @override
+  String get runningReviewRaceSource => 'Race and training results';
+
+  @override
+  String get runningReviewTrainingSource => 'Recent training estimate';
+
+  @override
+  String get runningReviewHeartRateSource => 'Heart-rate-based estimate';
+
+  @override
+  String runningReviewCoverage(String basis, String coverage) {
+    return '$basis · Whole-kilometre coverage $coverage';
+  }
+
+  @override
+  String runningReviewLoad(String value, String coverage) {
+    return 'Split-estimated TRIMP $value · HR coverage $coverage';
+  }
+
+  @override
+  String get runningReviewHr => 'Heart rate relative to device threshold';
+
+  @override
+  String get runningReviewNoThreshold =>
+      'Requires a device threshold from the last 90 days and usable split heart rates';
+
+  @override
+  String runningReviewHrBasis(String value, String date) {
+    return 'Threshold $value bpm · $date · Whole-kilometre splits';
+  }
+
+  @override
+  String get runningReviewDurability =>
+      'Long-run heart-rate / speed decoupling';
+
+  @override
+  String get runningReviewDurabilityEmpty =>
+      'Requires a steady, flat outdoor run of at least 45 minutes with usable split heart rate and elevation';
+
+  @override
+  String runningReviewDurabilityValue(String value, int count) {
+    return 'Median change from early to late $value% · $count flat long runs';
+  }
+
+  @override
+  String raceAdjustmentVolumeBasis(String baseline, String recent) {
+    return 'Prior four-week median $baseline km · Last seven completed days $recent km. Values show weekly volume for each scenario.';
+  }
+
+  @override
+  String get raceAdjustmentTitle => 'Race adjustment';
+
+  @override
+  String get raceAdjustmentNoRace => 'Add a race to compare taper strategies.';
+
+  @override
+  String get raceAdjustmentFullRest => 'Full rest';
+
+  @override
+  String get raceAdjustmentReduce50 => 'Reduce volume 50%';
+
+  @override
+  String get raceAdjustmentReduce20 => 'Reduce volume 20%';
+
+  @override
+  String get raceAdjustmentPending => 'Pending validation';
+
+  @override
+  String get raceAdjustmentUnavailable =>
+      'Recovery-time estimates are unavailable until the model is validated. No estimated days are shown.';
+
+  @override
+  String get advancedPredictionTitle => 'Advanced race predictions';
+
+  @override
+  String get advancedPredictionStatus => 'Unavailable';
+
+  @override
+  String get advancedPredictionBody =>
+      'Requires out-of-sample validation across race distances, terrain and training history. No estimated values are shown until the model is verified.';
 
   @override
   String get powerLevel => 'Power level';
@@ -1301,19 +2213,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get expertCoachDesc =>
-      'Reads training load and recovery, then suggests how to train this week.';
+      'Reads training load and recovery, then suggests how to train this week';
 
   @override
   String get expertPlannerDesc =>
-      'Builds a watch-ready plan from your goal and recent training.';
+      'Builds a watch-ready plan from your goal and recent training';
 
   @override
   String get expertAnalystDesc =>
-      'Goes through recent workouts and explains pace, heart rate and power changes.';
+      'Goes through recent workouts and explains pace, heart rate and power changes';
 
   @override
   String get expertRaceDesc =>
-      'Turns race predictions and upcoming races into target pace and taper.';
+      'Turns race predictions and upcoming races into target pace and taper';
 
   @override
   String get aiClearChat => 'Clear chat';
@@ -1331,6 +2243,39 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiSettingsIntro =>
       'The AI is called through an OpenAI-compatible API. The key is stored in this device\'s secure storage and only sent to the provider you enter, with each request.';
+
+  @override
+  String get aiEnabled => 'Enable AI';
+
+  @override
+  String get aiEnabledHint =>
+      'When off, no chat, automatic analysis or weekly summary requests are sent.';
+
+  @override
+  String get aiTestConnection => 'Test connection';
+
+  @override
+  String get aiTesting => 'Testing…';
+
+  @override
+  String get aiTestSuccess => 'Connection successful';
+
+  @override
+  String get aiTestFailed =>
+      'Connection failed. Check the key, endpoint and model.';
+
+  @override
+  String get aiDeleteKey => 'Delete saved key';
+
+  @override
+  String get aiDeleteKeyTitle => 'Delete API key?';
+
+  @override
+  String get aiDeleteKeyBody =>
+      'AI chat and automatic analysis stop until you configure a key again.';
+
+  @override
+  String get aiKeyDeleted => 'API key deleted';
 
   @override
   String get aiApiKey => 'API key';
@@ -1371,7 +2316,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiScopeWorkouts => 'Workout records';
 
   @override
-  String get aiScopeLoad => 'Load and recovery';
+  String get aiScopeHeartRate => 'Heart rate';
+
+  @override
+  String get aiScopeLoad => 'Training load and status';
+
+  @override
+  String get aiScopeRecovery => 'Sleep and recovery';
 
   @override
   String get aiScopePerformance => 'Power and predictions';
@@ -1398,6 +2349,160 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get aiCustomHint =>
       'Appended to this expert\'s prompt, e.g. keep answers short';
+
+  @override
+  String get aiAutoWorkoutReview => 'Automatic workout review';
+
+  @override
+  String get aiAutoWorkoutReviewHint =>
+      'Generate and cache a review after a new workout is synced.';
+
+  @override
+  String get aiWeeklySummary => 'Weekly summary';
+
+  @override
+  String get aiWeeklySummaryHint =>
+      'Generate the previous week\'s summary on the first launch after the week ends.';
+
+  @override
+  String get aiWorkoutReviewPrompt => 'Workout review prompt';
+
+  @override
+  String get aiResetDefault => 'Restore default';
+
+  @override
+  String get aiReviewTitle => 'AI workout review';
+
+  @override
+  String aiReviewCached(String date) {
+    return 'Generated $date';
+  }
+
+  @override
+  String get aiReviewDisabledBody =>
+      'AI analysis is off. Enable AI and configure an API key to generate a review.';
+
+  @override
+  String get aiReviewSettings => 'Open AI settings';
+
+  @override
+  String get aiReviewGenerating => 'Generating review…';
+
+  @override
+  String get aiReviewFailed => 'Could not generate the review';
+
+  @override
+  String get aiReviewEmptyBody =>
+      'Generate a coach review from this workout\'s metrics.';
+
+  @override
+  String get aiReviewDataInsufficient =>
+      'Not enough workout data is available for an AI review yet.';
+
+  @override
+  String get aiReviewGenerate => 'Generate review';
+
+  @override
+  String get aiReviewRegenerate => 'Regenerate';
+
+  @override
+  String get aiReviewComparison => 'Comparison';
+
+  @override
+  String get aiReviewAssessment => 'Assessment';
+
+  @override
+  String get aiReviewRecommendations => 'Next steps';
+
+  @override
+  String get aiReviewEvidence => 'Evidence';
+
+  @override
+  String get aiReviewLimitations => 'Limitations';
+
+  @override
+  String get aiFavorite => 'Favorite';
+
+  @override
+  String get aiUnfavorite => 'Remove favorite';
+
+  @override
+  String get aiWeeklySummaryTitle => 'Weekly summary';
+
+  @override
+  String get aiWeeklySummaryEmptyBody =>
+      'Generate a summary for the last complete week.';
+
+  @override
+  String get aiWeeklySummaryGenerate => 'Generate summary';
+
+  @override
+  String get aiWeeklySummaryRegenerate => 'Regenerate';
+
+  @override
+  String get aiViewWeek => 'View week';
+
+  @override
+  String get aiWeeklySummaryGenerating => 'Generating summary…';
+
+  @override
+  String get aiWeeklySummaryFailed => 'Could not generate the weekly summary';
+
+  @override
+  String get aiWeeklySummaryNoData =>
+      'No workouts in the last complete week yet.';
+
+  @override
+  String get aiWeeklyAnalysisTitle => 'Last 7 days';
+
+  @override
+  String get aiWeeklyAnalysisEmptyBody =>
+      'Generate an analysis for the last 7 days.';
+
+  @override
+  String get aiWeeklyAnalysisGenerate => 'Analyze 7 days';
+
+  @override
+  String get aiWeeklyAnalysisRegenerate => 'Regenerate';
+
+  @override
+  String get aiWeeklyAnalysisGenerating => 'Analyzing the last 7 days…';
+
+  @override
+  String get aiWeeklyAnalysisFailed => 'Could not generate the 7-day analysis';
+
+  @override
+  String get aiWeeklyAnalysisNoData => 'No workouts in the last 7 days yet.';
+
+  @override
+  String get aiWeeklyAnalysisVolume => 'Volume';
+
+  @override
+  String get aiWeeklyAnalysisLoad => 'Load';
+
+  @override
+  String get aiWeeklyAnalysisNextSteps => 'Next steps';
+
+  @override
+  String get aiRecentReviewsTitle => 'Recent AI reviews';
+
+  @override
+  String get aiSummaryKeySessions => 'Key sessions';
+
+  @override
+  String get aiSummaryRecovery => 'Recovery';
+
+  @override
+  String get aiSummaryAdherence => 'Plan adherence';
+
+  @override
+  String get aiSummaryProgressRisks => 'Progress and risks';
+
+  @override
+  String get aiSummaryNextWeek => 'Next week focus';
+
+  @override
+  String get aiSummaryLimitations => 'Limitations';
 
   @override
   String get aiSave => 'Save';
@@ -1432,7 +2537,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiThinking => 'Thinking…';
 
   @override
-  String get aiInputHint => 'Ask something, or let the coach write a plan…';
+  String get aiInputHint => 'Ask the coach';
 
   @override
   String get aiConfigureFirst => 'Configure an API key first';
@@ -1452,11 +2557,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get aiScopeWorkoutsRequired =>
+      'Authorize workout records before generating analysis';
+
+  @override
   String get aiManageScopes => 'Manage';
 
   @override
   String get aiNotConfigured =>
-      'The AI is not configured yet. Add an API key, endpoint and model to start.';
+      'The AI is not configured yet. Add an API key, endpoint and model to start';
 
   @override
   String get aiConfigure => 'Set up';
@@ -1488,7 +2597,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String aiDroppedDays(int count) {
-    return '$count days fell outside the range and were ignored.';
+    return '$count days fell outside the range and were ignored';
   }
 
   @override
@@ -1533,46 +2642,135 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get statisticsEmpty => 'No runs in this period.';
+  String get statisticsEmpty => 'No runs in this period';
 
   @override
   String get statisticsLoadNote =>
-      'Training load is the sum of daily TRIMP in the period.';
+      'Training load is the sum of daily TRIMP in the period';
 
   @override
-  String get technicalTitle => 'Cadence and stride';
+  String get technicalTitle => 'Running technique';
 
   @override
   String get technicalNote =>
-      'Grouped by pace zone; only runs with cadence or stride data are included.';
+      'Grouped by pace zone; missing measurements stay blank';
 
   @override
   String get technicalIntensity => 'Zone';
 
   @override
-  String get technicalCadence => 'Cadence (spm)';
+  String get technicalCadence => 'Cadence';
 
   @override
-  String get technicalStride => 'Stride (cm)';
+  String get technicalStride => 'Stride';
 
   @override
-  String get technicalEmpty => 'No cadence or stride data yet.';
+  String get technicalGroundContact => 'Ground contact';
+
+  @override
+  String get technicalVerticalRatio => 'Vertical stride ratio';
+
+  @override
+  String get technicalFlightTime => 'Flight time';
+
+  @override
+  String get technicalContactFlightRatio => 'Contact / flight ratio';
+
+  @override
+  String get technicalBalance => 'Ground contact balance';
+
+  @override
+  String get technicalVerticalOscillation => 'Vertical oscillation';
+
+  @override
+  String get technicalEmpty => 'No running technique data yet';
+
+  @override
+  String get technicalPeriod => 'Period';
+
+  @override
+  String get technicalCompare => 'Compare';
+
+  @override
+  String get technicalCompareTitle => 'Workout comparison';
+
+  @override
+  String get technicalSelectFirst => 'First workout';
+
+  @override
+  String get technicalSelectSecond => 'Second workout';
+
+  @override
+  String get technicalWorkoutA => 'Workout A';
+
+  @override
+  String get technicalWorkoutB => 'Workout B';
+
+  @override
+  String get technicalMetric => 'Metric';
+
+  @override
+  String get technicalCompareEmpty =>
+      'At least two workouts are needed for comparison';
+
+  @override
+  String get sleepTitle => 'Sleep status';
+
+  @override
+  String get sleepEmpty => 'No sleep data yet';
+
+  @override
+  String sleepNights(int count) {
+    return '$count nights';
+  }
+
+  @override
+  String get sleepAverageDuration => 'Average duration';
+
+  @override
+  String get sleepAverageBedtime => 'Average bedtime';
+
+  @override
+  String get sleepAverageWake => 'Average wake';
+
+  @override
+  String get sleepRegularity => 'Regularity';
+
+  @override
+  String get sleepDurationChart => 'Sleep duration';
+
+  @override
+  String get thresholdTitle => 'Current lactate threshold';
+
+  @override
+  String get thresholdEmpty => 'No lactate threshold data yet';
+
+  @override
+  String get thresholdHeartRate => 'Threshold HR';
+
+  @override
+  String get thresholdPace => 'Threshold pace';
+
+  @override
+  String thresholdMeasuredOn(String date) {
+    return 'Measured $date';
+  }
 
   @override
   String get trainingTrend => 'Training trend';
 
   @override
-  String get trainingTrendNote => 'Form = fitness − fatigue; higher is better.';
+  String get trainingTrendNote =>
+      'Load balance = long-term load − short-term load';
 
   @override
-  String get trainingAdviceReady => 'You\'re in good shape — follow your plan.';
+  String get trainingAdviceReady => 'You\'re in good shape — follow your plan';
 
   @override
-  String get trainingAdviceNormal => 'Keep training, and watch your recovery.';
+  String get trainingAdviceNormal => 'Keep training, and watch your recovery';
 
   @override
-  String get trainingAdviceTired =>
-      'Fatigue is high — reduce load and recover.';
+  String get trainingAdviceTired => 'Fatigue is high — reduce load and recover';
 
   @override
   String get weeklyTraining => 'Last four weeks';
@@ -1584,7 +2782,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get weeklyLoad => 'Weekly load';
 
   @override
-  String get weeklyAverageNote => 'Average per week over the last 28 days.';
+  String get weeklyAverageNote => 'Average per week over the last 28 days';
 
   @override
   String get advancedData => 'Advanced data';
@@ -1631,7 +2829,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'That Zepp account is not the one this library belongs to; nothing was saved.';
 
   @override
-  String get advancedLoginTimeout => 'Sign-in timed out. Please retry.';
+  String get advancedLoginTimeout => 'Sign-in timed out. Please retry';
 
   @override
   String get advancedFallbackPage => 'Open fallback sign-in page';
@@ -1646,7 +2844,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncRangeHint =>
-      'Used by the first sync and “backfill history”; later syncs only fetch the gap.';
+      'Used by the first sync and “backfill history”; later syncs only fetch the gap';
 
   @override
   String get syncHistoryNow => 'Backfill history';
@@ -1672,7 +2870,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get planClearCloudPartial =>
-      'Some windows are unconfirmed; the next sync will resend them.';
+      'Some windows are unconfirmed; the next sync will resend them';
 
   @override
   String get mcpTitle => 'Local AI (MCP)';
@@ -1739,11 +2937,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importLibraryHint =>
-      'Copies into this app\'s data folder and leaves the source untouched. Restart to apply.';
+      'Copies into this app\'s data folder and leaves the source untouched. Restart to apply';
 
   @override
   String get importPendingRestart =>
-      'Imported — restart the app to finish migrating.';
+      'Imported — restart the app to finish migrating';
 
   @override
   String get openDataDir => 'Open data folder';
@@ -1763,4 +2961,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get selectWorkoutHint =>
       'Pick a workout on the left to see its details';
+
+  @override
+  String get overviewDeltaNote => 'vs previous 30 days';
+
+  @override
+  String get overviewEmptyBody =>
+      'Connect your Zepp account and sync to see your power, distance and training state here';
+
+  @override
+  String get overviewFormWindow => 'Last 90 days';
+
+  @override
+  String get detailStableSegment => 'Steady segment';
 }

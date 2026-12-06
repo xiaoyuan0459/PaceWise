@@ -1,19 +1,24 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:pacebridge/widgets/charts.dart';
 import 'package:pacebridge/widgets/metric_widgets.dart';
+import 'package:pacebridge/widgets/running_review.dart';
+import 'package:pacebridge/widgets/ui.dart';
 
 /// 自然周 / 月 / 年 / 全部的运动统计。
 ///
 /// 和「对比」页的滚动窗口不同：这里按日历切周期，周从周一开始，月是自然月，
 /// 年从 1 月 1 日开始。图表可以切换距离和时长。
 class StatisticsPage extends ConsumerStatefulWidget {
-  const StatisticsPage({super.key});
+  const StatisticsPage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   @override
   ConsumerState<StatisticsPage> createState() => _StatisticsPageState();
@@ -28,7 +33,8 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tones = AppTones.of(context);
+    final gap = AppSpace.sectionOf(context);
     final stats = ref
         .watch(periodStatsProvider((period: _period, offset: _offset)))
         .asData
@@ -44,129 +50,172 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
         ),
     ];
     final hasChartData = points.any((point) => point.value > 0);
+    final color = _showDistance
+        ? AppPalette.distance(context)
+        : AppPalette.pace(context);
+    final chartTitle = _showDistance
+        ? l10n.statisticsDistanceChart
+        : l10n.statisticsDurationChart;
+    final headStyle = theme.textTheme.labelMedium?.copyWith(
+      color: tones.textMuted,
+    );
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.statisticsTitle)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+    return PageScaffold(
+      title: l10n.statisticsTitle,
+      embedded: widget.embedded,
+      body: PageBody(
         children: [
-          Center(
-            child: SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'week', label: Text(l10n.statisticsWeek)),
-                ButtonSegment(
-                  value: 'month',
-                  label: Text(l10n.statisticsMonth),
+          StaggerIn(
+            index: 0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: SegmentedButton<String>(
+                        expandedInsets: EdgeInsets.zero,
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                            value: 'week',
+                            label: Text(l10n.statisticsWeek),
+                          ),
+                          ButtonSegment(
+                            value: 'month',
+                            label: Text(l10n.statisticsMonth),
+                          ),
+                          ButtonSegment(
+                            value: 'year',
+                            label: Text(l10n.statisticsYear),
+                          ),
+                          ButtonSegment(
+                            value: 'all',
+                            label: Text(l10n.statisticsAll),
+                          ),
+                        ],
+                        selected: {_period},
+                        onSelectionChanged: (selection) {
+                          setState(() {
+                            _period = selection.first;
+                            _offset = 0;
+                          });
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton(
+                      tooltip: l10n.previousPeriod,
+                      onPressed: stats?.hasPrevious == true
+                          ? () => setState(() => _offset -= 1)
+                          : null,
+                      icon: const Icon(Icons.chevron_left, size: 20),
+                    ),
+                    IconButton(
+                      onPressed: stats?.hasNext == true
+                          ? () => setState(() => _offset += 1)
+                          : null,
+                      icon: const Icon(Icons.chevron_right, size: 20),
+                    ),
+                  ],
                 ),
-                ButtonSegment(value: 'year', label: Text(l10n.statisticsYear)),
-                ButtonSegment(value: 'all', label: Text(l10n.statisticsAll)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _rangeLabel(context, stats),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // 距离 / 时长切换：窄屏上给固定宽度并均分，不和左边的日期抢空间。
+                    SizedBox(
+                      width: 148,
+                      child: SegmentedButton<bool>(
+                        expandedInsets: EdgeInsets.zero,
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity(horizontal: -2),
+                        ),
+                        segments: [
+                          ButtonSegment(
+                            value: true,
+                            label: Text(l10n.statisticsDistance),
+                          ),
+                          ButtonSegment(
+                            value: false,
+                            label: Text(l10n.statisticsDuration),
+                          ),
+                        ],
+                        selected: {_showDistance},
+                        onSelectionChanged: (selection) {
+                          setState(() => _showDistance = selection.first);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
-              selected: {_period},
-              onSelectionChanged: (selection) {
-                setState(() {
-                  _period = selection.first;
-                  _offset = 0;
-                });
-              },
             ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              IconButton(
-                tooltip: l10n.previousPeriod,
-                onPressed: stats?.hasPrevious == true
-                    ? () => setState(() => _offset -= 1)
-                    : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Text(
-                  _rangeLabel(context, stats),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
+          SizedBox(height: gap),
+          StaggerIn(
+            index: 1,
+            child: Panel(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(chartTitle, style: headStyle),
                   ),
-                ),
-              ),
-              IconButton(
-                onPressed: stats?.hasNext == true
-                    ? () => setState(() => _offset += 1)
-                    : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _showDistance
-                      ? l10n.statisticsDistanceChart
-                      : l10n.statisticsDurationChart,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: true,
-                    label: Text(l10n.statisticsDistance),
-                  ),
-                  ButtonSegment(
-                    value: false,
-                    label: Text(l10n.statisticsDuration),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: !hasChartData
+                        ? const ChartEmpty(height: 220)
+                        : TrendBarChart(
+                            points: points,
+                            height: chartHeight(
+                              context,
+                              compact: 220,
+                              wide: 320,
+                            ),
+                            color: color.withValues(alpha: .75),
+                            valueFormatter: _showDistance
+                                ? (value) => '${formatDecimal(value)} km'
+                                : (value) =>
+                                      '${formatDecimal(value, digits: 0)} min',
+                            axisLabelFormatter: (date) =>
+                                _bucketLabel(context, stats, date),
+                          ),
                   ),
                 ],
-                selected: {_showDistance},
-                onSelectionChanged: (selection) {
-                  setState(() => _showDistance = selection.first);
-                },
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-              child: !hasChartData
-                  ? const ChartEmpty()
-                  : TrendBarChart(
-                      points: points,
-                      height: 168,
-                      color: _showDistance
-                          ? AppPalette.distance(context)
-                          : AppPalette.pace(context),
-                      valueFormatter: _showDistance
-                          ? (value) => '${formatDecimal(value)} km'
-                          : (value) => '${formatDecimal(value, digits: 0)} min',
-                      axisLabelFormatter: (date) =>
-                          _bucketLabel(context, stats, date),
-                    ),
             ),
           ),
-          const SizedBox(height: 16),
-          _SummaryCard(stats: stats),
-          const SizedBox(height: 10),
+          SizedBox(height: gap),
+          StaggerIn(index: 2, child: _SummaryPanel(stats: stats)),
+          if (stats != null) ...[
+            SizedBox(height: gap),
+            RunningReviewPanel(
+              range: _runningReviewRange(stats),
+              showIntensity: false,
+            ),
+          ],
+          const SizedBox(height: AppSpace.item),
           Row(
             children: [
-              Icon(
-                Icons.info_outline,
-                size: 14,
-                color: scheme.onSurfaceVariant,
-              ),
+              Icon(Icons.info_outline, size: 14, color: tones.textMuted),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   l10n.statisticsLoadNote,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: tones.textMuted,
                   ),
                 ),
               ),
@@ -174,6 +223,16 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
           ),
         ],
       ),
+    );
+  }
+
+  ({String from, String to}) _runningReviewRange(rust.PeriodStatsDto stats) {
+    final end = DateTime.parse(stats.end);
+    final earliest = DateTime(end.year, end.month, end.day - 365);
+    final from = DateTime.parse(stats.start);
+    return (
+      from: from.isBefore(earliest) ? formatIsoDate(earliest) : stats.start,
+      to: stats.end,
     );
   }
 
@@ -230,136 +289,63 @@ const _monthShort = [
   'Dec',
 ];
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.stats});
+/// 本期统计：六个数字，都是文字色。
+class _SummaryPanel extends StatelessWidget {
+  const _SummaryPanel({required this.stats});
 
   final rust.PeriodStatsDto? stats;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final stats = this.stats;
-    final onContainer = scheme.onPrimaryContainer;
-    final tiles = <({String label, String value, Color color})>[
-      (
-        label: l10n.currentPower,
-        value: formatDecimal(stats?.currentPower),
-        color: AppPalette.power(context),
+    final data = stats;
+    return Panel(
+      header: PanelHeader(
+        title: l10n.statisticsSummary,
+        trailing: Text(
+          l10n.statisticsCount(data?.workouts ?? 0),
+          style: Theme.of(context).textTheme.labelMedium,
+        ),
       ),
-      (
-        label: l10n.statisticsDistance,
-        value: stats == null
-            ? '--'
-            : '${formatKilometers(stats.distanceMeters)} km',
-        color: AppPalette.distance(context),
-      ),
-      (
-        label: l10n.averagePace,
-        value: stats == null
-            ? '--'
-            : '${formatPace(stats.avgPaceSecPerKm)} /km',
-        color: AppPalette.pace(context),
-      ),
-      (
-        label: l10n.detailTrainingLoad,
-        value: formatDecimal(stats?.trainingLoad),
-        color: AppPalette.load(context),
-      ),
-      (
-        label: l10n.detailDuration,
-        value: stats == null ? '--' : formatDuration(stats.movingSeconds),
-        color: AppPalette.recovery(context),
-      ),
-      (
-        label: l10n.detailAvgHr,
-        value: stats?.avgHr == null ? '--' : '${stats!.avgHr!.round()} bpm',
-        color: AppPalette.heartRate(context),
-      ),
-    ];
-    return Card(
-      color: scheme.primaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.statisticsSummary,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: onContainer,
-                    ),
-                  ),
-                ),
-                Text(
-                  l10n.statisticsCount(stats?.workouts ?? 0),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: onContainer.withValues(alpha: .8),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final columns = constraints.maxWidth >= 560 ? 6 : 3;
-                final width =
-                    (constraints.maxWidth - (columns - 1) * 12) / columns;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 16,
-                  children: [
-                    for (final tile in tiles)
-                      SizedBox(
-                        width: width,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tile.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: onContainer.withValues(alpha: .75),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              tile.value,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: tile.value == '--'
-                                    ? onContainer.withValues(alpha: .7)
-                                    : tile.color,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            if (stats != null && stats.workouts == 0) ...[
-              const SizedBox(height: 12),
-              Text(
-                l10n.statisticsEmpty,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: onContainer.withValues(alpha: .8),
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StatGrid(
+            items: [
+              (l10n.currentPower, formatDecimal(data?.currentPower)),
+              (
+                l10n.statisticsDistance,
+                data == null
+                    ? '--'
+                    : '${formatKilometers(data.distanceMeters)} km',
+              ),
+              (
+                l10n.averagePace,
+                data == null ? '--' : '${formatPace(data.avgPaceSecPerKm)}/km',
+              ),
+              (
+                l10n.detailTrainingLoad,
+                formatDecimal(data?.trainingLoad, digits: 0),
+              ),
+              (
+                l10n.detailDuration,
+                data == null ? '--' : formatDuration(data.movingSeconds),
+              ),
+              (
+                l10n.detailAvgHr,
+                data?.avgHr == null ? '--' : '${data!.avgHr!.round()} bpm',
               ),
             ],
+          ),
+          if (data != null && data.workouts == 0) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.statisticsEmpty,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppTones.of(context).textSecondary),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

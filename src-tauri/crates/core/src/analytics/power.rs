@@ -25,12 +25,16 @@ struct SegmentStats {
     mean_speed_mps: f64,
     mean_hr: f64,
     grade_pct: f64,
+    cardiac_drift: f64,
 }
 
 /// 计算一次训练的即时跑力。
 ///
 /// `samples` 不要求有序，内部会按 `offset_seconds` 排序。没有任何稳定段时返回
 /// `power = None`，但 `stable_seconds` 仍然反映实际找到的稳定时长。
+///
+/// 这里返回的是未锚定的曲线值；够不够格产生正式的即时跑力由
+/// [`power_qualified`] 结合运动汇总判断，落库前还要乘锚定缩放。
 pub fn instant_power(samples: &[TrainingSample], thresholds: AthleteThresholds) -> InstantPower {
     if samples.len() < 4 {
         return InstantPower::empty();
@@ -75,10 +79,13 @@ pub fn instant_power(samples: &[TrainingSample], thresholds: AthleteThresholds) 
         if !efficiency.is_finite() || efficiency <= 0.0 {
             continue;
         }
+        // 配速稳定但心率持续上升，说明这段仍在积累疲劳；轻度漂移不罚，
+        // 超过 3% 后逐步降低它对即时跑力的贡献，最多扣 20%。
+        let drift_penalty = 1.0 - ((stats.cardiac_drift - 0.03).max(0.0) * 1.5).min(0.2);
         let weight = stats.duration_seconds as f64;
         weight_sum += weight;
         gap_pace_sum += gap_pace * weight;
-        efficiency_sum += efficiency * weight;
+        efficiency_sum += efficiency * drift_penalty * weight;
     }
 
     if weight_sum <= 0.0 {
@@ -101,6 +108,8 @@ pub fn instant_power(samples: &[TrainingSample], thresholds: AthleteThresholds) 
 }
 
 /// 42 天指数加权的当前跑力。样本不足或覆盖太短时返回 `None`。
+///
+/// 权重 = 时间衰减 × 数据质量乘子：低置信、稳定段短的即时跑力说话声音小。
 pub fn current_power(history: &[DatedPower]) -> Option<f64> {
     let valid: Vec<DatedPower> = history
         .iter()
@@ -110,6 +119,8 @@ pub fn current_power(history: &[DatedPower]) -> Option<f64> {
                 && (0.0..=CURRENT_POWER_WINDOW_DAYS).contains(&point.days_ago)
                 && point.power.is_finite()
                 && point.power > 0.0
+                && point.quality.is_finite()
+                && point.quality > 0.0
         })
         .collect();
     if valid.len() < CURRENT_POWER_MIN_SESSIONS {
@@ -130,41 +141,75 @@ pub fn current_power(history: &[DatedPower]) -> Option<f64> {
     let mut weight_sum = 0.0;
     let mut power_sum = 0.0;
     for point in valid {
-        let weight = (-point.days_ago / CURRENT_POWER_HALF_LIFE_DAYS).exp();
+        let weight = (-point.days_ago / CURRENT_POWER_HALF_LIFE_DAYS).exp2() * point.quality;
         weight_sum += weight;
         power_sum += point.power * weight;
     }
     (weight_sum > 0.0).then(|| round1(power_sum / weight_sum))
 }
 
+/// 一次训练够不够格产生正式的即时跑力。
+///
+/// 稳定段时长由 [`instant_power`] 给出，总时长与总距离来自运动汇总；任何一道
+/// 门槛不足都不给，界面按缺失显示，也不进当前跑力的历史。
+pub fn power_qualified(
+    power: &InstantPower,
+    duration_seconds: Option<i64>,
+    distance_m: Option<f64>,
+) -> bool {
+    power.power.is_some()
+        && power.stable_seconds >= POWER_MIN_STABLE_SECONDS
+        && duration_seconds.is_some_and(|seconds| seconds >= POWER_MIN_DURATION_SECONDS)
+        && distance_m.is_some_and(|meters| meters >= POWER_MIN_DISTANCE_M)
+}
+
+/// 当前跑力权重的数据质量乘子：置信度 × min(1, 稳定分钟 / 30)。
+pub fn power_quality_factor(confidence: Confidence, stable_seconds: i64) -> f64 {
+    let confidence_factor = match confidence {
+        Confidence::High => CURRENT_POWER_CONFIDENCE_WEIGHT_HIGH,
+        Confidence::Medium => CURRENT_POWER_CONFIDENCE_WEIGHT_MEDIUM,
+        Confidence::Low => CURRENT_POWER_CONFIDENCE_WEIGHT_LOW,
+    };
+    let stable_minutes = stable_seconds.max(0) as f64 / 60.0;
+    confidence_factor * (stable_minutes / CURRENT_POWER_STABLE_MINUTES_REF).min(1.0)
+}
+
 fn stable_segments(samples: &[TrainingSample]) -> Vec<Segment> {
-    let mut accepted = Vec::new();
-    if samples.len() < 4 {
-        return accepted;
-    }
-    let mut start = 0;
-    while start + 3 < samples.len() {
-        let window_start = samples[start].offset_seconds;
-        let mut end = start;
-        while end + 1 < samples.len()
-            && samples[end + 1].offset_seconds - window_start <= STABLE_WINDOW_SECONDS
-        {
-            end += 1;
+    let mut segments = Vec::new();
+    let mut offset = 0;
+    for block in samples.chunk_by(|left, right| {
+        right.offset_seconds - left.offset_seconds <= MAX_SAMPLE_GAP_SECONDS
+    }) {
+        let mut accepted = Vec::new();
+        let mut end = 0;
+        for start in 0..block.len().saturating_sub(3) {
+            end = end.max(start + 3);
+            while end < block.len()
+                && block[end].offset_seconds - block[start].offset_seconds < STABLE_WINDOW_SECONDS
+            {
+                end += 1;
+            }
+            if end == block.len() {
+                break;
+            }
+            if is_stable(&block[start..=end]) {
+                accepted.push(Segment {
+                    start: offset + start,
+                    end: offset + end,
+                });
+            }
         }
-        let duration = samples[end].offset_seconds - window_start;
-        if duration >= STABLE_WINDOW_SECONDS && is_stable(&samples[start..=end]) {
-            accepted.push(Segment { start, end });
-        }
-        start += 1;
+        segments.extend(merge_overlapping(accepted));
+        offset += block.len();
     }
-    merge_overlapping(accepted)
+    segments
 }
 
 fn merge_overlapping(segments: Vec<Segment>) -> Vec<Segment> {
     let mut merged: Vec<Segment> = Vec::new();
     for segment in segments {
         match merged.last_mut() {
-            Some(last) if segment.start <= last.end + 1 => {
+            Some(last) if segment.start <= last.end => {
                 last.end = last.end.max(segment.end);
             }
             _ => merged.push(segment),
@@ -235,12 +280,16 @@ fn segment_stats(samples: &[TrainingSample], segment: Segment) -> Option<Segment
     if !(MIN_SPEED_MPS..=MAX_SPEED_MPS).contains(&mean_speed) {
         return None;
     }
+    if heart_rate_coverage(slice) < 0.6 {
+        return None;
+    }
     let mean_hr = mean_heart_rate(slice)?;
     Some(SegmentStats {
         duration_seconds: duration,
         mean_speed_mps: mean_speed,
         mean_hr,
         grade_pct: grade_pct(slice, distance),
+        cardiac_drift: cardiac_drift(slice),
     })
 }
 
@@ -298,6 +347,66 @@ fn mean_heart_rate(samples: &[TrainingSample]) -> Option<f64> {
             .filter(|heart_rate| heart_rate.is_finite() && *heart_rate > 0.0)
             .collect();
         (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+    }
+}
+
+fn heart_rate_coverage(samples: &[TrainingSample]) -> f64 {
+    let Some(duration) = duration_seconds(samples) else {
+        return 0.0;
+    };
+    if duration <= 0 {
+        return 0.0;
+    }
+    let mut covered = 0i64;
+    for pair in samples.windows(2) {
+        let dt = pair[1].offset_seconds - pair[0].offset_seconds;
+        if dt <= 0 {
+            continue;
+        }
+        if pair.iter().all(|sample| {
+            sample
+                .heart_rate
+                .is_some_and(|hr| hr.is_finite() && hr > 0.0)
+        }) {
+            covered += dt;
+        }
+    }
+    covered as f64 / duration as f64
+}
+
+/// 首尾各取五分之一的心率均值，避免单点噪声把漂移放大。
+fn cardiac_drift(samples: &[TrainingSample]) -> f64 {
+    let Some(duration) = duration_seconds(samples) else {
+        return 0.0;
+    };
+    if duration <= 0 {
+        return 0.0;
+    }
+    let edge = (duration as f64 * 0.2).round() as i64;
+    let mean = |from: i64, to: i64| {
+        let values: Vec<f64> = samples
+            .iter()
+            .filter(|sample| {
+                sample.offset_seconds >= from
+                    && sample.offset_seconds <= to
+                    && sample
+                        .heart_rate
+                        .is_some_and(|hr| hr.is_finite() && hr > 0.0)
+            })
+            .filter_map(|sample| sample.heart_rate)
+            .collect();
+        (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+    };
+    let first = samples
+        .first()
+        .map(|sample| sample.offset_seconds)
+        .unwrap_or(0);
+    match (
+        mean(first, first + edge),
+        mean(first + duration - edge, first + duration),
+    ) {
+        (Some(first), Some(last)) if first > 0.0 => (last - first) / first,
+        _ => 0.0,
     }
 }
 

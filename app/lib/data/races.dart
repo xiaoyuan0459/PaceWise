@@ -13,6 +13,7 @@ class RacePlan {
     required this.date,
     required this.distanceKm,
     required this.targetPaceSeconds,
+    this.resultSeconds,
   });
 
   final String id;
@@ -20,10 +21,18 @@ class RacePlan {
   final DateTime date;
   final double distanceKm;
   final int targetPaceSeconds;
+  final int? resultSeconds;
 
   String get dateIso => formatIsoDate(date);
 
   String get targetPaceLabel => formatPace(targetPaceSeconds);
+
+  int? get resultPaceSeconds => resultSeconds == null || distanceKm <= 0
+      ? null
+      : (resultSeconds! / distanceKm).round();
+
+  String get resultLabel =>
+      resultSeconds == null ? '--' : formatDuration(resultSeconds);
 
   bool get ended => date.isBefore(dateOnly(DateTime.now()));
 
@@ -35,6 +44,7 @@ class RacePlan {
     DateTime? date,
     double? distanceKm,
     int? targetPaceSeconds,
+    int? resultSeconds,
   }) {
     return RacePlan(
       id: id,
@@ -42,6 +52,7 @@ class RacePlan {
       date: date ?? this.date,
       distanceKm: distanceKm ?? this.distanceKm,
       targetPaceSeconds: targetPaceSeconds ?? this.targetPaceSeconds,
+      resultSeconds: resultSeconds ?? this.resultSeconds,
     );
   }
 
@@ -51,6 +62,7 @@ class RacePlan {
     'date': dateIso,
     'distanceKm': distanceKm,
     'targetPaceSeconds': targetPaceSeconds,
+    'resultSeconds': resultSeconds,
   };
 
   factory RacePlan.fromJson(Map<String, dynamic> json) {
@@ -61,6 +73,7 @@ class RacePlan {
       date: dateOnly(parsedDate ?? DateTime.now()),
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0,
       targetPaceSeconds: (json['targetPaceSeconds'] as num?)?.toInt() ?? 0,
+      resultSeconds: (json['resultSeconds'] as num?)?.toInt(),
     );
   }
 }

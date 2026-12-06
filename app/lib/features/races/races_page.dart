@@ -3,14 +3,21 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/races.dart';
+import 'package:pacebridge/features/races/race_card.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
+import 'package:pacebridge/widgets/charts.dart';
+import 'package:pacebridge/widgets/ui.dart';
 
+/// 赛事计划：没结束的排在前面，带倒计时；已经结束的放在下面，可以复盘。
 class RacesPage extends ConsumerWidget {
-  const RacesPage({super.key});
+  const RacesPage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   Future<void> _openForm(
     BuildContext context,
@@ -66,303 +73,249 @@ class RacesPage extends ConsumerWidget {
     );
   }
 
+  List<Widget> _actions(BuildContext context, WidgetRef ref, RacePlan race) {
+    final l10n = AppLocalizations.of(context);
+    return [
+      if (race.ended)
+        TextButton.icon(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (_) => RaceReviewDialog(race: race),
+          ),
+          icon: const Icon(Icons.rate_review_outlined, size: 16),
+          label: Text(l10n.raceReview),
+        ),
+      TextButton.icon(
+        onPressed: () => _openForm(context, ref, existing: race),
+        icon: const Icon(Icons.edit_outlined, size: 16),
+        label: Text(l10n.edit),
+      ),
+      IconButton(
+        tooltip: l10n.delete,
+        onPressed: () => _delete(context, ref, race),
+        icon: const Icon(Icons.delete_outline, size: 18),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final races = ref.watch(racePlansProvider);
+    final gap = AppSpace.sectionOf(context);
+    Widget add() => FilledButton.icon(
+      onPressed: () => _openForm(context, ref),
+      icon: const Icon(Icons.add, size: 18),
+      label: Text(l10n.raceAdd),
+    );
+    Widget empty() => Center(
+      child: SingleChildScrollView(
+        child: EmptyState(
+          title: l10n.raceEmpty,
+          body: l10n.racesEntryNote,
+          action: add(),
+        ),
+      ),
+    );
+    return PageScaffold(
+      title: l10n.navRaces,
+      embedded: embedded,
+      actions: [
+        IconButton(
+          tooltip: l10n.raceAdd,
+          icon: const Icon(Icons.add, size: 20),
+          onPressed: () => _openForm(context, ref),
+        ),
+        const SizedBox(width: 4),
+      ],
+      body: races.when(
+        data: (plans) {
+          if (plans.isEmpty) return empty();
+          final upcoming = plans.where((race) => !race.ended).toList();
+          final ended = plans.where((race) => race.ended).toList();
+          return PageBody(
+            children: [
+              _RaceSummaryPanel(races: plans),
+              if (upcoming.isNotEmpty) SizedBox(height: gap),
+              for (var index = 0; index < upcoming.length; index++) ...[
+                if (index > 0) SizedBox(height: gap),
+                StaggerIn(
+                  index: index,
+                  child: RaceCard(
+                    race: upcoming[index],
+                    actions: _actions(context, ref, upcoming[index]),
+                  ),
+                ),
+              ],
+              if (ended.isNotEmpty) ...[
+                SizedBox(height: gap),
+                Text(
+                  l10n.raceEnded,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(color: AppTones.of(context).textSecondary),
+                ),
+                const SizedBox(height: AppSpace.item),
+                for (var index = 0; index < ended.length; index++) ...[
+                  if (index > 0) SizedBox(height: gap),
+                  RaceCard(
+                    race: ended[index],
+                    actions: _actions(context, ref, ended[index]),
+                  ),
+                ],
+              ],
+            ],
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => empty(),
+      ),
+    );
+  }
+}
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar.large(
-            title: Text(l10n.navRaces),
-            actions: [
-              IconButton(
-                tooltip: l10n.raceAdd,
-                icon: const Icon(Icons.add),
-                onPressed: () => _openForm(context, ref),
+class _RaceSummaryPanel extends StatelessWidget {
+  const _RaceSummaryPanel({required this.races});
+
+  final List<RacePlan> races;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final tones = AppTones.of(context);
+    final half = races.where(_isHalf).toList();
+    final full = races.where(_isFull).toList();
+    final results =
+        races
+            .where(
+              (race) =>
+                  race.resultSeconds != null && race.resultPaceSeconds != null,
+            )
+            .toList()
+          ..sort((left, right) => left.date.compareTo(right.date));
+    final recent = results.length > 5
+        ? results.sublist(results.length - 5)
+        : results;
+    final bestHalf = _best(half);
+    final bestFull = _best(full);
+    return Panel(
+      header: PanelHeader(title: l10n.raceSummaryTitle),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: StatTile(
+                  label: l10n.racePredictionHalf,
+                  value: '${half.length}',
+                  figureStyle: theme.textTheme.titleLarge,
+                ),
               ),
-              const SizedBox(width: 4),
+              Expanded(
+                child: StatTile(
+                  label: l10n.racePredictionMarathon,
+                  value: '${full.length}',
+                  figureStyle: theme.textTheme.titleLarge,
+                ),
+              ),
             ],
           ),
-          races.when(
-            data: (plans) {
-              if (plans.isEmpty) {
-                return SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
-                );
-              }
-              return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final race = plans[index];
-                    final previousEnded = index > 0 && plans[index - 1].ended;
-                    final showHeader =
-                        index == 0 || previousEnded != race.ended;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (showHeader && race.ended) ...[
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: index == 0 ? 0 : 20,
-                              bottom: 8,
-                            ),
-                            child: Text(
-                              l10n.raceEnded,
-                              style: Theme.of(context).textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                            ),
-                          ),
-                        ],
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _RaceCard(
-                            race: race,
-                            onEdit: () =>
-                                _openForm(context, ref, existing: race),
-                            onDelete: () => _delete(context, ref, race),
-                            onReview: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => RaceReviewDialog(race: race),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }, childCount: plans.length),
-                ),
-              );
-            },
-            loading: () => const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (_, _) => SliverFillRemaining(
-              hasScrollBody: false,
-              child: _EmptyRaces(onAdd: () => _openForm(context, ref)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyRaces extends StatelessWidget {
-  const _EmptyRaces({required this.onAdd});
-
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.flag_outlined, size: 56, color: theme.colorScheme.primary),
           const SizedBox(height: 16),
-          Text(l10n.raceEmpty, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add),
-            label: Text(l10n.raceAdd),
+          TwoColumn(
+            left: _PbCard(title: l10n.racePbHalf, race: bestHalf),
+            right: _PbCard(title: l10n.racePbFull, race: bestFull),
           ),
+          const SizedBox(height: 16),
+          Text(l10n.raceRecentResults, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          if (recent.isEmpty)
+            Text(
+              l10n.raceRecentResultsEmpty,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: tones.textSecondary,
+              ),
+            )
+          else
+            TrendLineChart(
+              points: [
+                for (final race in recent)
+                  ChartPoint(
+                    date: race.date,
+                    value: race.resultPaceSeconds!.toDouble(),
+                  ),
+              ],
+              smooth: true,
+              height: 160,
+              color: AppPalette.power(context),
+              valueFormatter: formatPace,
+              axisLabelFormatter: formatShortDate,
+            ),
         ],
       ),
     );
   }
-}
 
-class _RaceCard extends StatelessWidget {
-  const _RaceCard({
-    required this.race,
-    required this.onEdit,
-    required this.onDelete,
-    required this.onReview,
-  });
+  bool _isHalf(RacePlan race) => (race.distanceKm - 21.0975).abs() <= .21;
+  bool _isFull(RacePlan race) => (race.distanceKm - 42.195).abs() <= .42;
 
-  final RacePlan race;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final VoidCallback onReview;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color:
-                        (race.ended
-                                ? scheme.onSurfaceVariant
-                                : AppPalette.power(context))
-                            .withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.flag_outlined,
-                    size: 20,
-                    color: race.ended
-                        ? scheme.onSurfaceVariant
-                        : AppPalette.power(context),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        race.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        race.dateIso,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _RaceStatus(race: race),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _RaceInfo(
-                  icon: Icons.route,
-                  label: '${formatRaceDistance(race.distanceKm)} km',
-                  color: AppPalette.distance(context),
-                ),
-                _RaceInfo(
-                  icon: Icons.speed,
-                  label: '${race.targetPaceLabel} /km',
-                  color: AppPalette.pace(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                if (race.ended)
-                  TextButton.icon(
-                    onPressed: onReview,
-                    icon: const Icon(Icons.rate_review_outlined, size: 18),
-                    label: Text(l10n.raceReview),
-                  ),
-                TextButton.icon(
-                  onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(l10n.edit),
-                ),
-                IconButton(
-                  tooltip: l10n.delete,
-                  onPressed: onDelete,
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+  RacePlan? _best(List<RacePlan> races) {
+    final finished = races.where((race) => race.resultSeconds != null).toList()
+      ..sort(
+        (left, right) => left.resultSeconds!.compareTo(right.resultSeconds!),
+      );
+    return finished.isEmpty ? null : finished.first;
   }
 }
 
-class _RaceStatus extends StatelessWidget {
-  const _RaceStatus({required this.race});
+class _PbCard extends StatelessWidget {
+  const _PbCard({required this.title, required this.race});
 
-  final RacePlan race;
+  final String title;
+  final RacePlan? race;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final ended = race.ended;
-    final color = ended
-        ? theme.colorScheme.onSurfaceVariant
-        : theme.colorScheme.primary;
-    final label = ended
-        ? l10n.raceEnded
-        : race.daysLeft == 0
-        ? l10n.raceToday
-        : l10n.raceDaysLeft(race.daysLeft);
+    final tones = AppTones.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(999),
+        color: tones.raised,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tones.hairline),
       ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
-class _RaceInfo extends StatelessWidget {
-  const _RaceInfo({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: color),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: tones.textMuted,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Text(
+            race?.resultLabel ?? '--',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: race == null ? tones.textMuted : tones.accentInk,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            race == null
+                ? l10n.racePbEmpty
+                : '${race!.name} · ${formatPace(race!.resultPaceSeconds)}/km',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: tones.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -381,6 +334,7 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
   final _nameController = TextEditingController();
   final _distanceController = TextEditingController();
   final _paceController = TextEditingController();
+  final _resultController = TextEditingController();
   late DateTime _date;
 
   @override
@@ -392,11 +346,15 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
         ? ''
         : _distanceText(existing.distanceKm);
     _paceController.text = existing?.targetPaceLabel ?? '';
+    _resultController.text = existing?.resultSeconds == null
+        ? ''
+        : formatDuration(existing!.resultSeconds);
     _date = existing?.date ?? dateOnly(DateTime.now());
     for (final controller in [
       _nameController,
       _distanceController,
       _paceController,
+      _resultController,
     ]) {
       controller.addListener(_refresh);
     }
@@ -407,6 +365,7 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
     _nameController.dispose();
     _distanceController.dispose();
     _paceController.dispose();
+    _resultController.dispose();
     super.dispose();
   }
 
@@ -420,21 +379,24 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
   bool get _canSubmit {
     final name = _nameController.text.trim();
     final distance = double.tryParse(_distanceController.text.trim());
+    final resultText = _resultController.text.trim();
+    final resultOk = resultText.isEmpty || parseDuration(resultText) != null;
     return name.isNotEmpty &&
         name.length <= 30 &&
         distance != null &&
         distance >= .1 &&
         distance <= 100 &&
-        parsePace(_paceController.text) != null;
+        parsePace(_paceController.text) != null &&
+        resultOk;
   }
 
   Future<void> _pickDate() async {
     final today = dateOnly(DateTime.now());
-    final initial = _date.isBefore(today) ? today : _date;
+    final initial = widget.existing?.date ?? _date;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: today,
+      firstDate: widget.existing?.date ?? today,
       lastDate: today.add(const Duration(days: 3650)),
     );
     if (picked != null) {
@@ -446,7 +408,13 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
     final name = _nameController.text.trim();
     final distance = double.parse(_distanceController.text.trim());
     final pace = parsePace(_paceController.text);
-    if (name.isEmpty || distance < .1 || distance > 100 || pace == null) {
+    final resultText = _resultController.text.trim();
+    final result = resultText.isEmpty ? null : parseDuration(resultText);
+    if (name.isEmpty ||
+        distance < .1 ||
+        distance > 100 ||
+        pace == null ||
+        (resultText.isNotEmpty && result == null)) {
       return;
     }
     final plan = RacePlan(
@@ -455,6 +423,7 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
       date: _date,
       distanceKm: distance,
       targetPaceSeconds: pace,
+      resultSeconds: result,
     );
     Navigator.of(context).pop(plan);
   }
@@ -477,6 +446,10 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
     final paceError = paceText.isEmpty || parsePace(paceText) != null
         ? null
         : l10n.racePaceInvalid;
+    final resultText = _resultController.text.trim();
+    final resultError = resultText.isEmpty || parseDuration(resultText) != null
+        ? null
+        : l10n.raceResultInvalid;
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
       child: SingleChildScrollView(
@@ -546,6 +519,18 @@ class _RaceFormSheetState extends State<RaceFormSheet> {
                       if (_canSubmit) _submit();
                     },
                   ),
+                  if (widget.existing?.ended ?? false) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _resultController,
+                      keyboardType: TextInputType.datetime,
+                      decoration: InputDecoration(
+                        labelText: l10n.raceResult,
+                        hintText: l10n.raceResultHint,
+                        errorText: resultError,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   InkWell(
                     borderRadius: BorderRadius.circular(12),
@@ -628,15 +613,10 @@ class RaceReviewDialog extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              race.name,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(race.name, style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              race.dateIso,
+              MaterialLocalizations.of(context).formatMediumDate(race.date),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -644,13 +624,11 @@ class RaceReviewDialog extends ConsumerWidget {
             const SizedBox(height: 16),
             _ReviewRow(
               label: l10n.raceReviewTargetPace,
-              value: '${race.targetPaceLabel} /km',
+              value: '${race.targetPaceLabel}/km',
             ),
             _ReviewRow(
               label: l10n.raceReviewActualPace,
-              value: actualPace == null
-                  ? '--'
-                  : '${formatPace(actualPace)} /km',
+              value: actualPace == null ? '--' : '${formatPace(actualPace)}/km',
             ),
             _ReviewRow(
               label: l10n.raceReviewActualDistance,

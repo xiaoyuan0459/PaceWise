@@ -7,6 +7,7 @@ import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/plan.dart';
+import 'package:pacebridge/data/races.dart';
 import 'package:pacebridge/features/ai/ai_page.dart';
 import 'package:pacebridge/features/compare/compare_page.dart';
 import 'package:pacebridge/features/overview/overview_page.dart';
@@ -21,8 +22,15 @@ import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _app(Widget child, {Locale locale = const Locale('en')}) {
+/// [theme] 不传就是 Material 默认主题，字号和间距比应用主题更宽松，
+/// 适合抓「刚好放得下」的布局；布局矩阵会传入应用的真实主题。
+Widget _app(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+}) {
   return MaterialApp(
+    theme: theme,
     locale: locale,
     localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
       AppLocalizations.delegate,
@@ -33,27 +41,60 @@ Widget _app(Widget child, {Locale locale = const Locale('en')}) {
   );
 }
 
-Widget wrap(Widget child, {Locale locale = const Locale('en')}) {
-  return ProviderScope(child: _app(child, locale: locale));
-}
-
-Widget wrapPlan(Widget child, {Locale locale = const Locale('en')}) {
+Widget wrap(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+}) {
   return ProviderScope(
-    overrides: [planEditorProvider.overrideWith(FakePlanNotifier.new)],
-    child: _app(child, locale: locale),
+    child: _app(child, locale: locale, theme: theme),
   );
 }
 
-Widget wrapAi(Widget child, {Locale locale = const Locale('en')}) {
+Widget wrapPlan(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+}) {
+  return ProviderScope(
+    overrides: [planEditorProvider.overrideWith(FakePlanNotifier.new)],
+    child: _app(child, locale: locale, theme: theme),
+  );
+}
+
+Widget wrapAi(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+}) {
   return ProviderScope(
     overrides: [aiSettingsProvider.overrideWith(FakeAiSettingsNotifier.new)],
-    child: _app(child, locale: locale),
+    child: _app(child, locale: locale, theme: theme),
   );
 }
 
 class FakeAiSettingsNotifier extends AiSettingsNotifier {
   @override
   Future<AiSettings> build() async => const AiSettings.defaults();
+}
+
+class FakeEmptyPlanNotifier extends PlanEditorNotifier {
+  @override
+  Future<PlanEditorState> build() async {
+    final document = fakePlanDocument();
+    return PlanEditorState(
+      document: PlanDraftDocument(
+        from: document.from,
+        to: document.to,
+        workouts: const {},
+      ),
+      overview: null,
+      check: null,
+    );
+  }
+
+  @override
+  Future<void> refresh() async {}
 }
 
 class FakePlanNotifier extends PlanEditorNotifier {
@@ -117,7 +158,13 @@ PlanDraftDocument fakePlanDocument() {
   );
 }
 
-Widget wrapAnalytics(Widget child, {Locale locale = const Locale('en')}) {
+Widget wrapAnalytics(
+  Widget child, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+  List<rust.WorkoutSummaryDto>? workouts,
+  List<rust.TrendPointDto>? performancePowerTrend,
+}) {
   return ProviderScope(
     overrides: [
       metricSummaryProvider.overrideWith((ref, days) async => fakeSummary()),
@@ -131,19 +178,27 @@ Widget wrapAnalytics(Widget child, {Locale locale = const Locale('en')}) {
       }),
       performanceSummaryProvider.overrideWith((ref) async => fakePerformance()),
       performancePowerTrendProvider.overrideWith(
-        (ref, days) async => [
-          for (var index = 0; index < 20; index++)
-            rust.TrendPointDto(
-              date: fakeDay(19 - index),
-              value: 48 + index * 0.2,
-            ),
-        ],
+        (ref, days) async =>
+            performancePowerTrend ??
+            [
+              for (var index = 0; index < 20; index++)
+                rust.TrendPointDto(
+                  date: fakeDay(19 - index),
+                  value: 48 + index * 0.2,
+                ),
+            ],
       ),
       personalRecordsProvider.overrideWith((ref) async => fakeRecords()),
       trainingZonesProvider.overrideWith((ref) async => fakeZones()),
       loadStateProvider.overrideWith((ref, days) async => fakeLoadState()),
       technicalStatsProvider.overrideWith(
         (ref, days) async => fakeTechnicalStats(),
+      ),
+      sleepSummaryProvider.overrideWith(
+        (ref, days) async => fakeSleepSummary(),
+      ),
+      lactateThresholdProvider.overrideWith(
+        (ref) async => fakeLactateThreshold(),
       ),
       periodStatsProvider.overrideWith(
         (ref, query) async => fakePeriodStats(query.period),
@@ -177,9 +232,12 @@ Widget wrapAnalytics(Widget child, {Locale locale = const Locale('en')}) {
             ),
         ],
       ),
-      recentWorkoutsProvider.overrideWith((ref, limit) async => fakeWorkouts()),
+      recentWorkoutsProvider.overrideWith(
+        (ref, limit) async => workouts ?? fakeWorkouts(),
+      ),
+      workoutDetailProvider.overrideWith((ref, id) async => fakeDetail()),
     ],
-    child: _app(child, locale: locale),
+    child: _app(child, locale: locale, theme: theme),
   );
 }
 
@@ -302,6 +360,28 @@ rust.PersonalRecordsDto fakeRecords() {
     runsScanned: 42,
     records: [
       rust.PersonalRecordDto(
+        key: '1.6k',
+        distanceMeters: 1600,
+        best: rust.RecordEffortDto(
+          seconds: 400,
+          method: 'race',
+          workoutId: 'w1',
+          date: fakeDay(3),
+        ),
+        runnersUp: const [],
+      ),
+      rust.PersonalRecordDto(
+        key: '3k',
+        distanceMeters: 3000,
+        best: rust.RecordEffortDto(
+          seconds: 900,
+          method: 'splits',
+          workoutId: 'w1',
+          date: fakeDay(3),
+        ),
+        runnersUp: const [],
+      ),
+      rust.PersonalRecordDto(
         key: '5k',
         distanceMeters: 5000,
         best: rust.RecordEffortDto(
@@ -423,18 +503,69 @@ rust.TechnicalStatsDto fakeTechnicalStats() {
         workouts: 6,
         cadenceSpm: 176.4,
         strideCm: 108.2,
+        groundContactMs: 245,
+        verticalOscillationMm: 82,
+        verticalRatioPct: 7.6,
       ),
       rust.TechnicalZoneStatsDto(
         key: 'marathon',
         workouts: 3,
         cadenceSpm: 181.2,
         strideCm: 115.6,
+        groundContactBalanceLeftPct: 49,
+        groundContactBalanceRightPct: 51,
       ),
       rust.TechnicalZoneStatsDto(key: 'threshold', workouts: 0),
       rust.TechnicalZoneStatsDto(key: 'anaerobic', workouts: 0),
       rust.TechnicalZoneStatsDto(key: 'interval', workouts: 0),
       rust.TechnicalZoneStatsDto(key: 'repetition', workouts: 0),
     ],
+  );
+}
+
+List<rust.WorkoutSummaryDto> fakeComparisonWorkouts() {
+  final first = fakeWorkouts().first;
+  return [
+    first,
+    rust.WorkoutSummaryDto(
+      workoutId: 'w3',
+      workoutType: 'run',
+      startTimeMs: DateTime.now()
+          .subtract(const Duration(days: 3, hours: 1))
+          .millisecondsSinceEpoch,
+      durationSeconds: 3000,
+      distanceMeters: 10000,
+      avgPaceSecPerKm: 300,
+      avgHr: 145,
+      trainingLoad: 80,
+    ),
+  ];
+}
+
+rust.SleepSummaryDto fakeSleepSummary() {
+  return rust.SleepSummaryDto(
+    windowDays: 90,
+    nights: 3,
+    averageDurationMinutes: 420,
+    averageBedtimeMinutes: 1435,
+    averageWakeMinutes: 435,
+    regularityScore: 92,
+    days: [
+      for (var index = 2; index >= 0; index--)
+        rust.SleepSummaryDayDto(
+          date: fakeDay(index),
+          durationMinutes: 420,
+          bedtimeMinutes: 1435,
+          wakeMinutes: 435,
+        ),
+    ],
+  );
+}
+
+rust.LactateThresholdDto fakeLactateThreshold() {
+  return rust.LactateThresholdDto(
+    hr: rust.ThresholdReadingDto(date: fakeDay(1), value: 171),
+    pace: rust.ThresholdReadingDto(date: fakeDay(1), value: 295),
   );
 }
 
@@ -543,18 +674,20 @@ void main() {
     await tester.pumpWidget(wrap(const ComparePage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('90 days'), findsOneWidget);
+    // 窗口长度同时出现在切换按钮和跑力图的副标题里。
+    expect(find.text('90 days'), findsWidgets);
     expect(find.text('Current power'), findsOneWidget);
     expect(find.text('Distance'), findsOneWidget);
     expect(find.text('Average pace'), findsOneWidget);
-    expect(find.text('Training load'), findsOneWidget);
-    expect(find.text('Recovery'), findsOneWidget);
+    // 统计条里的负荷标签带着「周均」；下面的负荷图在首屏之外，这时还没构建。
+    expect(find.textContaining('Training load'), findsOneWidget);
+    expect(find.text('Recovery'), findsWidgets);
     expect(find.textContaining('No upcoming race yet'), findsOneWidget);
 
     await tester.tap(find.text('180 days'));
     await tester.pumpAndSettle();
-    expect(find.text('180 days'), findsOneWidget);
-    expect(find.text('Training load'), findsOneWidget);
+    expect(find.text('180 days'), findsWidgets);
+    expect(find.textContaining('Training load'), findsOneWidget);
   });
 
   testWidgets('statistics page shows calendar periods and summary', (
@@ -598,12 +731,263 @@ void main() {
     );
     expect(find.text('Training trend'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Cadence and stride'),
+      find.text('Running technique'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Cadence and stride'), findsOneWidget);
+    expect(find.text('Running technique'), findsOneWidget);
+    expect(find.text('Cadence'), findsOneWidget);
     expect(find.text('176.4'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ground contact'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('245.0'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Vertical stride ratio'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('7.6'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Ground contact balance'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('49.0 : 51.0'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Flight time'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('--'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compare shows sleep status and lactate threshold', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(wrapAnalytics(const ComparePage()));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Current lactate threshold'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Current lactate threshold'), findsOneWidget);
+    expect(find.text('171'), findsOneWidget);
+    expect(find.text('4:55'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Sleep status'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sleep status'), findsOneWidget);
+    expect(find.text('7:00:00'), findsOneWidget);
+    expect(find.text('23:55'), findsOneWidget);
+    expect(find.text('07:15'), findsOneWidget);
+    expect(find.text('92%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('technique compare shows two workout metric columns', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      wrapAnalytics(
+        const ComparePage(section: AnalysisSection.technical),
+        workouts: fakeComparisonWorkouts(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<bool>),
+        matching: find.text('Compare'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Workout comparison'), findsOneWidget);
+    expect(find.text('First workout'), findsOneWidget);
+    expect(find.text('Second workout'), findsOneWidget);
+    expect(find.text('Workout A'), findsOneWidget);
+    expect(find.text('Workout B'), findsOneWidget);
+    expect(find.text('176.0 spm'), findsNWidgets(2));
+    expect(find.text('112.0 cm'), findsNWidgets(2));
+    expect(find.text('245.0 ms'), findsNWidgets(2));
+    expect(find.text('7.3 %'), findsNWidgets(2));
+    expect(find.text('8.2 mm'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('technique compare asks for at least two workouts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapAnalytics(
+        const ComparePage(section: AnalysisSection.technical),
+        workouts: const [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<bool>),
+        matching: find.text('Compare'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('At least two workouts are needed for comparison'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('fitness page shows the race adjustment empty state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapAnalytics(const ComparePage(section: AnalysisSection.fitness)),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Race adjustment'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Race adjustment'), findsOneWidget);
+    expect(
+      find.text('Add a race to compare taper strategies.'),
+      findsOneWidget,
+    );
+    expect(find.text('Add race'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('fitness page shows unvalidated race adjustment strategies', (
+    tester,
+  ) async {
+    final race = RacePlan(
+      id: 'r1',
+      name: 'Test half marathon',
+      date: DateTime.now().add(const Duration(days: 14)),
+      distanceKm: 21.1,
+      targetPaceSeconds: 300,
+    );
+    await RacePlanStore().save([race]);
+    await tester.pumpWidget(
+      wrapAnalytics(const ComparePage(section: AnalysisSection.fitness)),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Race adjustment'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Full rest'), findsOneWidget);
+    expect(find.text('Reduce volume 50%'), findsOneWidget);
+    expect(find.text('Reduce volume 20%'), findsOneWidget);
+    expect(find.text('Pending validation'), findsNWidgets(3));
+    expect(
+      find.textContaining('Recovery-time estimates are unavailable'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('power page explains the unavailable percentile', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      wrapAnalytics(const ComparePage(section: AnalysisSection.power)),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Percentile'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Percentile'), findsOneWidget);
+    expect(find.textContaining('No comparable data yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('power page shows PB and six-month analysis views', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      wrapAnalytics(const ComparePage(section: AnalysisSection.power)),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Six-month power analysis'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Six-month power analysis'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SegmentedButton<bool>),
+        matching: find.text('List'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly average'), findsOneWidget);
+    expect(find.text('December 2026'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Personal records'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Personal records'), findsOneWidget);
+    expect(find.text('1.6K'), findsOneWidget);
+    expect(find.text('5K'), findsOneWidget);
+    expect(find.textContaining('2nd 22:00'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('six-month power analysis shows an explicit empty state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapAnalytics(
+        const ComparePage(section: AnalysisSection.power),
+        performancePowerTrend: const [],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Six-month power analysis'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.text('Not enough power history for a six-month analysis.'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -621,15 +1005,26 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
 
-    expect(find.text('HR power'), findsOneWidget);
-    expect(find.text('Result power'), findsOneWidget);
-    expect(find.text('Result power trend'), findsOneWidget);
+    expect(find.text('HR-based power'), findsOneWidget);
+    expect(find.text('Result-based power'), findsOneWidget);
+    expect(find.text('Result-based power trend'), findsOneWidget);
     expect(find.text('Basis'), findsOneWidget);
     expect(find.text('Predicted time'), findsOneWidget);
     expect(find.text('Confidence'), findsOneWidget);
     expect(find.text('21:30'), findsWidgets);
     expect(find.text('Recent effort'), findsWidgets);
     expect(find.text('Model'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Advanced race predictions'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Advanced race predictions'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+    expect(
+      find.textContaining('Requires out-of-sample validation'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -722,6 +1117,12 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Personal records'), findsOneWidget);
+    expect(find.text('1.6K'), findsOneWidget);
+    expect(find.text('3K'), findsOneWidget);
+    expect(find.text('5K'), findsOneWidget);
+    expect(find.text('10K'), findsOneWidget);
+    expect(find.text('Half marathon'), findsOneWidget);
+    expect(find.text('Marathon'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Recent training'),
       300,
@@ -745,7 +1146,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Race predictions'), findsOneWidget);
-    expect(find.text('Result power'), findsOneWidget);
+    expect(find.text('Result-based power'), findsOneWidget);
     expect(find.text('52.3'), findsOneWidget);
     expect(find.text('21:30'), findsWidgets);
     expect(find.text('Marathon'), findsOneWidget);
@@ -755,7 +1156,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Training pace zones'), findsOneWidget);
-    expect(find.text('5:09–5:43 /km'), findsOneWidget);
+    expect(find.text('5:09–5:43/km'), findsOneWidget);
   });
 
   testWidgets('workouts page opens and handles an empty library', (
@@ -789,9 +1190,14 @@ void main() {
     expect(find.text('8.4'), findsOneWidget);
     expect(find.text('Instant power'), findsOneWidget);
     expect(find.text('51.2'), findsOneWidget);
-    expect(find.text('Include in power calculation'), findsOneWidget);
     expect(find.text('112 cm'), findsOneWidget);
     expect(find.textContaining('Confidence High'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Include in power calculation'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Include in power calculation'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Show map'),
       250,
@@ -845,9 +1251,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('City Marathon'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Old Race'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Old Race'), findsOneWidget);
     expect(find.text('20 days to go'), findsOneWidget);
     expect(find.text('Finished'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.text('Review'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     await tester.tap(find.text('Review'));
     await tester.pumpAndSettle();
@@ -879,6 +1295,11 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Plan'), findsWidgets);
     expect(find.text('1 sessions · 40:00'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Easy run'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Easy run'), findsOneWidget);
     expect(find.text('Synced'), findsOneWidget);
     expect(find.text('Rest'), findsWidgets);
@@ -929,5 +1350,12 @@ void main() {
     expect(find.text('Plan builder'), findsOneWidget);
     expect(find.textContaining('not configured'), findsOneWidget);
     expect(find.text('Configure an API key first'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.tune));
+    await tester.pumpAndSettle();
+    expect(find.text('API key'), findsOneWidget);
+    expect(find.text('Enable AI'), findsOneWidget);
+    expect(find.text('Test connection'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

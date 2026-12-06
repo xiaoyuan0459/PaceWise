@@ -1,18 +1,44 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/motion.dart';
+import 'package:pacebridge/app/theme.dart';
+import 'package:pacebridge/data/ai_analysis.dart';
 import 'package:pacebridge/data/analytics.dart';
+import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/bridge.dart';
 import 'package:pacebridge/data/format.dart';
+import 'package:pacebridge/data/prefs.dart';
+import 'package:pacebridge/data/sync.dart';
 import 'package:pacebridge/data/workout_display.dart';
+import 'package:pacebridge/features/overview/overview_page.dart'
+    show WorkoutRow;
 import 'package:pacebridge/features/workout/workout_detail_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
+import 'package:pacebridge/widgets/ui.dart';
 
-/// 全部运动记录，分页加载，按月插入汇总标题。
+typedef WorkoutPageLoader = List<rust.WorkoutSummaryDto>? Function(
+  int limit,
+  int offset,
+);
+
+/// 全部训练记录，分页加载，按月分组。
+///
+/// 宽屏是主从布局：左边 400 宽的列表，右边直接显示选中的那次训练。
 class WorkoutsPage extends ConsumerStatefulWidget {
-  const WorkoutsPage({super.key});
+  const WorkoutsPage({
+    this.embedded = false,
+    this.pageLoader,
+    this.syncRunner,
+    super.key,
+  });
+
+  final bool embedded;
+  final WorkoutPageLoader? pageLoader;
+  final Future<SyncOutcome> Function()? syncRunner;
 
   @override
   ConsumerState<WorkoutsPage> createState() => _WorkoutsPageState();
@@ -22,10 +48,16 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
   static const _pageSize = 20;
 
   final List<rust.WorkoutSummaryDto> _items = [];
+  final TextEditingController _searchController = TextEditingController();
+  final Set<String> _collapsedMonths = {};
   bool _loading = false;
   bool _done = false;
   bool _failed = false;
+  bool _syncing = false;
   String? _selectedId;
+  String _typeFilter = 'all';
+  String _monthFilter = 'all';
+  String _query = '';
 
   @override
   void initState() {
@@ -33,112 +65,314 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool get _wide => MediaQuery.sizeOf(context).width >= AppBreakpoints.sidebar;
+
   void _load() {
     if (_loading || _done) return;
     setState(() {
       _loading = true;
       _failed = false;
     });
-    final page = bridgeCall(
-      () => rust.workoutsPage(limit: _pageSize, offset: _items.length),
-    );
+    final loaded = widget.pageLoader == null
+        ? _loadFromDatabase()
+        : widget.pageLoader!(_pageSize, _items.length);
     if (!mounted) return;
     setState(() {
       _loading = false;
-      if (page == null) {
+      if (loaded == null) {
         _failed = true;
         return;
       }
-      _items.addAll(page);
-      _done = page.length < _pageSize;
+      _items.addAll(loaded);
+      _done = loaded.length < _pageSize;
     });
+  }
+
+  List<rust.WorkoutSummaryDto>? _loadFromDatabase() {
+    final month = DateTime.tryParse('$_monthFilter-01');
+    return bridgeCall(
+      () => month == null
+          ? rust.workoutsPage(limit: _pageSize, offset: _items.length)
+          : rust.workoutsPageBetween(
+              from: formatIsoDate(month),
+              to: formatIsoDate(DateTime(month.year, month.month + 1, 0)),
+              limit: _pageSize,
+              offset: _items.length,
+            ),
+    );
+  }
+
+  void _changeMonth(String? value) {
+    final month = value ?? 'all';
+    if (_monthFilter == month) return;
+    final databasePaging = widget.pageLoader == null;
+    setState(() {
+      _monthFilter = month;
+      if (databasePaging) {
+        _items.clear();
+        _done = false;
+      }
+    });
+    if (databasePaging) _load();
+  }
+
+  Future<void> _sync() async {
+    final l10n = AppLocalizations.of(context);
+    final authorized =
+        ref.read(authStatusProvider).asData?.value?.authorized ?? false;
+    if (!authorized) {
+      context.push('/settings');
+      return;
+    }
+    setState(() => _syncing = true);
+    try {
+      final outcome = await (widget.syncRunner?.call() ?? performSync());
+      if (!mounted) return;
+      ref.invalidate(syncStateProvider);
+      ref.invalidate(authStatusProvider);
+      invalidateAnalytics(ref);
+      if (outcome.success) {
+        setState(() {
+          _items.clear();
+          _done = false;
+          _failed = false;
+        });
+        _load();
+        unawaited(runAutomaticAiAnalyses(ref));
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            outcome.success
+                ? '${l10n.syncDone} · ${outcome.records}'
+                : '${l10n.syncFailed}: ${outcome.message ?? ''}',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
+  void _open(rust.WorkoutSummaryDto workout) {
+    if (_wide) {
+      setState(() => _selectedId = workout.workoutId);
+    } else {
+      context.push('/workouts/${workout.workoutId}');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final tones = AppTones.of(context);
+    final authorized =
+        ref.watch(authStatusProvider).asData?.value?.authorized ?? false;
     final months =
         ref.watch(workoutMonthsProvider).asData?.value ??
         const <rust.WorkoutMonthSummaryDto>[];
-    final monthMap = {for (final month in months) month.month: month};
-    final entries = _entries(monthMap);
-    final wide = MediaQuery.sizeOf(context).width >= 1000;
-    final list = _items.isEmpty
+    final visible = _items.where(_matches).toList();
+    final groups = _group({
+      for (final month in months) month.month: month,
+    }, visible);
+    if (_selectedId != null &&
+        !visible.any((workout) => workout.workoutId == _selectedId)) {
+      _selectedId = visible.isEmpty ? null : visible.first.workoutId;
+    }
+    if (_selectedId == null && _wide && visible.isNotEmpty) {
+      _selectedId = visible.first.workoutId;
+    }
+    final Widget list = visible.isEmpty
         ? Center(
             child: _loading
                 ? const CircularProgressIndicator()
-                : Text(
-                    _failed ? l10n.loadFailed : l10n.workoutListEmpty,
-                    style: theme.textTheme.bodyMedium,
+                : Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: _failed
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.loadFailed,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: tones.textSecondary),
+                              ),
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _load,
+                                icon: const Icon(Icons.refresh, size: 18),
+                                label: Text(l10n.retry),
+                              ),
+                            ],
+                          )
+                        : _items.isEmpty && _monthFilter == 'all'
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.workoutListEmpty,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                l10n.workoutListEmptyHint,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: tones.textSecondary),
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: _syncing
+                                    ? null
+                                    : authorized
+                                    ? _sync
+                                    : () => context.push('/settings'),
+                                icon: Icon(
+                                  authorized ? Icons.sync : Icons.link_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  authorized ? l10n.syncNow : l10n.connectZepp,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _done
+                                    ? l10n.workoutFilterEmpty
+                                    : l10n.workoutFilterPageEmpty,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(color: tones.textSecondary),
+                              ),
+                              if (!_done) _footer(l10n),
+                            ],
+                          ),
                   ),
           )
-        : ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-            itemCount: entries.length + 1,
-            itemBuilder: (context, index) {
-              if (index == entries.length) {
-                return _footer(l10n, theme);
+        : _MonthList(
+            groups: groups,
+            selectedId: _selectedId,
+            collapsedMonths: _collapsedMonths,
+            footer: _footer(l10n),
+            onOpen: _open,
+            onToggleMonth: (month) => setState(() {
+              if (!_collapsedMonths.remove(month)) {
+                _collapsedMonths.add(month);
               }
-              final entry = entries[index];
-              if (entry is _MonthHeader) {
-                return _monthHeader(context, theme, entry);
-              }
-              return _workoutCard(
-                context,
-                theme,
-                entry as rust.WorkoutSummaryDto,
-              );
-            },
+            }),
           );
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.allWorkouts),
-        actions: [
-          IconButton(
-            tooltip: l10n.statisticsTitle,
-            onPressed: () => context.push('/statistics'),
-            icon: const Icon(Icons.bar_chart),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: wide
+    final content = Column(
+      children: [
+        _WorkoutFilterBar(
+          typeFilter: _typeFilter,
+          monthFilter: _monthFilter,
+          months: months,
+          searchController: _searchController,
+          onTypeChanged: (value) =>
+              setState(() => _typeFilter = value ?? 'all'),
+          onMonthChanged: _changeMonth,
+          onSearchChanged: (value) =>
+              setState(() => _query = value.trim().toLowerCase()),
+        ),
+        Expanded(child: list),
+      ],
+    );
+    return PageScaffold(
+      title: l10n.allWorkouts,
+      embedded: widget.embedded,
+      actions: [
+        IconButton(
+          tooltip: l10n.statisticsTitle,
+          onPressed: () => context.push('/statistics'),
+          icon: const Icon(Icons.bar_chart, size: 20),
+        ),
+        const SizedBox(width: 4),
+      ],
+      body: _wide
           ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 2, child: list),
+                SizedBox(width: 400, child: content),
                 const VerticalDivider(width: 1),
                 Expanded(
-                  flex: 3,
                   child: _selectedId == null
                       ? Center(
                           child: Text(
                             l10n.selectWorkoutHint,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: tones.textMuted),
                           ),
                         )
                       : WorkoutDetailPane(workoutId: _selectedId!),
                 ),
               ],
             )
-          : list,
+          : content,
     );
   }
 
-  List<Object> _entries(Map<String, rust.WorkoutMonthSummaryDto> months) {
-    final entries = <Object>[];
-    String? currentMonth;
-    for (final workout in _items) {
-      final month = _monthKey(workout.startTimeMs);
-      if (month != currentMonth) {
-        entries.add(_MonthHeader(month: month, summary: months[month]));
-        currentMonth = month;
-      }
-      entries.add(workout);
+  bool _matches(rust.WorkoutSummaryDto workout) {
+    if (_typeFilter != 'all' && workout.workoutType != _typeFilter) {
+      return false;
     }
-    return entries;
+    if (_monthFilter != 'all' &&
+        _monthKey(workout.startTimeMs) != _monthFilter) {
+      return false;
+    }
+    if (_query.isEmpty) return true;
+    final l10n = AppLocalizations.of(context);
+    final date = DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs);
+    final haystack = [
+      workoutTypeLabel(
+        l10n,
+        workout.workoutType,
+        customLabel: workout.customLabel,
+      ),
+      workout.customLabel ?? '',
+      formatShortDateTime(date),
+      formatKilometers(workout.distanceMeters),
+      formatPace(workout.avgPaceSecPerKm),
+    ].join(' ').toLowerCase();
+    return haystack.contains(_query);
+  }
+
+  /// 按月把当前筛选后的记录切开，摘要也用筛选后的真实记录计算。
+  List<_MonthGroup> _group(
+    Map<String, rust.WorkoutMonthSummaryDto> months,
+    List<rust.WorkoutSummaryDto> source,
+  ) {
+    final groups = <_MonthGroup>[];
+    for (final workout in source) {
+      final month = _monthKey(workout.startTimeMs);
+      if (groups.isEmpty || groups.last.month != month) {
+        groups.add(_MonthGroup(month: month, workouts: []));
+      }
+      groups.last.workouts.add(workout);
+    }
+    for (final group in groups) {
+      group.summary = rust.WorkoutMonthSummaryDto(
+        month: group.month,
+        workouts: group.workouts.length,
+        distanceMeters: group.workouts.fold<double>(
+          0,
+          (sum, workout) => sum + (workout.distanceMeters ?? 0),
+        ),
+      );
+    }
+    return groups;
   }
 
   String _monthKey(int startTimeMs) {
@@ -147,216 +381,24 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
         '${date.month.toString().padLeft(2, '0')}';
   }
 
-  Widget _monthHeader(
-    BuildContext context,
-    ThemeData theme,
-    _MonthHeader header,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final summary = header.summary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              _monthLabel(context, header.month),
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          if (summary != null) ...[
-            _MonthPill(
-              label:
-                  '${formatKilometers(summary.distanceMeters, digits: 2)} km',
-              color: AppPalette.distance(context),
-            ),
-            const SizedBox(width: 6),
-            _MonthPill(
-              label: l10n.workoutsCount(summary.workouts),
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String _monthLabel(BuildContext context, String month) {
-    final parts = month.split('-');
-    if (parts.length != 2) return month;
-    if (Localizations.localeOf(context).languageCode == 'zh') {
-      final parsed = int.tryParse(parts[1]);
-      return parsed == null ? month : '${parts[0]}年$parsed月';
+  Widget _footer(AppLocalizations l10n) {
+    final tones = AppTones.of(context);
+    if (_failed) {
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Center(
+          child: TextButton(onPressed: _load, child: Text(l10n.retry)),
+        ),
+      );
     }
-    return month;
-  }
-
-  Widget _workoutCard(
-    BuildContext context,
-    ThemeData theme,
-    rust.WorkoutSummaryDto workout,
-  ) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = theme.colorScheme;
-    final start = DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs);
-    final distance = workout.distanceMeters;
-    final pace = workout.avgPaceSecPerKm;
-    final hasDistance = distance != null && distance > 0;
-    final accent = workoutTypeColor(context, workout.workoutType);
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          if (MediaQuery.sizeOf(context).width >= 1000) {
-            setState(() => _selectedId = workout.workoutId);
-          } else {
-            context.push('/workouts/${workout.workoutId}');
-          }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: accent, width: 4)),
-          ),
-          padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    workoutTypeIcon(workout.workoutType),
-                    size: 18,
-                    color: accent,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      workoutTypeLabel(
-                        l10n,
-                        workout.workoutType,
-                        customLabel: workout.customLabel,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    formatShortDateTime(start),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    hasDistance
-                        ? formatKilometers(distance)
-                        : formatDuration(workout.durationSeconds),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (hasDistance) ...[
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(
-                        'km',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  _cardStat(
-                    theme,
-                    l10n.detailTrainingLoad,
-                    formatDecimal(workout.trainingLoad),
-                    AppPalette.load(context),
-                  ),
-                  const SizedBox(width: 20),
-                  _cardStat(
-                    theme,
-                    l10n.instantPower,
-                    formatDecimal(workout.instantPower),
-                    AppPalette.power(context),
-                  ),
-                ],
-              ),
-              if (hasDistance) ...[
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    _InlineStat(
-                      label: l10n.detailDuration,
-                      value: formatDuration(workout.durationSeconds),
-                      color: scheme.onSurface,
-                    ),
-                    const SizedBox(width: 16),
-                    _InlineStat(
-                      label: l10n.detailPace,
-                      value: '${formatPace(pace)} /km',
-                      color: AppPalette.pace(context),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cardStat(ThemeData theme, String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: value == '--' ? theme.colorScheme.onSurfaceVariant : color,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _footer(AppLocalizations l10n, ThemeData theme) {
     if (_done) {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Text(
           l10n.noMoreWorkouts,
           textAlign: TextAlign.center,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: tones.textMuted),
         ),
       );
     }
@@ -375,72 +417,243 @@ class _WorkoutsPageState extends ConsumerState<WorkoutsPage> {
   }
 }
 
-class _InlineStat extends StatelessWidget {
-  const _InlineStat({
-    required this.label,
-    required this.value,
-    required this.color,
+class _WorkoutFilterBar extends StatelessWidget {
+  const _WorkoutFilterBar({
+    required this.typeFilter,
+    required this.monthFilter,
+    required this.months,
+    required this.searchController,
+    required this.onTypeChanged,
+    required this.onMonthChanged,
+    required this.onSearchChanged,
   });
 
-  final String label;
-  final String value;
-  final Color color;
+  final String typeFilter;
+  final String monthFilter;
+  final List<rust.WorkoutMonthSummaryDto> months;
+  final TextEditingController searchController;
+  final ValueChanged<String?> onTypeChanged;
+  final ValueChanged<String?> onMonthChanged;
+  final ValueChanged<String> onSearchChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final material = MaterialLocalizations.of(context);
+    const types = [
+      'all',
+      'run',
+      'trail_running',
+      'treadmill',
+      'walk',
+      'ride',
+      'swim',
+      'strength',
+      'hike',
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.pageOf(context),
+        12,
+        AppSpace.pageOf(context),
+        4,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final filterWidth = constraints.maxWidth < 420
+              ? (constraints.maxWidth - 8) / 2
+              : 160.0;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SizedBox(
+                width: filterWidth,
+                child: DropdownButtonFormField<String>(
+                  initialValue: typeFilter,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.workoutFilterAllTypes,
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final type in types)
+                      DropdownMenuItem(
+                        value: type,
+                        child: Text(
+                          type == 'all'
+                              ? l10n.workoutFilterAllTypes
+                              : workoutTypeLabel(l10n, type),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: onTypeChanged,
+                ),
+              ),
+              SizedBox(
+                width: filterWidth,
+                child: DropdownButtonFormField<String>(
+                  initialValue: monthFilter,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.workoutFilterAllMonths,
+                    isDense: true,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'all',
+                      child: Text(l10n.workoutFilterAllMonths),
+                    ),
+                    for (final month in months)
+                      DropdownMenuItem(
+                        value: month.month,
+                        child: Text(
+                          material.formatMonthYear(
+                            DateTime.parse('${month.month}-01'),
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: onMonthChanged,
+                ),
+              ),
+              SizedBox(
+                width: constraints.maxWidth,
+                child: TextField(
+                  controller: searchController,
+                  onChanged: onSearchChanged,
+                  decoration: InputDecoration(
+                    hintText: l10n.workoutSearchHint,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _MonthGroup {
+  _MonthGroup({required this.month, required this.workouts});
+
+  final String month;
+  rust.WorkoutMonthSummaryDto? summary;
+  final List<rust.WorkoutSummaryDto> workouts;
+}
+
+/// 一个月一个标题加一块列表。
+class _MonthList extends StatelessWidget {
+  const _MonthList({
+    required this.groups,
+    required this.selectedId,
+    required this.collapsedMonths,
+    required this.footer,
+    required this.onOpen,
+    required this.onToggleMonth,
+  });
+
+  final List<_MonthGroup> groups;
+  final String? selectedId;
+  final Set<String> collapsedMonths;
+  final Widget footer;
+  final ValueChanged<rust.WorkoutSummaryDto> onOpen;
+  final ValueChanged<String> onToggleMonth;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
+    final material = MaterialLocalizations.of(context);
+    final l10n = AppLocalizations.of(context);
+    final inset = AppSpace.pageOf(context);
+    return ListView.builder(
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        AppSpace.sectionOf(context),
+        inset,
+        24,
+      ),
+      itemCount: groups.length + 1,
+      itemBuilder: (context, index) {
+        if (index == groups.length) return footer;
+        final group = groups[index];
+        final summary = group.summary;
+        final label = material.formatMonthYear(
+          DateTime.parse('${group.month}-01'),
+        );
+        final collapsed = collapsedMonths.contains(group.month);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : 8, bottom: 8),
+              child: Pressable(
+                onTap: () => onToggleMonth(group.month),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        collapsed ? Icons.expand_more : Icons.expand_less,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(label, style: theme.textTheme.titleSmall),
+                      ),
+                      if (summary != null) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            '${formatKilometers(summary.distanceMeters)} km · '
+                            '${l10n.workoutsCount(summary.workouts)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: theme.textTheme.labelMedium,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!collapsed)
+              Panel(
+                padding: EdgeInsets.zero,
+                child: RowList(
+                  children: [
+                    for (var row = 0; row < group.workouts.length; row++)
+                      // 只有第一个月的前几行做入场；往下滚出来的行直接出现。
+                      if (index == 0 && row < AppMotion.maxStaggered)
+                        StaggerIn(index: row, child: _rowAt(group, row))
+                      else
+                        _rowAt(group, row),
+                  ],
+                ),
+              ),
+            SizedBox(height: AppSpace.sectionOf(context)),
+          ],
+        );
+      },
     );
   }
-}
 
-class _MonthPill extends StatelessWidget {
-  const _MonthPill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w600,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
+  Widget _rowAt(_MonthGroup group, int row) {
+    final workout = group.workouts[row];
+    return WorkoutRow(
+      workout: workout,
+      selected: workout.workoutId == selectedId,
+      onTap: () => onOpen(workout),
     );
   }
-}
-
-class _MonthHeader {
-  const _MonthHeader({required this.month, required this.summary});
-
-  final String month;
-  final rust.WorkoutMonthSummaryDto? summary;
 }

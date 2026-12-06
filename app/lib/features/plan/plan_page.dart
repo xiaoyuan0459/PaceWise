@@ -1,15 +1,27 @@
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/hub_return.dart';
 import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
+import 'package:pacebridge/data/plan_snapshots.dart';
+import 'package:pacebridge/features/plan/plan_snapshot_library.dart';
+import 'package:pacebridge/features/plan/plan_template_library.dart';
+import 'package:pacebridge/features/plan/plan_templates.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
+import 'package:pacebridge/widgets/training_quality.dart';
+import 'package:pacebridge/widgets/ui.dart';
+
+enum _TemplatePlanAction { saveAs, replace }
 
 /// 课表：按周排训练，点某天进编辑，最后确认后整批推到 Zepp。
 class PlanPage extends ConsumerStatefulWidget {
-  const PlanPage({super.key});
+  const PlanPage({this.embedded = false, super.key});
+
+  final bool embedded;
 
   @override
   ConsumerState<PlanPage> createState() => _PlanPageState();
@@ -17,6 +29,7 @@ class PlanPage extends ConsumerStatefulWidget {
 
 class _PlanPageState extends ConsumerState<PlanPage> {
   bool _publishing = false;
+  bool _showTemplates = false;
 
   Future<void> _publish() async {
     final l10n = AppLocalizations.of(context);
@@ -134,6 +147,8 @@ class _PlanPageState extends ConsumerState<PlanPage> {
       ),
     );
   }
+
+  Future<void> _showSavedPlans() => showPlanSnapshotsSheet(context);
 
   Future<void> _clearCloud() async {
     final l10n = AppLocalizations.of(context);
@@ -285,80 +300,173 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     );
   }
 
+  Future<void> _createPlan() async {
+    final date = dateOnly(DateTime.now()).add(const Duration(days: 1));
+    await context.push<void>('/plan/day/${formatIsoDate(date)}');
+  }
+
+  Future<void> _openTemplate(PlanTemplateKind kind) async {
+    final use = await showPlanTemplateSheet(context, kind);
+    if (use != true || !mounted) return;
+    final l10n = AppLocalizations.of(context);
+    await _useDocument(buildPlanTemplate(kind, l10n));
+  }
+
+  Future<void> _useDocument(PlanDraftDocument document) async {
+    final l10n = AppLocalizations.of(context);
+    final current = ref.read(planEditorProvider).asData?.value;
+    final hasCurrent = current?.document.workouts.isNotEmpty ?? false;
+    if (hasCurrent && current != null) {
+      final action = await showDialog<_TemplatePlanAction>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.planTemplateSaveAsTitle),
+          content: Text(l10n.planTemplateSaveAsBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.cancel),
+            ),
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_TemplatePlanAction.replace),
+              child: Text(l10n.planTemplateReplace),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_TemplatePlanAction.saveAs),
+              child: Text(l10n.planTemplateSaveAs),
+            ),
+          ],
+        ),
+      );
+      if (action == null || !mounted) return;
+      if (action == _TemplatePlanAction.saveAs) {
+        await PlanSnapshotStore.save(
+          name: l10n.planSnapshotDefaultName(formatShortDate(DateTime.now())),
+          document: current.document,
+        );
+        ref.invalidate(planSnapshotsProvider);
+      }
+    }
+    await ref.read(planEditorProvider.notifier).importDocument(document);
+    if (!mounted) return;
+    setState(() => _showTemplates = false);
+    _toast(l10n.planTemplateLoaded);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final tones = AppTones.of(context);
     final async = ref.watch(planEditorProvider);
-    return CustomScrollView(
-      slivers: [
-        SliverAppBar.large(
-          title: Text(l10n.navPlan),
-          actions: [
-            IconButton(
-              tooltip: l10n.planRefresh,
-              onPressed: async.isLoading
-                  ? null
-                  : () => ref.read(planEditorProvider.notifier).refresh(),
-              icon: const Icon(Icons.refresh),
+    return PageScaffold(
+      title: l10n.navPlan,
+      embedded: widget.embedded,
+      headerBottom: Material(
+        color: tones.page,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: tones.hairline)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: AppSpace.pageOf(context),
+              vertical: 8,
             ),
-            IconButton(
-              tooltip: l10n.planPublish,
-              onPressed: _publishing ? null : _publish,
-              icon: _publishing
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.cloud_upload_outlined),
-            ),
-            PopupMenuButton<String>(
-              enabled: !_publishing,
-              onSelected: (value) {
-                if (value == 'clear') _clearCloud();
-              },
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: 'clear',
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.cloud_off_outlined),
-                    title: Text(l10n.planClearCloud),
-                  ),
+            child: SegmentedButton<bool>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: false, label: Text(l10n.planMyPlan)),
+                ButtonSegment(
+                  value: true,
+                  label: Text(l10n.planDefaultTemplates),
                 ),
               ],
+              selected: {_showTemplates},
+              onSelectionChanged: (selection) =>
+                  setState(() => _showTemplates = selection.first),
             ),
-            const SizedBox(width: 4),
-          ],
+          ),
         ),
-        ...switch (async) {
-          AsyncLoading() => [
-            const SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          ],
-          AsyncError(:final error) => [
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: _ErrorView(
-                message: '${l10n.planLoadFailed}\n$error',
-                retryLabel: l10n.planRetry,
-                onRetry: () => ref.read(planEditorProvider.notifier).refresh(),
+      ),
+      actions: _showTemplates
+          ? const []
+          : [
+              IconButton(
+                tooltip: l10n.planRefresh,
+                onPressed: async.isLoading
+                    ? null
+                    : () => ref.read(planEditorProvider.notifier).refresh(),
+                icon: const Icon(Icons.refresh, size: 20),
               ),
-            ),
-          ],
-          AsyncData(:final value) => [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate(_content(context, value)),
+              IconButton(
+                tooltip: l10n.planPublish,
+                onPressed: _publishing ? null : _publish,
+                icon: _publishing
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_upload_outlined, size: 20),
               ),
-            ),
-          ],
-        },
-      ],
+              PopupMenuButton<String>(
+                enabled: !_publishing,
+                tooltip: l10n.planClearCloud,
+                onSelected: (value) {
+                  if (value == 'clear') _clearCloud();
+                  if (value == 'saved') _showSavedPlans();
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'saved',
+                    child: Text(l10n.planSavedPlans),
+                  ),
+                  PopupMenuItem(
+                    value: 'clear',
+                    child: Text(l10n.planClearCloud),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 4),
+            ],
+      body: switch (async) {
+        AsyncLoading() => const Center(child: CircularProgressIndicator()),
+        AsyncError(:final error) => _ErrorView(
+          message: '${l10n.planLoadFailed}\n$error',
+          retryLabel: l10n.planRetry,
+          onRetry: () => ref.read(planEditorProvider.notifier).refresh(),
+        ),
+        AsyncData(:final value) => _dataBody(context, value),
+      },
     );
+  }
+
+  Widget _dataBody(BuildContext context, PlanEditorState state) {
+    if (_showTemplates) {
+      return PageBody(
+        children: [
+          PlanTemplateLibrary(
+            onSelected: _openTemplate,
+            onUseWarmup: _useDocument,
+          ),
+        ],
+      );
+    }
+    if (state.document.workouts.isEmpty) {
+      return PageBody(
+        children: [
+          _EmptyPlan(
+            onCreate: _createPlan,
+            onTemplates: () => setState(() => _showTemplates = true),
+            onAi: () => openHub(context, '/ai'),
+          ),
+        ],
+      );
+    }
+    return PageBody(children: _content(context, state));
   }
 
   List<Widget> _content(BuildContext context, PlanEditorState state) {
@@ -386,111 +494,206 @@ class _PlanPageState extends ConsumerState<PlanPage> {
     }
 
     return [
-      _SummaryCard(
-        document: document,
-        duration: allTimed ? formatDuration(document.totalSeconds) : '--',
+      StaggerIn(
+        index: 0,
+        child: _SummaryPanel(
+          document: document,
+          duration: allTimed ? formatDuration(document.totalSeconds) : '--',
+          onPublish: _publishing ? null : _publish,
+        ),
       ),
+      const SizedBox(height: AppSpace.item),
+      const PlanReviewPanel(),
       if (overview?.uncertain == true) ...[
         const SizedBox(height: 12),
-        _NoticeCard(icon: Icons.help_outline, text: l10n.planUncertain),
+        _NoticeRow(icon: Icons.help_outline, text: l10n.planUncertain),
       ],
       if (blocking > 0) ...[
         const SizedBox(height: 12),
         _IssueBanner(count: blocking, onReview: () => _showIssues(check!)),
       ],
-      if (document.workouts.isEmpty) ...[
-        const SizedBox(height: 12),
-        _NoticeCard(
-          icon: Icons.calendar_today_outlined,
-          text: l10n.planEmptyBody,
-        ),
-      ],
-      const SizedBox(height: 8),
-      for (var week = 0; week < weeks; week++) ...[
-        _WeekHeader(
+      const SizedBox(height: AppSpace.item),
+      for (var week = 0; week < weeks; week++)
+        _WeekBlock(
           start: start.add(Duration(days: week * 7)),
           status: overview?.weekStarting(
             formatIsoDate(start.add(Duration(days: week * 7))),
           ),
           uncertain: overview?.uncertain == true,
+          days: [
+            for (var day = 0; day < 7; day++)
+              (
+                date: start.add(Duration(days: week * 7 + day)),
+                workout: document.workoutOn(
+                  formatIsoDate(start.add(Duration(days: week * 7 + day))),
+                ),
+                issues: issuesOn(
+                  formatIsoDate(start.add(Duration(days: week * 7 + day))),
+                ),
+              ),
+          ],
+          onOpen: (date) => context.push('/plan/day/${formatIsoDate(date)}'),
         ),
-        for (var day = 0; day < 7; day++)
-          _DayTile(
-            date: start.add(Duration(days: week * 7 + day)),
-            workout: document.workoutOn(
-              formatIsoDate(start.add(Duration(days: week * 7 + day))),
-            ),
-            issues: issuesOn(
-              formatIsoDate(start.add(Duration(days: week * 7 + day))),
-            ),
-            onTap: () => context.push(
-              '/plan/day/${formatIsoDate(start.add(Duration(days: week * 7 + day)))}',
-            ),
-          ),
-        const SizedBox(height: 8),
-      ],
-      const SizedBox(height: 4),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: _publishing ? null : _publish,
-          icon: const Icon(Icons.cloud_upload_outlined),
-          label: Text(l10n.planPublish),
-        ),
-      ),
     ];
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.document, required this.duration});
+class _EmptyPlan extends StatelessWidget {
+  const _EmptyPlan({
+    required this.onCreate,
+    required this.onTemplates,
+    required this.onAi,
+  });
+
+  final VoidCallback onCreate;
+  final VoidCallback onTemplates;
+  final VoidCallback onAi;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Panel(
+      child: Column(
+        children: [
+          EmptyState(
+            title: l10n.planEmptyTitle,
+            body: l10n.planEmptyHint,
+            action: FilledButton.icon(
+              onPressed: onCreate,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(l10n.planCreate),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: onTemplates,
+                icon: const Icon(Icons.event_note_outlined, size: 18),
+                label: Text(l10n.planStartTemplate),
+              ),
+              OutlinedButton.icon(
+                onPressed: onAi,
+                icon: const Icon(Icons.forum_outlined, size: 18),
+                label: Text(l10n.planAskAi),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 课表概况和发布按钮。全页只有这一个主操作。
+class _SummaryPanel extends StatelessWidget {
+  const _SummaryPanel({
+    required this.document,
+    required this.duration,
+    required this.onPublish,
+  });
 
   final PlanDraftDocument document;
   final String duration;
+  final VoidCallback? onPublish;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppPalette.tint(
-                AppPalette.pace(context),
-                alpha: .16,
-              ),
-              child: Icon(
-                Icons.event_note_outlined,
-                color: AppPalette.pace(context),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.planSummary(document.workoutCount, duration),
-                    style: theme.textTheme.titleMedium,
+    final tones = AppTones.of(context);
+    return Panel(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.planSummary(document.workoutCount, duration),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${formatShortDate(DateTime.parse(document.from))} – '
+                  '${formatShortDate(DateTime.parse(document.to))}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: tones.textSecondary,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${formatShortDate(DateTime.parse(document.from))} – '
-                    '${formatShortDate(DateTime.parse(document.to))}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton.icon(
+            onPressed: onPublish,
+            icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+            label: Text(l10n.planPublish),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行提示：图标和一句话，不抢注意力。
+class _NoticeRow extends StatelessWidget {
+  const _NoticeRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tones = AppTones.of(context);
+    return Panel(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 18, color: tones.textMuted),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 会挡住发布的问题：底色是警示色的淡阶，左边一根同色的竖条。
+class _IssueBanner extends StatelessWidget {
+  const _IssueBanner({required this.count, required this.onReview});
+
+  final int count;
+  final VoidCallback onReview;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final tones = AppTones.of(context);
+    return Panel(
+      color: Color.alphaBlend(
+        tones.negative.withValues(alpha: .08),
+        tones.card,
+      ),
+      side: tones.negative.withValues(alpha: .3),
+      padding: EdgeInsets.zero,
+      child: Row(
+        children: [
+          Container(width: 3, height: 44, color: tones.negative),
+          const SizedBox(width: 12),
+          Icon(Icons.error_outline, size: 18, color: tones.negative),
+          const SizedBox(width: 12),
+          Expanded(child: Text(l10n.planIssuesBanner(count))),
+          TextButton(onPressed: onReview, child: Text(l10n.planIssuesReview)),
+          const SizedBox(width: 4),
+        ],
       ),
     );
   }
@@ -502,79 +705,96 @@ Color _sportColor(BuildContext context, PlanSport sport) => switch (sport) {
   PlanSport.poolSwim || PlanSport.openWaterSwim => AppPalette.pace(context),
 };
 
-class _SportPill extends StatelessWidget {
-  const _SportPill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: color, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _WeekHeader extends StatelessWidget {
-  const _WeekHeader({
+/// 一周：日期范围和同步状态，下面是七格（宽屏）或七行（窄屏）。
+class _WeekBlock extends StatelessWidget {
+  const _WeekBlock({
     required this.start,
     required this.status,
     required this.uncertain,
+    required this.days,
+    required this.onOpen,
   });
 
   final DateTime start;
   final PlanWeekStatusDraft? status;
   final bool uncertain;
+  final List<
+    ({DateTime date, PlanWorkoutDraft? workout, List<PlanIssueDraft> issues})
+  >
+  days;
+  final ValueChanged<DateTime> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final tones = AppTones.of(context);
     final end = start.add(const Duration(days: 6));
     final state = status?.state ?? 'not_sent';
-    final label = uncertain
-        ? l10n.planWeekUncertain
-        : switch (state) {
-            'in_sync' => l10n.planWeekInSync,
-            'uncertain' => l10n.planWeekUncertain,
-            _ => l10n.planWeekNotSent,
-          };
-    final color = uncertain || state == 'uncertain'
-        ? scheme.tertiary
+    final (label, color) = uncertain || state == 'uncertain'
+        ? (l10n.planWeekUncertain, tones.warning)
         : state == 'in_sync'
-        ? scheme.primary
-        : scheme.onSurfaceVariant;
+        ? (l10n.planWeekInSync, tones.positive)
+        : (l10n.planWeekNotSent, tones.textMuted);
+    final today = dateOnly(DateTime.now());
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-      child: Row(
+      padding: const EdgeInsets.only(bottom: AppSpace.section),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              '${formatShortDate(start)} – ${formatShortDate(end)}',
-              style: theme.textTheme.titleSmall,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${formatShortDate(start)} – ${formatShortDate(end)}',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                StatusDot(color),
+                const SizedBox(width: 6),
+                Text(label, style: theme.textTheme.labelMedium),
+              ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              label,
-              style: theme.textTheme.labelSmall?.copyWith(color: color),
-            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < AppBreakpoints.twoColumn) {
+                return Panel(
+                  padding: EdgeInsets.zero,
+                  child: RowList(
+                    children: [
+                      for (final day in days)
+                        _DayRow(
+                          date: day.date,
+                          workout: day.workout,
+                          issues: day.issues,
+                          isToday: dateOnly(day.date) == today,
+                          onTap: () => onOpen(day.date),
+                        ),
+                    ],
+                  ),
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var index = 0; index < days.length; index++) ...[
+                    if (index > 0) const SizedBox(width: 4),
+                    Expanded(
+                      child: _DayCell(
+                        date: days[index].date,
+                        workout: days[index].workout,
+                        issues: days[index].issues,
+                        isToday: dateOnly(days[index].date) == today,
+                        onTap: () => onOpen(days[index].date),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -582,201 +802,191 @@ class _WeekHeader extends StatelessWidget {
   }
 }
 
-class _DayTile extends StatelessWidget {
-  const _DayTile({
+/// 一天里的内容：休息，或者一个运动圆点加名字和时长。
+class _DayBody extends StatelessWidget {
+  const _DayBody({required this.workout, this.issues = const []});
+
+  final PlanWorkoutDraft? workout;
+  final List<PlanIssueDraft> issues;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final tones = AppTones.of(context);
+    final draft = workout;
+    if (draft == null) {
+      return Text(
+        l10n.planRest,
+        style: theme.textTheme.bodySmall?.copyWith(color: tones.textMuted),
+      );
+    }
+    final meta = [
+      _sportLabel(l10n, draft.sport),
+      if (draft.timedOnly) formatDuration(draft.totalSeconds),
+    ].join(' · ');
+    final blocking = issues.any((issue) => issue.blocks);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            StatusDot(_sportColor(context, draft.sport)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                draft.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            if (issues.isNotEmpty)
+              Icon(
+                Icons.error_outline,
+                size: 14,
+                color: blocking ? tones.negative : tones.warning,
+              ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          meta,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(color: tones.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
+/// 宽屏周视图里的一格。
+class _DayCell extends StatelessWidget {
+  const _DayCell({
     required this.date,
     required this.workout,
     required this.issues,
+    required this.isToday,
     required this.onTap,
   });
 
   final DateTime date;
   final PlanWorkoutDraft? workout;
   final List<PlanIssueDraft> issues;
+  final bool isToday;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final blocking = issues.any((issue) => issue.blocks);
-    final workout = this.workout;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
+    final tones = AppTones.of(context);
+    return Pressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 88),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          // 今天用强调色的浅底标出来，这是课表页唯一用强调色的地方。
+          color: isToday ? tones.accentSoft : tones.raised,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: tones.hairline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                SizedBox(
-                  width: 46,
-                  child: Column(
-                    children: [
-                      Text(
-                        planWeekdayShort(l10n, date),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        '${date.day}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                Text(
+                  planWeekdayShort(l10n, date),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: isToday ? tones.accentInk : tones.textSecondary,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: workout == null
-                      ? Text(
-                          l10n.planRest,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        )
-                      : Builder(
-                          builder: (context) {
-                            final accent = _sportColor(context, workout.sport);
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: accent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        workout.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodyLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 3),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    _SportPill(
-                                      label: _sportLabel(l10n, workout.sport),
-                                      color: accent,
-                                    ),
-                                    if (workout.timedOnly)
-                                      Text(
-                                        formatDuration(workout.totalSeconds),
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: scheme.onSurfaceVariant,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                ),
-                if (issues.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: Icon(
-                      Icons.error_outline,
-                      size: 18,
-                      color: blocking ? scheme.error : scheme.tertiary,
-                    ),
+                const SizedBox(width: 4),
+                Text(
+                  '${date.day}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: isToday ? tones.accentInk : null,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 8),
+            _DayBody(workout: workout, issues: issues),
+          ],
         ),
       ),
     );
   }
 }
 
-class _IssueBanner extends StatelessWidget {
-  const _IssueBanner({required this.count, required this.onReview});
+/// 窄屏周视图里的一行。
+class _DayRow extends StatelessWidget {
+  const _DayRow({
+    required this.date,
+    required this.workout,
+    required this.issues,
+    required this.isToday,
+    required this.onTap,
+  });
 
-  final int count;
-  final VoidCallback onReview;
+  final DateTime date;
+  final PlanWorkoutDraft? workout;
+  final List<PlanIssueDraft> issues;
+  final bool isToday;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      color: scheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, size: 20, color: scheme.onErrorContainer),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                l10n.planIssuesBanner(count),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onErrorContainer,
+    final tones = AppTones.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isToday ? tones.accentSoft : Colors.transparent,
+      ),
+      child: Pressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 44,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      planWeekdayShort(l10n, date),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: isToday ? tones.accentInk : tones.textSecondary,
+                      ),
+                    ),
+                    Text(
+                      '${date.day}',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: isToday ? tones.accentInk : null,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            TextButton(onPressed: onReview, child: Text(l10n.planIssuesReview)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: scheme.onSurfaceVariant),
-            const SizedBox(width: 10),
-            Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: _DayBody(workout: workout, issues: issues),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right, size: 16, color: tones.textMuted),
+            ],
+          ),
         ),
       ),
     );
@@ -796,15 +1006,23 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: onRetry, child: Text(retryLabel)),
-        ],
+    final tones = AppTones.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: tones.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: onRetry, child: Text(retryLabel)),
+          ],
+        ),
       ),
     );
   }

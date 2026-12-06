@@ -5,6 +5,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/advanced_auth.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 
@@ -243,7 +244,7 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
       ),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(wide ? 28 : 0),
+        borderRadius: BorderRadius.circular(wide ? AppRadius.sheet : 0),
       ),
       child: SizedBox(
         width: wide ? 820 : double.infinity,
@@ -254,21 +255,13 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: AppPalette.tint(statusColor, alpha: .14),
-                    child: Icon(Icons.account_circle_outlined, color: statusColor),
-                  ),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           l10n.advancedLoginTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: theme.textTheme.titleLarge,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -295,8 +288,8 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppPalette.tint(scheme.tertiary, alpha: .12),
-                    borderRadius: BorderRadius.circular(14),
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     l10n.advancedLoginHint,

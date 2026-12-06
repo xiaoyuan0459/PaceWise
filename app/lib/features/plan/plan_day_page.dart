@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
+import 'package:pacebridge/widgets/ui.dart';
 
 /// 单天课表编辑：运动、名称、目的、要点和步骤。
 ///
@@ -23,13 +25,9 @@ class PlanDayPage extends ConsumerWidget {
         existing: value.document.workoutOn(date),
       ),
       AsyncError() => Scaffold(
-        appBar: AppBar(),
         body: Center(child: Text(AppLocalizations.of(context).planLoadFailed)),
       ),
-      _ => Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
+      _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
     };
   }
 }
@@ -145,12 +143,9 @@ class _PlanDayPageState extends ConsumerState<_PlanDayBody> {
     final l10n = AppLocalizations.of(context);
     final date = DateTime.parse(widget.date);
     final material = MaterialLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          '${material.formatMediumDate(date)} · ${planWeekdayShort(l10n, date)}',
-        ),
-        actions: [
+    return PageScaffold(
+      title: '${material.formatMediumDate(date)} · ${planWeekdayShort(l10n, date)}',
+      actions: [
           if (_hadWorkout)
             IconButton(
               tooltip: l10n.planDeleteWorkout,
@@ -159,11 +154,15 @@ class _PlanDayPageState extends ConsumerState<_PlanDayBody> {
             ),
           TextButton(onPressed: _save, child: Text(l10n.planSave)),
         ],
-      ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.pageOf(context),
+            AppSpace.sectionOf(context),
+            AppSpace.pageOf(context),
+            32,
+          ),
           children: [
             _SportCard(
               sport: _draft.sport,
@@ -206,7 +205,7 @@ class _SportCard extends StatelessWidget {
     final variants = planVariantsFor(sport);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -264,7 +263,7 @@ class _DetailsCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
         child: Column(
           children: [
             TextFormField(
@@ -321,18 +320,12 @@ class _StepsCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.format_list_numbered,
-                  size: 20,
-                  color: scheme.primary,
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     l10n.planSteps,
@@ -467,7 +460,7 @@ class _RepeatEditor extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
       child: Column(
@@ -652,8 +645,8 @@ class _StepEditorState extends State<_StepEditor> {
         : PlanTargetKind.values;
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: .35),
-        borderRadius: BorderRadius.circular(12),
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(8),
       ),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
       child: Column(

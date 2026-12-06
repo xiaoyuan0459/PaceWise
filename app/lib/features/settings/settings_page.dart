@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/advanced_auth.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
@@ -16,30 +16,50 @@ import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/data/sync.dart';
 import 'package:pacebridge/features/auth/advanced_login_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
+import 'package:pacebridge/widgets/ui.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:url_launcher/url_launcher.dart';
 
+enum SettingsPageSection { all, account, data, about }
+
 class SettingsPage extends ConsumerWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({this.section = SettingsPageSection.all, super.key});
+
+  final SettingsPageSection section;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final appInfo = ref.watch(appInfoProvider);
-    return CustomScrollView(
-      slivers: [
-        SliverAppBar.large(title: Text(l10n.navSettings)),
-        SliverList(
-          delegate: SliverChildListDelegate([
-            const _AccountTile(),
-            const _AdvancedAccountTile(),
-            const _SyncTile(),
-            const _SyncRangeTile(),
+    final groups = <Widget>[];
+    void addGroup(Widget group) {
+      if (groups.isNotEmpty) {
+        groups.add(const SizedBox(height: AppSpace.section));
+      }
+      groups.add(StaggerIn(index: groups.length ~/ 2, child: group));
+    }
+
+    if (section == SettingsPageSection.all ||
+        section == SettingsPageSection.account) {
+      addGroup(
+        _Group(
+          children: const [
+            _AccountTile(),
+            _AdvancedAccountTile(),
+            _SyncTile(),
+            _SyncRangeTile(),
+          ],
+        ),
+      );
+    }
+    if (section == SettingsPageSection.all ||
+        section == SettingsPageSection.data) {
+      addGroup(
+        _Group(
+          title: l10n.settingsData,
+          children: [
             ListTile(
-              leading: Icon(
-                Icons.folder_outlined,
-                color: AppPalette.distance(context),
-              ),
+              leading: const Icon(Icons.folder_outlined),
               title: Text(l10n.settingsDataDir),
               subtitle: Text(
                 appInfo.dataDir.isEmpty
@@ -48,22 +68,61 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             const _DataMaintenanceTile(),
-            const _McpTile(),
-            const _PrivacyTile(),
+          ],
+        ),
+      );
+      addGroup(_Group(children: const [_McpTile(), _PrivacyTile()]));
+    }
+    if (section == SettingsPageSection.all ||
+        section == SettingsPageSection.about) {
+      addGroup(
+        _Group(
+          children: [
             ListTile(
-              leading: Icon(
-                Icons.info_outline,
-                color: AppPalette.cadence(context),
-              ),
+              leading: const Icon(Icons.info_outline),
               title: Text(l10n.settingsAbout),
               subtitle: Text(
                 '${l10n.version} 0.1.0 · schema ${appInfo.schemaVersion}',
               ),
             ),
-            const SizedBox(height: 24),
-          ]),
+          ],
         ),
-      ],
+      );
+    }
+    final title = switch (section) {
+      SettingsPageSection.account => l10n.settingsAccount,
+      SettingsPageSection.data => l10n.settingsData,
+      SettingsPageSection.about => l10n.settingsAbout,
+      SettingsPageSection.all => l10n.navSettings,
+    };
+    return PageScaffold(
+      title: title,
+      maxWidth: 760,
+      body: PageBody(children: groups),
+    );
+  }
+}
+
+/// 一组设置项：一块卡片，组里的行用细线隔开。
+class _Group extends StatelessWidget {
+  const _Group({required this.children, this.title});
+
+  final List<Widget> children;
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Panel(
+      padding: EdgeInsets.zero,
+      header: title == null ? null : PanelHeader(title: title!),
+      child: Column(
+        children: [
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0) const Divider(height: 1),
+            children[index],
+          ],
+        ],
+      ),
     );
   }
 }
@@ -139,16 +198,13 @@ class _AccountTile extends ConsumerWidget {
     return ListTile(
       leading: Icon(
         connected ? Icons.account_circle : Icons.account_circle_outlined,
-        color: connected
-            ? Theme.of(context).colorScheme.primary
-            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       title: Text(l10n.settingsAccount),
       subtitle: Text(subtitle),
       trailing: connected
           ? Icon(
               Icons.check_circle_outline,
-              color: Theme.of(context).colorScheme.primary,
+              color: AppTones.of(context).positive,
             )
           : needsReauth
           ? Icon(
@@ -211,10 +267,10 @@ class _SyncTileState extends ConsumerState<_SyncTile> {
         ? l10n.syncing
         : lastSync == null
         ? l10n.syncWindowFirst
-        : '${l10n.lastSyncAt(formatSyncTime(lastSync))} · ${l10n.syncWindowIncremental}';
+        : '${l10n.lastSyncAt(formatShortDateTime(lastSync))} · ${l10n.syncWindowIncremental}';
 
     return ListTile(
-      leading: Icon(Icons.sync, color: AppPalette.distance(context)),
+      leading: const Icon(Icons.sync),
       title: Text(l10n.syncNow),
       subtitle: Text(subtitle),
       trailing: _syncing
@@ -286,16 +342,14 @@ class _AdvancedAccountTile extends ConsumerWidget {
               : l10n.advancedConnectedAs(_mask(userId)))
         : l10n.advancedNotConnected;
     return ListTile(
-      leading: Icon(
-        Icons.vpn_key_outlined,
-        color: connected
-            ? AppPalette.power(context)
-            : Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+      leading: const Icon(Icons.vpn_key_outlined),
       title: Text(l10n.advancedData),
       subtitle: Text(subtitle),
       trailing: connected
-          ? Icon(Icons.check_circle_outline, color: AppPalette.power(context))
+          ? Icon(
+              Icons.check_circle_outline,
+              color: AppTones.of(context).positive,
+            )
           : const Icon(Icons.chevron_right),
       onTap: connected
           ? () => _disconnect(context, ref)
@@ -352,7 +406,7 @@ class _SyncRangeTileState extends ConsumerState<_SyncRangeTile> {
     return Column(
       children: [
         ListTile(
-          leading: Icon(Icons.date_range, color: AppPalette.pace(context)),
+          leading: const Icon(Icons.date_range),
           title: Text(l10n.syncRange),
           subtitle: Text(l10n.syncRangeHint),
           trailing: DropdownButton<int>(
@@ -480,13 +534,13 @@ class _DataMaintenanceTile extends ConsumerWidget {
     return Column(
       children: [
         ListTile(
-          leading: Icon(Icons.download_outlined, color: AppPalette.load(context)),
+          leading: const Icon(Icons.download_outlined),
           title: Text(l10n.importLibrary),
           subtitle: Text(l10n.importLibraryHint),
           onTap: () => _import(context),
         ),
         ListTile(
-          leading: Icon(Icons.folder_open, color: AppPalette.distance(context)),
+          leading: const Icon(Icons.folder_open),
           title: Text(l10n.openDataDir),
           onTap: appInfo.dataDir.isEmpty
               ? null
@@ -518,7 +572,7 @@ class _McpTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListTile(
-      leading: Icon(Icons.smart_toy_outlined, color: AppPalette.cadence(context)),
+      leading: const Icon(Icons.extension_outlined),
       title: Text(l10n.mcpTitle),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => context.push('/settings/mcp'),
@@ -533,7 +587,7 @@ class _PrivacyTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return ListTile(
-      leading: Icon(Icons.lock_outline, color: AppPalette.recovery(context)),
+      leading: const Icon(Icons.lock_outline),
       title: Text(l10n.settingsPrivacy),
       subtitle: Text(l10n.localOnly),
       onTap: () {

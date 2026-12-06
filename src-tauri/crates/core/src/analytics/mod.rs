@@ -12,6 +12,7 @@ mod load;
 mod performance;
 mod period;
 mod power;
+mod quality;
 mod recovery;
 
 #[cfg(test)]
@@ -21,6 +22,7 @@ pub use load::*;
 pub use performance::*;
 pub use period::*;
 pub use power::*;
+pub use quality::*;
 pub use recovery::*;
 
 use serde::Serialize;
@@ -34,8 +36,33 @@ pub const CURRENT_POWER_MIN_SESSIONS: usize = 3;
 /// 有效即时跑力覆盖不到这么多天，不给当前跑力。
 pub const CURRENT_POWER_MIN_SPAN_DAYS: f64 = 14.0;
 
+/// 一次训练要产生即时跑力还得过三道门槛：稳定数据至少 10 分钟、整次至少
+/// 15 分钟、距离至少 2 公里。短跑和散样本换算出来的数值主要是噪声，不给。
+pub const POWER_MIN_STABLE_SECONDS: i64 = 600;
+pub const POWER_MIN_DURATION_SECONDS: i64 = 900;
+pub const POWER_MIN_DISTANCE_M: f64 = 2_000.0;
+
+/// 当前跑力权重里稳定时长的参考值：稳定满 30 分钟后不再加分。
+pub const CURRENT_POWER_STABLE_MINUTES_REF: f64 = 30.0;
+/// 置信度对应的权重乘子：稳定段越长、数据越全，这条即时跑力越可信。
+pub const CURRENT_POWER_CONFIDENCE_WEIGHT_HIGH: f64 = 1.0;
+pub const CURRENT_POWER_CONFIDENCE_WEIGHT_MEDIUM: f64 = 0.6;
+pub const CURRENT_POWER_CONFIDENCE_WEIGHT_LOW: f64 = 0.3;
+
+/// 锚定中心的时间窗：拿近 60 天同面训练的加权中位当「今天的典型水平」。
+pub const POWER_ANCHOR_CENTER_WINDOW_DAYS: i64 = 60;
+/// 锚定中心按新旧加权，半衰期 30 天。
+pub const POWER_ANCHOR_CENTER_HALF_LIFE_DAYS: f64 = 30.0;
+/// 同面样本少于这个数就不估中心，缩放退回合并中心或 1。
+pub const POWER_ANCHOR_MIN_RUNS: usize = 5;
+/// 锚定缩放的上下限：心率-配速关系不会短时间翻倍，夹住防坏数据带飞全序列。
+pub const POWER_ANCHOR_SCALE_MIN: f64 = 0.5;
+pub const POWER_ANCHOR_SCALE_MAX: f64 = 2.0;
+
 /// 稳定段的最短时长（秒）。
 pub const STABLE_WINDOW_SECONDS: i64 = 180;
+/// 更长的采样间隔视为断点，跑力和训练负荷都不跨断点积分。
+pub(crate) const MAX_SAMPLE_GAP_SECONDS: i64 = 30;
 /// 一次训练最多取几个稳定段参与加权。
 pub const MAX_STABLE_SEGMENTS: usize = 3;
 /// 配速变异系数上限。
@@ -55,10 +82,6 @@ pub const MIN_SPEED_MPS: f64 = 1.0;
 /// 高于这个速度的采样不参与跑力（GPS 抖动、车辆）。
 pub const MAX_SPEED_MPS: f64 = 8.0;
 
-/// TRIMP 映射到界面 0–1000 的系数。
-pub const TRIMP_DISPLAY_FACTOR: f64 = 4.0;
-/// 恢复分达到多少算「充分恢复」。
-pub const FULLY_RECOVERED_THRESHOLD: u8 = 60;
 /// Banister 体能衰减时间常数（天）。
 pub const FITNESS_TAU_DAYS: f64 = 45.0;
 /// Banister 疲劳衰减时间常数（天）。
@@ -148,6 +171,15 @@ impl Confidence {
             Self::Low => "low",
         }
     }
+
+    /// 库里存的文本（`as_str()` 的产物）；认不出按低置信度处理。
+    pub fn from_stored(value: &str) -> Self {
+        match value {
+            "high" => Self::High,
+            "medium" => Self::Medium,
+            _ => Self::Low,
+        }
+    }
 }
 
 /// 一次训练的即时跑力结果。算不出时 `power` 为 `None`，但稳定段信息仍然返回，
@@ -180,6 +212,29 @@ impl InstantPower {
 pub struct DatedPower {
     pub days_ago: f64,
     pub power: f64,
+    /// 数据质量乘子，(0–1]：置信度 × 稳定时长充足度，见 [`power_quality_factor`]。
+    pub quality: f64,
+}
+
+/// 心率跑力的地面分类。
+///
+/// 跑步机上配速-心率的对应关系比户外轻松，两类训练不混在一起估当前跑力
+/// 和锚定中心。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerSurface {
+    Outdoor,
+    Treadmill,
+}
+
+impl PowerSurface {
+    /// 训练类型 → 地面分类。跑步机之外的跑步类型都按户外算。
+    pub fn from_workout_kind(kind: &str) -> Option<Self> {
+        match kind {
+            "run" | "trail_running" => Some(Self::Outdoor),
+            "treadmill" => Some(Self::Treadmill),
+            _ => None,
+        }
+    }
 }
 
 /// 一天的恢复结果。
@@ -188,15 +243,15 @@ pub struct DatedPower {
 pub struct RecoveryScore {
     pub score: Option<u8>,
     pub fully_recovered: Option<bool>,
-    /// 缺 HRV 或静息心率时为 true；分数已经按可用分项归一化。
+    /// 还有分项缺基线或缺读数时为 true；分数按可用分项加权。
     pub partial: bool,
-    pub sleep_score: f64,
-    pub hrv_score: Option<f64>,
-    pub rhr_score: Option<f64>,
-    pub load_adjustment: Option<f64>,
+    /// 相对个人基线的 z 分（±2.5 截断）。静息心率的 z 分方向取反：越高越好。
+    pub sleep_z: Option<f64>,
+    pub hrv_z: Option<f64>,
+    pub rhr_z: Option<f64>,
 }
 
-/// Banister 脉冲响应状态。
+/// Banister 式的负荷响应。两个通道统一为日均 TRIMP 的尺度。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BanisterState {
@@ -210,9 +265,12 @@ impl BanisterState {
     }
 
     pub fn advance(self, trimp: f64) -> Self {
+        let fitness_decay = (-1.0 / FITNESS_TAU_DAYS).exp();
+        let fatigue_decay = (-1.0 / FATIGUE_TAU_DAYS).exp();
+        // 恒定负荷时两个通道都收敛到相同日均值。短期负荷变化先反映在疲劳通道。
         Self {
-            fitness: self.fitness * (-1.0 / FITNESS_TAU_DAYS).exp() + trimp,
-            fatigue: self.fatigue * (-1.0 / FATIGUE_TAU_DAYS).exp() + trimp,
+            fitness: self.fitness * fitness_decay + trimp * (1.0 - fitness_decay),
+            fatigue: self.fatigue * fatigue_decay + trimp * (1.0 - fatigue_decay),
         }
     }
 }

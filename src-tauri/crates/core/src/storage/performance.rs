@@ -89,7 +89,7 @@ pub struct PerformanceSummary {
 #[serde(rename_all = "camelCase")]
 pub struct TrainingZones {
     pub power: Option<f64>,
-    /// `race`（成绩跑力）或 `current`（心率当前跑力兜底）。
+    /// `race`（含完赛成绩）、`training`（训练成绩）或 `current`（心率跑力）。
     pub source: String,
     pub zones: Vec<TrainingPaceZone>,
 }
@@ -105,30 +105,27 @@ struct WorkoutEffortSource {
 impl Database {
     /// 最近 180 天的成绩跑力与比赛预测。
     pub fn performance_summary(&self) -> Result<PerformanceSummary> {
-        let today = Local::now().date_naive();
+        self.performance_summary_ending(Local::now().date_naive())
+    }
+
+    /// 只使用截止日及之前的记录，也用于时序回测。
+    pub fn performance_summary_ending(&self, today: NaiveDate) -> Result<PerformanceSummary> {
         let current_start = today - Duration::days(PERFORMANCE_WINDOW_DAYS - 1);
         let previous_end = current_start - Duration::days(1);
         let previous_start = previous_end - Duration::days(PERFORMANCE_WINDOW_DAYS - 1);
-        let current = select_best_efforts(self.performance_efforts(
+        let current = select_best_efforts(self.efforts_between(
             current_start,
             today,
             &PERFORMANCE_EVIDENCE_DISTANCES_M,
         )?);
-        let previous = select_best_efforts(self.performance_efforts(
+        let previous = select_best_efforts(self.efforts_between(
             previous_start,
             previous_end,
             &PERFORMANCE_EVIDENCE_DISTANCES_M,
         )?);
         let power = composite_power(&current, today);
         let previous_power = composite_power(&previous, previous_end);
-        let exponent = riegel_evidence(&current).then(|| {
-            riegel_exponent(
-                &current
-                    .iter()
-                    .map(|effort| (effort.distance_m, effort.duration_seconds as f64))
-                    .collect::<Vec<_>>(),
-            )
-        });
+        let exponent = confirmed_riegel_exponent(&current);
         let predictions = build_predictions(power, &current, exponent, today);
         let confidence = overall_confidence(&current, today).to_string();
         Ok(PerformanceSummary {
@@ -153,8 +150,7 @@ impl Database {
         let today = Local::now().date_naive();
         let start = today - Duration::days(days - 1);
         let load_start = start - Duration::days(PERFORMANCE_WINDOW_DAYS - 1);
-        let efforts =
-            self.performance_efforts(load_start, today, &PERFORMANCE_EVIDENCE_DISTANCES_M)?;
+        let efforts = self.efforts_between(load_start, today, &PERFORMANCE_EVIDENCE_DISTANCES_M)?;
         let mut points = Vec::new();
         let mut day = start;
         while day <= today {
@@ -168,11 +164,15 @@ impl Database {
                 .cloned()
                 .collect();
             let best = select_best_efforts(current);
-            if let Some(value) = composite_power(&best, day) {
-                points.push(TrendPoint {
-                    date: day.to_string(),
-                    value: round1(value),
-                });
+            // 第一次出现有效成绩后，滚动跑力每天都保留一个点。只画比赛日会把
+            // 180 天的窗口压成几个孤点，既看不出保持期，也容易误导趋势。
+            if !best.is_empty() {
+                if let Some(value) = composite_power(&best, day) {
+                    points.push(TrendPoint {
+                        date: day.to_string(),
+                        value: round1(value),
+                    });
+                }
             }
             day += Duration::days(1);
         }
@@ -181,11 +181,26 @@ impl Database {
 
     /// 当前跑力换算的训练配速区间；优先用成绩跑力，没有时用心率当前跑力兜底。
     pub fn training_zones(&self) -> Result<TrainingZones> {
-        let performance = self.performance_summary()?;
-        if let Some(power) = performance.power {
+        self.training_zones_ending(Local::now().date_naive())
+    }
+
+    pub(super) fn training_zones_ending(&self, end: NaiveDate) -> Result<TrainingZones> {
+        let start = end - Duration::days(PERFORMANCE_WINDOW_DAYS - 1);
+        let efforts = select_best_efforts(self.efforts_between(
+            start,
+            end,
+            &PERFORMANCE_EVIDENCE_DISTANCES_M,
+        )?);
+        let performance_power = composite_power(&efforts, end);
+        if let Some(power) = performance_power {
             return Ok(TrainingZones {
                 power: Some(power),
-                source: "race".into(),
+                source: if efforts.iter().any(|effort| effort.method == "race") {
+                    "race"
+                } else {
+                    "training"
+                }
+                .into(),
                 zones: training_paces(power),
             });
         }
@@ -193,9 +208,9 @@ impl Database {
             .conn
             .query_row(
                 "SELECT current_power FROM daily_performance
-                 WHERE current_power IS NOT NULL
+                 WHERE date <= ?1 AND current_power IS NOT NULL
                  ORDER BY date DESC LIMIT 1",
-                [],
+                [end.to_string()],
                 |row| row.get(0),
             )
             .optional()?;
@@ -206,8 +221,20 @@ impl Database {
         })
     }
 
+    /// 库里全部可用成绩：训练分段、整次训练兜底和比赛结果，带日期。
+    ///
+    /// 供时序回测等外部分析取数：不设时间窗口，从最早一条到今天。
+    pub fn performance_efforts(&self) -> Result<Vec<PerformanceEffort>> {
+        let earliest = NaiveDate::from_yo_opt(1970, 1).expect("epoch date is valid");
+        self.efforts_between(
+            earliest,
+            Local::now().date_naive(),
+            &PERFORMANCE_EVIDENCE_DISTANCES_M,
+        )
+    }
+
     /// 窗口内所有可用成绩：训练分段、整次训练兜底和比赛结果。
-    fn performance_efforts(
+    pub(super) fn efforts_between(
         &self,
         start: NaiveDate,
         end: NaiveDate,
@@ -386,6 +413,7 @@ fn merge_efforts(mut efforts: Vec<PerformanceEffort>) -> Vec<PerformanceEffort> 
                     .partial_cmp(&right.distance_m)
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
+            .then_with(|| left.duration_seconds.cmp(&right.duration_seconds))
     });
     let mut merged: Vec<PerformanceEffort> = Vec::new();
     for effort in efforts {
@@ -400,7 +428,7 @@ fn merge_efforts(mut efforts: Vec<PerformanceEffort>) -> Vec<PerformanceEffort> 
 }
 
 /// 每个距离只留最快的一次，按距离从短到长排列。
-fn select_best_efforts(efforts: Vec<PerformanceEffort>) -> Vec<PerformanceEffort> {
+pub(super) fn select_best_efforts(efforts: Vec<PerformanceEffort>) -> Vec<PerformanceEffort> {
     let mut best: Vec<PerformanceEffort> = Vec::new();
     for effort in efforts {
         if let Some(existing) = best
@@ -451,13 +479,13 @@ fn make_effort(
 ///
 /// 每个距离最好的一次成绩拿到一个权重：越近越高，5K–10K 最可靠，3K 和全马
 /// 适当降权。取中位数而不是平均，一两次异常快/慢不会改变整体水平。
-fn composite_power(efforts: &[PerformanceEffort], reference: NaiveDate) -> Option<f64> {
+pub(super) fn composite_power(efforts: &[PerformanceEffort], reference: NaiveDate) -> Option<f64> {
     let mut weighted: Vec<(f64, f64)> = Vec::new();
     for effort in efforts {
         let Some(days) = days_ago(&effort.date, reference) else {
             continue;
         };
-        let recency = (-days as f64 / POWER_HALF_LIFE_DAYS).exp();
+        let recency = (-days as f64 / POWER_HALF_LIFE_DAYS).exp2();
         let reliability = match effort.distance_m {
             distance if distance < PERFORMANCE_DISTANCE_5K_M => 0.5,
             distance if distance < PERFORMANCE_DISTANCE_10K_M => 0.9,
@@ -508,61 +536,85 @@ fn build_predictions(
             (effort.method == "race" && days <= PERFORMANCE_WINDOW_DAYS)
                 || (effort.method != "race" && days <= 90)
         });
-        let (seconds, source, confidence) = if let Some(effort) = use_target {
-            let days = target_days.unwrap_or(i64::MAX);
-            let confidence = if effort.method == "race" {
-                if days <= 90 {
-                    "high"
-                } else {
+        let (seconds, source, confidence, model_spread, extrapolation) =
+            if let Some(effort) = use_target {
+                let days = target_days.unwrap_or(i64::MAX);
+                let confidence = if effort.method == "race" {
+                    if days <= 90 {
+                        "high"
+                    } else {
+                        "medium"
+                    }
+                } else if days <= 45 {
                     "medium"
-                }
-            } else if days <= 45 {
-                "high"
-            } else {
-                "medium"
-            };
-            (
-                effort.duration_seconds as f64,
-                if effort.method == "race" {
-                    "race"
                 } else {
-                    "recent"
-                },
-                confidence,
-            )
-        } else {
-            let daniels = power.and_then(|power| predict_time(target, power));
-            // 半马、全马最容易因为只拿 5K/10K 成绩外推而偏快，用 Riegel
-            // 从最接近的长距离成绩再算一遍，取较慢的那个。
-            let riegel = if target >= 21_000.0 {
-                efforts
-                    .iter()
-                    .filter(|effort| effort.distance_m <= target * 1.02)
-                    .max_by(|left, right| {
-                        left.distance_m
-                            .partial_cmp(&right.distance_m)
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    })
-                    .and_then(|anchor| {
-                        riegel_time(
-                            anchor.distance_m,
-                            anchor.duration_seconds as f64,
-                            target,
-                            exponent,
-                        )
-                    })
+                    "low"
+                };
+                (
+                    effort.duration_seconds as f64,
+                    if effort.method == "race" {
+                        "race"
+                    } else {
+                        "recent"
+                    },
+                    confidence,
+                    0.0,
+                    0.0,
+                )
             } else {
-                None
+                let daniels = power.and_then(|power| predict_time(target, power));
+                // 半马、全马最容易因为只拿 5K/10K 成绩外推而偏快，用 Riegel
+                // 从最接近的长距离成绩再算一遍，取较慢的那个。
+                let riegel = if target >= 21_000.0 {
+                    efforts
+                        .iter()
+                        .filter(|effort| effort.distance_m <= target * 1.02)
+                        .max_by(|left, right| {
+                            left.distance_m
+                                .partial_cmp(&right.distance_m)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                        .and_then(|anchor| {
+                            riegel_time(
+                                anchor.distance_m,
+                                anchor.duration_seconds as f64,
+                                target,
+                                exponent,
+                            )
+                        })
+                } else {
+                    None
+                };
+                let seconds = match (daniels, riegel) {
+                    (Some(daniels), Some(riegel)) => daniels.max(riegel),
+                    (Some(daniels), None) => daniels,
+                    (None, Some(riegel)) => riegel,
+                    (None, None) => continue,
+                };
+                let spread = match (daniels, riegel) {
+                    (Some(daniels), Some(riegel)) if seconds > 0.0 => {
+                        ((daniels - riegel).abs() / seconds).min(0.25)
+                    }
+                    _ => 0.0,
+                };
+                let longest = efforts
+                    .iter()
+                    .map(|effort| effort.distance_m)
+                    .fold(0.0_f64, f64::max);
+                let extrapolation = if longest > 0.0 && target / longest >= 1.5 {
+                    0.02
+                } else {
+                    0.0
+                };
+                (
+                    seconds,
+                    "model",
+                    model_confidence(target, efforts, today),
+                    spread,
+                    extrapolation,
+                )
             };
-            let seconds = match (daniels, riegel) {
-                (Some(daniels), Some(riegel)) => daniels.max(riegel),
-                (Some(daniels), None) => daniels,
-                (None, Some(riegel)) => riegel,
-                (None, None) => continue,
-            };
-            (seconds, "model", model_confidence(target, efforts, today))
-        };
-        let band = prediction_band(confidence, source);
+        let band = prediction_band(confidence, source, model_spread, extrapolation);
         let low_seconds = (seconds * (1.0 - band)).round() as i64;
         let high_seconds = (seconds * (1.0 + band)).round() as i64;
         predictions.push(PerformancePrediction {
@@ -585,13 +637,27 @@ fn find_distance(efforts: &[PerformanceEffort], distance_m: f64) -> Option<Perfo
         .cloned()
 }
 
-fn riegel_evidence(efforts: &[PerformanceEffort]) -> bool {
-    let mut distances: Vec<f64> = efforts.iter().map(|effort| effort.distance_m).collect();
-    distances.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
-    distances
-        .last()
-        .zip(distances.first())
-        .is_some_and(|(long, short)| *short > 0.0 && *long / *short >= 1.2)
+fn confirmed_riegel_exponent(efforts: &[PerformanceEffort]) -> Option<f64> {
+    let races: Vec<_> = efforts
+        .iter()
+        .filter(|effort| effort.method == "race")
+        .collect();
+    // 同一节课的短分段和整次成绩共用运动员状态，也没有两次独立的赛跑努力。
+    let independent_distances = races.iter().enumerate().any(|(index, first)| {
+        races[index + 1..].iter().any(|second| {
+            first.date != second.date
+                && first.distance_m.max(second.distance_m)
+                    >= first.distance_m.min(second.distance_m) * 1.2
+        })
+    });
+    independent_distances.then(|| {
+        riegel_exponent(
+            &races
+                .iter()
+                .map(|effort| (effort.distance_m, effort.duration_seconds as f64))
+                .collect::<Vec<_>>(),
+        )
+    })
 }
 
 fn overall_confidence(efforts: &[PerformanceEffort], today: NaiveDate) -> &'static str {
@@ -607,12 +673,7 @@ fn overall_confidence(efforts: &[PerformanceEffort], today: NaiveDate) -> &'stat
     let recent_race = efforts.iter().any(|effort| {
         effort.method == "race" && days_ago(&effort.date, today).is_some_and(|days| days <= 120)
     });
-    let distinct_dates = efforts
-        .iter()
-        .map(|effort| effort.date.as_str())
-        .collect::<BTreeSet<_>>()
-        .len();
-    if (recent_race && has_long) || (newest <= 45 && has_long && distinct_dates >= 2) {
+    if recent_race && has_long {
         "high"
     } else if newest <= 120 {
         "medium"
@@ -638,24 +699,33 @@ fn model_confidence(target: f64, efforts: &[PerformanceEffort], today: NaiveDate
         .map(|effort| effort.date.as_str())
         .collect::<BTreeSet<_>>()
         .len();
-    if newest <= 45 && has_long_enough && distinct_dates >= 2 {
+    let race_dates = efforts
+        .iter()
+        .filter(|effort| effort.method == "race")
+        .map(|effort| effort.date.as_str())
+        .collect::<BTreeSet<_>>()
+        .len();
+    if newest <= 45 && has_long_enough && race_dates >= 2 {
         "high"
-    } else if newest <= 120 {
+    } else if newest <= 120 && (target < 21_000.0 || has_long_enough || distinct_dates >= 2) {
         "medium"
     } else {
         "low"
     }
 }
 
-fn prediction_band(confidence: &str, source: &str) -> f64 {
+fn prediction_band(confidence: &str, source: &str, model_spread: f64, extrapolation: f64) -> f64 {
     if source == "race" {
         return 0.01;
     }
-    match confidence {
+    let base = match confidence {
         "high" => 0.015,
         "medium" => 0.03,
         _ => 0.05,
-    }
+    };
+    // 两个模型分歧越大、 extrapolation 越远，区间越宽；但保留上限，避免
+    // 「预测」变成没有信息量的大范围。同距离近期成绩不经过这里。
+    (base + model_spread.max(0.0) * 0.5 + extrapolation.max(0.0)).min(0.12)
 }
 
 fn days_ago(date: &str, reference: NaiveDate) -> Option<i64> {
@@ -666,4 +736,225 @@ fn days_ago(date: &str, reference: NaiveDate) -> Option<i64> {
 
 fn round1(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
+}
+
+/// 一个距离的回测汇总。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestRow {
+    pub distance_m: f64,
+    /// 参与汇总的预测-实际对数。
+    pub samples: i64,
+    /// 平均绝对误差（百分比）。
+    pub mean_absolute_error_pct: f64,
+    /// 平均带符号误差（百分比）：正表示预测比实际慢。
+    pub mean_signed_error_pct: f64,
+    /// 误差落在 ±3% 内的比例（百分比）。
+    pub within_3_pct: f64,
+    /// 误差落在 ±5% 内的比例（百分比）。
+    pub within_5_pct: f64,
+}
+
+/// 成绩预测的走前验证（walk-forward）报告。没有任何可用证据时为空。
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BacktestReport {
+    pub rows: Vec<BacktestRow>,
+}
+
+/// 对成绩预测做严格的走前验证。
+///
+/// 对每条成绩：只用它日期**之前**、且落在其前 180 天窗口内的证据构建预测，
+/// 再与实际成绩比较，误差 = (预测 − 实际) / 实际。任何一步都看不到「未来」，
+/// 之后新加的成绩不会改变更早的预测行。证据撑不起某个距离时该距离不出现。
+pub fn backtest(efforts: &[PerformanceEffort]) -> BacktestReport {
+    let mut dated: Vec<(NaiveDate, &PerformanceEffort)> = efforts
+        .iter()
+        .filter_map(|effort| {
+            NaiveDate::parse_from_str(&effort.date, "%Y-%m-%d")
+                .ok()
+                .map(|date| (date, effort))
+        })
+        .collect();
+    dated.sort_by_key(|left| left.0);
+
+    let mut rows = Vec::new();
+    for target in PERFORMANCE_EVIDENCE_DISTANCES_M {
+        let mut errors: Vec<f64> = Vec::new();
+        for (date, effort) in &dated {
+            if (effort.distance_m - target).abs() > target * 0.01 || effort.duration_seconds <= 0 {
+                continue;
+            }
+            let Some(predicted) = predicted_seconds_for(*date, target, &dated) else {
+                continue;
+            };
+            errors.push(
+                (predicted - effort.duration_seconds) as f64 / effort.duration_seconds as f64,
+            );
+        }
+        if !errors.is_empty() {
+            rows.push(summarize_backtest_errors(target, &errors));
+        }
+    }
+    BacktestReport { rows }
+}
+
+/// 只用 `at` 之前的证据预测 `target` 距离的成绩（秒）。
+///
+/// 四个比赛距离走 [`build_predictions`]（含同距离近期成绩与 Riegel 保守化）；
+/// 3K / 15K 没有现成的预测行，用同一套综合跑力走 Daniels 模型。
+fn predicted_seconds_for(
+    at: NaiveDate,
+    target: f64,
+    dated: &[(NaiveDate, &PerformanceEffort)],
+) -> Option<i64> {
+    let window_start = at - Duration::days(PERFORMANCE_WINDOW_DAYS - 1);
+    let prior: Vec<PerformanceEffort> = dated
+        .iter()
+        .filter(|(date, _)| *date < at && *date >= window_start)
+        .map(|(_, effort)| (*effort).clone())
+        .collect();
+    if prior.is_empty() {
+        return None;
+    }
+    let best = select_best_efforts(prior);
+    if RACE_DISTANCES_M
+        .iter()
+        .any(|distance| (distance - target).abs() < 1.0)
+    {
+        let power = composite_power(&best, at);
+        let exponent = confirmed_riegel_exponent(&best);
+        build_predictions(power, &best, exponent, at)
+            .into_iter()
+            .find(|prediction| (prediction.distance_m - target).abs() < 1.0)
+            .map(|prediction| prediction.time_seconds)
+    } else {
+        let power = composite_power(&best, at)?;
+        predict_time(target, power).map(|seconds| seconds.round() as i64)
+    }
+}
+
+fn summarize_backtest_errors(distance_m: f64, errors: &[f64]) -> BacktestRow {
+    let count = errors.len() as f64;
+    let mean_absolute = errors.iter().map(|error| error.abs()).sum::<f64>() / count;
+    let mean_signed = errors.iter().sum::<f64>() / count;
+    let within = |tolerance: f64| {
+        errors
+            .iter()
+            .filter(|error| error.abs() <= tolerance)
+            .count() as f64
+            / count
+            * 100.0
+    };
+    BacktestRow {
+        distance_m,
+        samples: errors.len() as i64,
+        mean_absolute_error_pct: round1(mean_absolute * 100.0),
+        mean_signed_error_pct: round1(mean_signed * 100.0),
+        within_3_pct: round1(within(0.03)),
+        within_5_pct: round1(within(0.05)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prediction_band_widens_with_model_disagreement_and_extrapolation() {
+        assert!(
+            prediction_band("high", "model", 0.0, 0.0) < prediction_band("high", "model", 0.1, 0.0)
+        );
+        assert!(
+            prediction_band("high", "model", 0.0, 0.0)
+                < prediction_band("high", "model", 0.0, 0.02)
+        );
+        assert_eq!(prediction_band("high", "race", 0.2, 0.02), 0.01);
+        assert!(prediction_band("low", "model", 0.25, 0.02) <= 0.12);
+    }
+
+    /// 合成成绩：数值都是虚构的，距离与时间彼此等效（同一 VDOT）。
+    fn effort(
+        distance_m: f64,
+        duration_seconds: i64,
+        date: &str,
+        method: &str,
+    ) -> PerformanceEffort {
+        PerformanceEffort {
+            distance_m,
+            duration_seconds,
+            workout_id: format!("w-{date}-{distance_m}"),
+            date: date.into(),
+            power: vdot(distance_m, duration_seconds as f64).unwrap_or(50.0),
+            method: method.into(),
+            name: None,
+        }
+    }
+
+    fn row_for(report: &BacktestReport, distance_m: f64) -> &BacktestRow {
+        report
+            .rows
+            .iter()
+            .find(|row| (row.distance_m - distance_m).abs() < 1.0)
+            .expect("distance row")
+    }
+
+    #[test]
+    fn backtest_predicts_a_constant_athlete_within_tolerance() {
+        // 同一水平的 5K 20:00 和 10K 41:30（合成数值）。
+        let efforts = [
+            effort(5_000.0, 1_200, "2026-01-01", "race"),
+            effort(10_000.0, 2_490, "2026-02-01", "race"),
+        ];
+        let report = backtest(&efforts);
+        // 5K 在它自己的日期之前没有可用证据，跳过；10K 用 1 月的 5K 预测。
+        assert_eq!(report.rows.len(), 1);
+        let ten_k = row_for(&report, 10_000.0);
+        assert_eq!(ten_k.samples, 1);
+        assert!(
+            ten_k.mean_absolute_error_pct < 2.0,
+            "constant athlete should be predicted tightly: {ten_k:?}"
+        );
+        assert!(ten_k.mean_signed_error_pct.abs() < 2.0);
+        assert_eq!(ten_k.within_3_pct, 100.0);
+    }
+
+    #[test]
+    fn backtest_flags_slow_predictions_for_an_improving_athlete() {
+        let efforts = [
+            effort(10_000.0, 3_000, "2026-01-01", "race"),
+            effort(10_000.0, 2_700, "2026-02-15", "race"),
+        ];
+        let report = backtest(&efforts);
+        let ten_k = row_for(&report, 10_000.0);
+        assert_eq!(ten_k.samples, 1);
+        // 在变快的运动员身上，用旧成绩外推会预测偏慢：带符号误差为正。
+        assert!(
+            ten_k.mean_signed_error_pct > 5.0,
+            "improving athlete should show slow predictions: {ten_k:?}"
+        );
+    }
+
+    #[test]
+    fn backtest_never_looks_ahead() {
+        let early = [
+            effort(5_000.0, 1_200, "2026-01-01", "race"),
+            effort(10_000.0, 2_490, "2026-02-01", "race"),
+        ];
+        let mut with_later = early.to_vec();
+        // 3 月一场明显更快的 8K：如果回测偷看了未来，2 月的 10K 预测就会变。
+        // 8K 不属于任何被回测的距离，所以报告应当一字不差。
+        with_later.push(effort(8_000.0, 1_800, "2026-03-01", "race"));
+        assert_eq!(backtest(&early), backtest(&with_later));
+    }
+
+    #[test]
+    fn backtest_on_empty_or_unusable_input_is_an_empty_report() {
+        assert!(backtest(&[]).rows.is_empty());
+        let single = [effort(5_000.0, 1_200, "2026-01-01", "race")];
+        assert!(
+            backtest(&single).rows.is_empty(),
+            "no prior state to predict from"
+        );
+    }
 }
