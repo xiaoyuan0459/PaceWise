@@ -11,6 +11,8 @@
 
 GitHub Actions 在标签上自动执行 CI，并行构建 Android APK 和 Windows x64 便携 ZIP。验证和两个构建全部通过后，工作流创建 Release 草稿、上传产物和 `SHA256SUMS`，再发布。构建失败后可重跑该标签的工作流。
 
+如果修复了工作流本身，在 Actions 里从 `main` 手动运行 **PaceWise release**，填写原版本标签。工作流会构建和验证该标签指向的源代码。
+
 ## 安装包
 
 | 包 | 内容 |

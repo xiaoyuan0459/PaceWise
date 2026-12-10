@@ -3,35 +3,56 @@ name: PaceWise release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to rebuild
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: pacewise-release-${{ github.ref }}
+  group: pacewise-release-${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
   cancel-in-progress: false
 
 jobs:
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
 
       - name: Verify release tag
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run the release recovery workflow from main."
+            exit 1
+          fi
           version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' app/pubspec.yaml)
-          if [[ -z "$version" || "$GITHUB_REF_NAME" != "v$version" ]]; then
+          if [[ -z "$version" || "$RELEASE_TAG" != "v$version" ]]; then
             echo "::error::The release tag must match the version in app/pubspec.yaml."
             exit 1
           fi
           git merge-base --is-ancestor HEAD origin/main
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      commit: ${{ needs.version.outputs.commit }}
 
   android:
     name: Android signed APK
@@ -40,6 +61,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.commit }}
 
       - uses: actions/setup-java@v5
         with:
@@ -52,9 +75,14 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Set up Android and Rust targets
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Rust targets
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
           rustup toolchain install
           rustup target add aarch64-linux-android x86_64-linux-android
 
@@ -67,6 +95,7 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.PACEWISE_ANDROID_KEYSTORE_BASE64 }}
           PACEWISE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PACEWISE_ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: |
           if [[ -z "$KEYSTORE_BASE64" || -z "$PACEWISE_ANDROID_KEYSTORE_PASSWORD" ]]; then
             echo "::error::PaceWise Android signing secrets are missing."
@@ -86,7 +115,7 @@ jobs:
             END {exit !(arm && x86)}
           '
           mkdir -p "$RUNNER_TEMP/packages"
-          cp "$apk" "$RUNNER_TEMP/packages/PaceWise-$GITHUB_REF_NAME-android.apk"
+          cp "$apk" "$RUNNER_TEMP/packages/PaceWise-$RELEASE_TAG-android.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -101,6 +130,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.commit }}
 
       - uses: subosito/flutter-action@v2
         with:
@@ -124,8 +155,10 @@ jobs:
 
       - name: Package portable ZIP
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: |
-          ./scripts/release/package-flutter-windows.ps1 -Tag $env:GITHUB_REF_NAME -OutputDirectory (Join-Path $env:RUNNER_TEMP 'packages')
+          ./scripts/release/package-flutter-windows.ps1 -Tag $env:RELEASE_TAG -OutputDirectory (Join-Path $env:RUNNER_TEMP 'packages')
 
       - uses: actions/upload-artifact@v4
         with:
@@ -135,13 +168,15 @@ jobs:
 
   publish:
     name: Publish Release
-    needs: [verify, android, windows]
+    needs: [version, verify, android, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.version.outputs.commit }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -152,33 +187,34 @@ jobs:
       - name: Publish both packages and SHA-256 checksums
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: |
-          android="PaceWise-$GITHUB_REF_NAME-android.apk"
-          windows="PaceWise-$GITHUB_REF_NAME-windows-x64.zip"
+          android="PaceWise-$RELEASE_TAG-android.apk"
+          windows="PaceWise-$RELEASE_TAG-windows-x64.zip"
           (
             cd packages
             sha256sum "$android" "$windows" > SHA256SUMS
             sha256sum --check SHA256SUMS
           )
 
-          if status=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null); then
+          if status=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$status" != true ]]; then
-              gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/published-assets"
+              gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/published-assets"
               for name in "$android" "$windows" SHA256SUMS; do
                 grep -Fxq "$name" "$RUNNER_TEMP/published-assets"
               done
               exit 0
             fi
           else
-            notes="docs/releases/${GITHUB_REF_NAME#v}/zh.md"
+            notes="docs/releases/${RELEASE_TAG#v}/zh.md"
             args=(--generate-notes)
             if [[ -f "$notes" ]]; then
               args=(--notes-file "$notes")
             fi
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
-              --title "PaceWise $GITHUB_REF_NAME" "${args[@]}"
+            gh release create "$RELEASE_TAG" --verify-tag --draft \
+              --title "PaceWise $RELEASE_TAG" "${args[@]}"
           fi
 
-          gh release upload "$GITHUB_REF_NAME" --clobber \
+          gh release upload "$RELEASE_TAG" --clobber \
             "packages/$android" "packages/$windows" packages/SHA256SUMS
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          gh release edit "$RELEASE_TAG" --draft=false
