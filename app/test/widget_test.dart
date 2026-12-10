@@ -177,6 +177,9 @@ Widget wrapAnalytics(
         };
       }),
       performanceSummaryProvider.overrideWith((ref) async => fakePerformance()),
+      abilityProfileProvider.overrideWith(
+        (ref, days) async => fakeAbilityProfile(),
+      ),
       performancePowerTrendProvider.overrideWith(
         (ref, days) async =>
             performancePowerTrend ??
@@ -308,6 +311,7 @@ rust.PerformanceSummaryDto fakePerformance() {
   return rust.PerformanceSummaryDto(
     windowDays: 180,
     power: 52.3,
+    predictionPower: 52.3,
     previousPower: 50.1,
     best5K: fiveK,
     best10K: tenK,
@@ -321,7 +325,7 @@ rust.PerformanceSummaryDto fakePerformance() {
         paceSecPerKm: 258,
         lowSeconds: 1271,
         highSeconds: 1309,
-        source: 'recent',
+        source: 'power',
         confidence: 'high',
       ),
       rust.RacePredictionDto(
@@ -330,7 +334,7 @@ rust.PerformanceSummaryDto fakePerformance() {
         paceSecPerKm: 268,
         lowSeconds: 2640,
         highSeconds: 2720,
-        source: 'recent',
+        source: 'power',
         confidence: 'high',
       ),
       rust.RacePredictionDto(
@@ -352,6 +356,48 @@ rust.PerformanceSummaryDto fakePerformance() {
         confidence: 'low',
       ),
     ],
+  );
+}
+
+rust.RunningAbilityProfileDto fakeAbilityProfile() {
+  return const rust.RunningAbilityProfileDto(
+    baselinePower: 52.3,
+    dimensions: [
+      rust.AbilityDimensionDto(
+        key: 'endurance',
+        score: 76,
+        balanceDelta: 3.9,
+        normalized: 0.76,
+      ),
+      rust.AbilityDimensionDto(
+        key: 'speed',
+        score: 79,
+        balanceDelta: 6.9,
+        normalized: 0.79,
+      ),
+      rust.AbilityDimensionDto(
+        key: 'threshold',
+        score: 73,
+        balanceDelta: 0.9,
+        normalized: 0.73,
+      ),
+      rust.AbilityDimensionDto(
+        key: 'stability',
+        score: 82,
+        balanceDelta: 9.9,
+        normalized: 0.82,
+      ),
+      rust.AbilityDimensionDto(
+        key: 'economy',
+        score: 69,
+        balanceDelta: -3.1,
+        normalized: 0.69,
+      ),
+    ],
+    profileType: 'speed',
+    strongestDimension: 'stability',
+    limitingDimension: 'economy',
+    coveredDimensions: 5,
   );
 }
 
@@ -698,12 +744,18 @@ void main() {
 
     expect(find.text('Training stats'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
-    expect(find.text('Period summary'), findsOneWidget);
-    expect(find.text('3 runs in total'), findsOneWidget);
-
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
     expect(find.text('Month'), findsOneWidget);
+    await tester.tap(find.text('Week'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Period summary'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Period summary'), findsOneWidget);
+    expect(find.text('3 runs in total'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -723,7 +775,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Power change'), findsOneWidget);
-    expect(find.text('Power level'), findsOneWidget);
+    expect(find.text('Advanced'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Training trend'),
       400,
@@ -731,11 +783,11 @@ void main() {
     );
     expect(find.text('Training trend'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Running technique'),
+      find.text('Cadence · Stride'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Running technique'), findsOneWidget);
+    expect(find.text('Cadence · Stride'), findsOneWidget);
     expect(find.text('Cadence'), findsOneWidget);
     expect(find.text('176.4'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -947,12 +999,13 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Six-month power analysis'), findsOneWidget);
-    await tester.tap(
-      find.descendant(
-        of: find.byType(SegmentedButton<bool>),
-        matching: find.text('List'),
-      ),
+    final listButton = find.descendant(
+      of: find.byType(SegmentedButton<bool>),
+      matching: find.text('List'),
     );
+    await tester.ensureVisible(listButton);
+    await tester.pumpAndSettle();
+    await tester.tap(listButton);
     await tester.pumpAndSettle();
     expect(find.text('Monthly average'), findsOneWidget);
     expect(find.text('December 2026'), findsOneWidget);
@@ -963,8 +1016,15 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Personal records'), findsOneWidget);
-    expect(find.text('1.6K'), findsOneWidget);
-    expect(find.text('5K'), findsOneWidget);
+    final records = find.byType(PersonalRecordsPanel);
+    expect(
+      find.descendant(of: records, matching: find.text('1.6K')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: records, matching: find.text('5K')),
+      findsOneWidget,
+    );
     expect(find.textContaining('2nd 22:00'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1000,11 +1060,21 @@ void main() {
     await tester.pumpWidget(wrapAnalytics(const ComparePage()));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
+      find.text('5D running profile'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('5D running profile'), findsOneWidget);
+    expect(find.text('Endurance'), findsOneWidget);
+    expect(find.textContaining('Focus area:'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
       find.text('Race predictions'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
 
+    expect(find.text('Prediction power 52.3'), findsOneWidget);
     expect(find.text('HR-based power'), findsOneWidget);
     expect(find.text('Result-based power'), findsOneWidget);
     expect(find.text('Result-based power trend'), findsOneWidget);
@@ -1012,7 +1082,7 @@ void main() {
     expect(find.text('Predicted time'), findsOneWidget);
     expect(find.text('Confidence'), findsOneWidget);
     expect(find.text('21:30'), findsWidgets);
-    expect(find.text('Recent effort'), findsWidgets);
+    expect(find.text('Power kinetics'), findsWidgets);
     expect(find.text('Model'), findsWidgets);
     await tester.scrollUntilVisible(
       find.text('Advanced race predictions'),
@@ -1020,9 +1090,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Advanced race predictions'), findsOneWidget);
-    expect(find.text('Unavailable'), findsOneWidget);
+    final openPrediction = find.text('Compare a goal time');
+    await tester.ensureVisible(openPrediction);
+    await tester.tap(openPrediction);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '20:00');
+    await tester.pumpAndSettle();
     expect(
-      find.textContaining('Requires out-of-sample validation'),
+      find.text('Your target is faster than the predicted range'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -1050,6 +1125,7 @@ void main() {
 
     expect(find.text('Settings'), findsWidgets);
     expect(find.text('Account'), findsOneWidget);
+    expect(find.text('AI settings'), findsOneWidget);
     expect(find.text('Not connected'), findsWidgets);
     expect(find.text('Sync now'), findsOneWidget);
     await tester.scrollUntilVisible(
@@ -1107,10 +1183,24 @@ void main() {
     await tester.pumpWidget(wrapAnalytics(const OverviewPage()));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.text('Recent training'), findsOneWidget);
+    expect(find.text('Run'), findsOneWidget);
+    expect(find.text('8.4 km'), findsOneWidget);
+    expect(find.text('No training data yet'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Training state'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Training state'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('48.0'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('48.0'), findsWidgets);
     expect(find.text('128.4'), findsWidgets);
     expect(find.text('5:12'), findsWidgets);
-    expect(find.text('Training state'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Personal records'),
       300,
@@ -1123,19 +1213,16 @@ void main() {
     expect(find.text('10K'), findsOneWidget);
     expect(find.text('Half marathon'), findsOneWidget);
     expect(find.text('Marathon'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Recent training'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Recent training'), findsOneWidget);
-    expect(find.text('Run'), findsOneWidget);
-    expect(find.text('8.4 km'), findsOneWidget);
-    expect(find.text('No training data yet'), findsNothing);
 
+    await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(wrapAnalytics(const ComparePage()));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(
+      find.text('48.0').first,
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('48.0'), findsWidgets);
     expect(find.text('128.4'), findsWidgets);
     expect(find.text('640'), findsWidgets);
@@ -1192,19 +1279,13 @@ void main() {
     expect(find.text('51.2'), findsOneWidget);
     expect(find.text('112 cm'), findsOneWidget);
     expect(find.textContaining('Confidence High'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Include in power calculation'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Include in power calculation'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Show map'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
     expect(find.text('Show map'), findsOneWidget);
     expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+    await tester.tap(find.text('More metrics'));
+    await tester.pumpAndSettle();
+    expect(find.text('Less metrics'), findsOneWidget);
+    expect(find.text('520 kcal'), findsOneWidget);
+    expect(find.text('245 ms'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Km 1'),
       250,
@@ -1212,6 +1293,7 @@ void main() {
     );
     expect(find.text('Km 1'), findsOneWidget);
     expect(find.text('Km 2'), findsOneWidget);
+    expect(find.text('Total'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Heart rate zones'),
       250,
@@ -1219,6 +1301,12 @@ void main() {
     );
     expect(find.text('Heart rate zones'), findsOneWidget);
     expect(find.text('Z1'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Include in power calculation'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Include in power calculation'), findsOneWidget);
   });
 
   testWidgets('race cards and review fit a phone screen', (tester) async {
@@ -1265,6 +1353,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
 
+    await tester.ensureVisible(find.text('Review'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Review'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -1357,5 +1447,48 @@ void main() {
     expect(find.text('Enable AI'), findsOneWidget);
     expect(find.text('Test connection'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('loadStateForDisplay falls back to latest point with non-null form', () {
+    final points = [
+      const rust.LoadStatePointDto(
+        date: '2026-10-01',
+        fitness: 40,
+        fatigue: 38,
+        form: 2.0,
+      ),
+      const rust.LoadStatePointDto(
+        date: '2026-10-02',
+        fitness: 39,
+        fatigue: 34,
+        form: 5.0,
+      ),
+      const rust.LoadStatePointDto(
+        date: '2026-10-03',
+        fitness: 38,
+        fatigue: 31,
+        form: null,
+      ),
+      const rust.LoadStatePointDto(
+        date: '2026-10-04',
+        fitness: 37,
+        fatigue: 28,
+        form: null,
+      ),
+    ];
+    final displayed = loadStateForDisplay(points);
+    expect(displayed?.date, '2026-10-02');
+    expect(displayed?.form, 5.0);
+
+    final allNull = [
+      const rust.LoadStatePointDto(
+        date: '2026-10-04',
+        fitness: 37,
+        fatigue: 28,
+        form: null,
+      ),
+    ];
+    expect(loadStateForDisplay(allNull)?.date, '2026-10-04');
+    expect(loadStateForDisplay(const []), isNull);
   });
 }

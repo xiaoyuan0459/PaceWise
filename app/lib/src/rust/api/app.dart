@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `core`, `downsample_route`, `new`, `new`, `status`, `to_anyhow`, `workout_summary`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `core`, `dimension_opt`, `downsample_route`, `new`, `new`, `status`, `to_anyhow`, `workout_chart_series`, `workout_summary`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 AppInfo open({required String dataDir}) =>
     RustLib.instance.api.crateApiAppOpen(dataDir: dataDir);
@@ -161,6 +161,10 @@ void setWorkoutPerformanceIncluded({
 PerformanceSummaryDto performanceSummary() =>
     RustLib.instance.api.crateApiAppPerformanceSummary();
 
+/// 跑步五维能力分析。
+RunningAbilityProfileDto abilityProfile({required PlatformInt64 windowDays}) =>
+    RustLib.instance.api.crateApiAppAbilityProfile(windowDays: windowDays);
+
 /// 逐日成绩跑力趋势。
 List<TrendPointDto> performancePowerTrend({
   required PlatformInt64 windowDays,
@@ -186,6 +190,16 @@ PeriodStatsDto periodStats({
   required PlatformInt64 offset,
 }) =>
     RustLib.instance.api.crateApiAppPeriodStats(period: period, offset: offset);
+
+Future<PeriodStatsDto> sportPeriodStats({
+  required String period,
+  required PlatformInt64 offset,
+  required String sport,
+}) => RustLib.instance.api.crateApiAppSportPeriodStats(
+  period: period,
+  offset: offset,
+  sport: sport,
+);
 
 /// 训练记录按月汇总，列表页的月份标题用。
 List<WorkoutMonthSummaryDto> workoutMonths() =>
@@ -251,6 +265,37 @@ Future<String> planPublishJson({
 /// 清空今天起 ZeppBridge 推送的全部课表；联网，必须由 FRB 放到后台 worker。
 Future<String> planClearJson({required bool confirmClear}) =>
     RustLib.instance.api.crateApiAppPlanClearJson(confirmClear: confirmClear);
+
+class AbilityDimensionDto {
+  final String key;
+  final double? score;
+  final double? balanceDelta;
+  final double? normalized;
+
+  const AbilityDimensionDto({
+    required this.key,
+    this.score,
+    this.balanceDelta,
+    this.normalized,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      score.hashCode ^
+      balanceDelta.hashCode ^
+      normalized.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AbilityDimensionDto &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          score == other.score &&
+          balanceDelta == other.balanceDelta &&
+          normalized == other.normalized;
+}
 
 class AdvancedStatusDto {
   final bool configured;
@@ -616,6 +661,7 @@ class PerformanceEffortDto {
 class PerformanceSummaryDto {
   final PlatformInt64 windowDays;
   final double? power;
+  final double? predictionPower;
   final double? previousPower;
   final PerformanceEffortDto? best5K;
   final PerformanceEffortDto? best10K;
@@ -631,6 +677,7 @@ class PerformanceSummaryDto {
   const PerformanceSummaryDto({
     required this.windowDays,
     this.power,
+    this.predictionPower,
     this.previousPower,
     this.best5K,
     this.best10K,
@@ -644,6 +691,7 @@ class PerformanceSummaryDto {
   int get hashCode =>
       windowDays.hashCode ^
       power.hashCode ^
+      predictionPower.hashCode ^
       previousPower.hashCode ^
       best5K.hashCode ^
       best10K.hashCode ^
@@ -659,6 +707,7 @@ class PerformanceSummaryDto {
           runtimeType == other.runtimeType &&
           windowDays == other.windowDays &&
           power == other.power &&
+          predictionPower == other.predictionPower &&
           previousPower == other.previousPower &&
           best5K == other.best5K &&
           best10K == other.best10K &&
@@ -971,6 +1020,45 @@ class RoutePointDto {
           longitude == other.longitude &&
           altitudeM == other.altitudeM &&
           segmentStart == other.segmentStart;
+}
+
+class RunningAbilityProfileDto {
+  final double? baselinePower;
+  final List<AbilityDimensionDto> dimensions;
+  final String profileType;
+  final String? strongestDimension;
+  final String? limitingDimension;
+  final int coveredDimensions;
+
+  const RunningAbilityProfileDto({
+    this.baselinePower,
+    required this.dimensions,
+    required this.profileType,
+    this.strongestDimension,
+    this.limitingDimension,
+    required this.coveredDimensions,
+  });
+
+  @override
+  int get hashCode =>
+      baselinePower.hashCode ^
+      dimensions.hashCode ^
+      profileType.hashCode ^
+      strongestDimension.hashCode ^
+      limitingDimension.hashCode ^
+      coveredDimensions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RunningAbilityProfileDto &&
+          runtimeType == other.runtimeType &&
+          baselinePower == other.baselinePower &&
+          dimensions == other.dimensions &&
+          profileType == other.profileType &&
+          strongestDimension == other.strongestDimension &&
+          limitingDimension == other.limitingDimension &&
+          coveredDimensions == other.coveredDimensions;
 }
 
 class SleepSummaryDayDto {
@@ -1401,7 +1489,43 @@ class WeeklyTrainingDataDto {
           runningReviewJson == other.runningReviewJson;
 }
 
-/// 训练详情页用的扁平结构。逐点采样不跨桥：页面只需要汇总、分段和轨迹。
+class WorkoutChartPointDto {
+  final String timestamp;
+  final double value;
+
+  const WorkoutChartPointDto({required this.timestamp, required this.value});
+
+  @override
+  int get hashCode => timestamp.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkoutChartPointDto &&
+          runtimeType == other.runtimeType &&
+          timestamp == other.timestamp &&
+          value == other.value;
+}
+
+class WorkoutChartSeriesDto {
+  final String metric;
+  final List<WorkoutChartPointDto> points;
+
+  const WorkoutChartSeriesDto({required this.metric, required this.points});
+
+  @override
+  int get hashCode => metric.hashCode ^ points.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WorkoutChartSeriesDto &&
+          runtimeType == other.runtimeType &&
+          metric == other.metric &&
+          points == other.points;
+}
+
+/// 训练详情页只接收有上限的图表点、汇总、分段和轨迹。
 class WorkoutDetailDto {
   final String workoutId;
   final String workoutType;
@@ -1435,6 +1559,7 @@ class WorkoutDetailDto {
   final String powerConfidence;
   final List<HeartRateZoneDto> hrZones;
   final List<WorkoutSplitDto> splits;
+  final List<WorkoutChartSeriesDto>? chartSeries;
   final List<RoutePointDto> route;
 
   /// 是否参与成绩跑力、比赛预测和技术统计。
@@ -1467,6 +1592,7 @@ class WorkoutDetailDto {
     required this.powerConfidence,
     required this.hrZones,
     required this.splits,
+    this.chartSeries,
     required this.route,
     required this.performanceIncluded,
   });
@@ -1499,6 +1625,7 @@ class WorkoutDetailDto {
       powerConfidence.hashCode ^
       hrZones.hashCode ^
       splits.hashCode ^
+      chartSeries.hashCode ^
       route.hashCode ^
       performanceIncluded.hashCode;
 
@@ -1533,6 +1660,7 @@ class WorkoutDetailDto {
           powerConfidence == other.powerConfidence &&
           hrZones == other.hrZones &&
           splits == other.splits &&
+          chartSeries == other.chartSeries &&
           route == other.route &&
           performanceIncluded == other.performanceIncluded;
 }

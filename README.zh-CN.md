@@ -8,6 +8,13 @@ PaceWise 是 [ZeppBridge](https://github.com/lingcang728/ZeppBridge) 的 fork。
 
 > 本项目与 Zepp 官方无关，只用于你有权访问的账号和数据。Zepp 合作方资料、应用凭据和真实健康数据不会进入仓库。
 
+## 下载
+
+从 [GitHub Releases](https://github.com/xiaoyuan0459/PaceWise/releases/latest) 下载对应平台的包。每次正式发布附带 `SHA256SUMS`。
+
+- **Android 10+** 安装签名 APK，支持 ARM64 和 x86-64。
+- **Windows 10/11 x64** 完整解压 ZIP，再打开 `PaceWise/pacebridge.exe`。包内含本地 MCP 和运行库，网页授权使用系统的 WebView2 Runtime。
+
 ## 现在能做什么
 
 ### 数据接入
@@ -20,9 +27,10 @@ PaceWise 是 [ZeppBridge](https://github.com/lingcang728/ZeppBridge) 的 fork。
 ### 训练分析
 
 - 概览：当前跑力、跑量、平均配速、训练负荷、恢复状态与训练趋势。
-- 对比：30 / 90 / 180 天切换，五项指标与上一周期对比。
-- 成绩：成绩跑力、5K / 10K / 半马 / 全马预测、个人纪录、训练配速区间、步频与步幅。
-- 训练详情：分段配速 / 心率趋势、心率区间、跑姿、跑步功率稳定段、轨迹地图（用户确认后才加载）。
+- 体能与统计页支持按运动类型查看自然周期数据，也可查看周跑量、体能疲劳、睡眠和跑步强度分布。
+- 跑力页提供 30 / 90 / 180 天跑力趋势、个人纪录和训练配速区间。支持对照 5K / 10K / 半马 / 全马的目标用时、预测区间和历史赛果。
+- 训练详情展示离线轨迹、分段表、配速与心率区间，以及腕表有记录时的步频、步幅、海拔、跑步功率和跑姿图表。在线底图在用户点击后加载。
+- 技术页按配速区间汇总八项指标，可对照两次近期训练或两个周期。
 - 训练质量：按完成度、配速稳定、心率目标、负荷恢复和主观感受给出可解释评分与建议。
 
 ### 课表
@@ -52,8 +60,8 @@ PaceWise 是 [ZeppBridge](https://github.com/lingcang728/ZeppBridge) 的 fork。
 
 | 平台 | 状态 |
 |---|---|
-| Android 10+ | 可构建 debug APK；已在真机验证过基础页面与同步 |
-| Windows 10+ x64 | 代码已完成；构建需要开启 Windows 开发者模式（Flutter 插件需要符号链接） |
+| Android 10+ | Releases 提供签名 APK |
+| Windows 10/11 x64 | Releases 提供便携 ZIP |
 
 iOS、macOS、Linux 桌面不在当前范围。
 
@@ -114,6 +122,7 @@ cargo build -p zeppbridge-mcp --release
 ## 文档
 
 - [开发文档](docs/development/development.zh-CN.md)
+- [自动打包与发布](docs/releases/README.md)
 - [架构说明](docs/reference/architecture.zh-CN.md)
 - [CLI 与 MCP](docs/reference/cli-and-mcp.zh-CN.md)
 - [仓库规则](AGENTS.md)

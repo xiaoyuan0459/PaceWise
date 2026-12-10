@@ -4,6 +4,7 @@ import 'package:pacebridge/app/hub_return.dart';
 import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/plan.dart';
+import 'package:pacebridge/features/ai/ai_chat_view.dart';
 import 'package:pacebridge/features/ai/ai_overview_panel.dart';
 import 'package:pacebridge/features/ai/ai_settings_sheet.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
@@ -162,16 +163,23 @@ class _AiPageState extends ConsumerState<AiPage> {
           ],
           if (settings != null && !settings.ready)
             _SetupBanner(onConfigure: () => _openSettings(settings)),
-          AiOverviewPanel(autoAnalyzeWeek: widget.analyzeWeek),
+          AiOverviewPanel(
+            autoAnalyzeWeek: widget.analyzeWeek,
+            maxHeight: chat.messages.isNotEmpty
+                ? 136
+                : MediaQuery.sizeOf(context).height < 720
+                ? 188
+                : 240,
+          ),
           Expanded(
-            child: _ChatList(
+            child: AiChatList(
               chat: chat,
               scrollController: _scroll,
               onSample: _send,
               onImport: _importPlan,
             ),
           ),
-          _Composer(
+          AiComposer(
             controller: _input,
             settings: settings,
             sending: chat.sending,
@@ -209,9 +217,11 @@ class _ExpertBar extends StatelessWidget {
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ChoiceChip(
-                        avatar: Icon(_expertIcon(expert), size: 18),
                         label: Text(_expertLabel(l10n, expert)),
                         selected: selected,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.controlRadius,
+                        ),
                         onSelected: (_) => onChanged(expert),
                       ),
                     );
@@ -279,315 +289,43 @@ class _SetupBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final tones = AppTones.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Card(
-        color: AppTones.of(context).raised,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(
-            children: [
-              const Icon(Icons.key_outlined, size: 20),
-              const SizedBox(width: 12),
-              Expanded(child: Text(l10n.aiNotConfigured)),
-              TextButton(onPressed: onConfigure, child: Text(l10n.aiConfigure)),
-            ],
-          ),
-        ),
+      padding: EdgeInsets.symmetric(
+        horizontal: AppSpace.pageOf(context),
+        vertical: 4,
       ),
-    );
-  }
-}
-
-class _ChatList extends StatelessWidget {
-  const _ChatList({
-    required this.chat,
-    required this.scrollController,
-    required this.onSample,
-    required this.onImport,
-  });
-
-  final AiChatState chat;
-  final ScrollController scrollController;
-  final ValueChanged<String> onSample;
-  final ValueChanged<PlanDraftDocument> onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    if (chat.messages.isEmpty && !chat.sending) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        children: [
-          Text(
-            l10n.aiEmptyTitle,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            l10n.aiEmptyBody,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          for (final sample in [
-            l10n.aiSampleStatus,
-            l10n.aiSamplePlan,
-            l10n.aiSampleAnalyze,
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () => onSample(sample),
-                  style: const ButtonStyle(alignment: Alignment.centerLeft),
-                  child: Text(sample),
-                ),
-              ),
-            ),
-          const SizedBox(height: 12),
-          Text(
-            l10n.aiDisclaimer,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      );
-    }
-    final items = <Widget>[
-      if (chat.sending)
-        _AssistantBubble(
-          content: chat.streaming,
-          thinking: l10n.aiThinking,
-          onImport: onImport,
-          l10n: l10n,
-        ),
-      for (final message in chat.messages.reversed)
-        if (message.fromUser)
-          _UserBubble(text: message.content)
-        else
-          _AssistantBubble(
-            content: message.content,
-            failed: message.failed,
-            plan: message.plan,
-            onImport: onImport,
-            l10n: l10n,
-          ),
-    ];
-    return ListView.builder(
-      controller: scrollController,
-      reverse: true,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      itemCount: items.length,
-      itemBuilder: (context, index) => items[index],
-    );
-  }
-}
-
-class _UserBubble extends StatelessWidget {
-  const _UserBubble({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tones = AppTones.of(context);
-    return Align(
-      alignment: Alignment.centerRight,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        constraints: const BoxConstraints(maxWidth: 360),
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
         decoration: BoxDecoration(
-          color: tones.raised,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: SelectableText(text),
-      ),
-    );
-  }
-}
-
-class _AssistantBubble extends StatelessWidget {
-  const _AssistantBubble({
-    required this.content,
-    required this.onImport,
-    required this.l10n,
-    this.thinking,
-    this.plan,
-    this.failed = false,
-  });
-
-  final String content;
-  final String? thinking;
-  final PlanDraftDocument? plan;
-  final bool failed;
-  final ValueChanged<PlanDraftDocument> onImport;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tones = AppTones.of(context);
-    final text = content.trim();
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        constraints: const BoxConstraints(maxWidth: 360),
-        decoration: BoxDecoration(
-          color: failed
-              ? Color.alphaBlend(
-                  tones.negative.withValues(alpha: .1),
-                  tones.card,
-                )
-              : tones.card,
-          border: Border.all(
-            color: failed
-                ? tones.negative.withValues(alpha: .4)
-                : tones.hairline,
+          color: Color.alphaBlend(
+            tones.accent.withValues(alpha: tones.isDark ? .14 : .08),
+            tones.card,
           ),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          border: Border.all(color: tones.accent.withValues(alpha: .28)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (text.isEmpty)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(thinking ?? ''),
-                ],
-              )
-            else
-              SelectableText(text),
-            if (plan != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Card(
-                  margin: EdgeInsets.zero,
-                  color: scheme.surface,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.event_note_outlined,
-                              size: 18,
-                              color: scheme.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                l10n.aiPlanReady(plan!.workouts.length),
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.icon(
-                            onPressed: () => onImport(plan!),
-                            icon: const Icon(Icons.edit_calendar, size: 18),
-                            label: Text(l10n.aiPlanImport),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.settings,
-    required this.sending,
-    required this.onSend,
-    required this.onStop,
-  });
-
-  final TextEditingController controller;
-  final AiSettings? settings;
-  final bool sending;
-  final ValueChanged<String> onSend;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final enabled = settings?.ready ?? false;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            ToneIconBadge(
+              icon: Icons.key_outlined,
+              color: tones.accentInk,
+              size: 32,
+              iconSize: 17,
+              radius: 9,
+            ),
+            const SizedBox(width: 12),
             Expanded(
-              child: TextField(
-                controller: controller,
-                enabled: enabled && !sending,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.newline,
-                decoration: InputDecoration(
-                  hintText: enabled ? l10n.aiInputHint : l10n.aiConfigureFirst,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
+              child: Text(
+                l10n.aiNotConfigured,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: tones.textPrimary,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              tooltip: sending ? l10n.aiStop : l10n.aiSend,
-              onPressed: !enabled
-                  ? null
-                  : sending
-                  ? onStop
-                  : () => onSend(controller.text),
-              icon: Icon(
-                sending ? Icons.stop_rounded : Icons.arrow_upward_rounded,
-              ),
-              style: IconButton.styleFrom(
-                backgroundColor: sending
-                    ? theme.colorScheme.errorContainer
-                    : theme.colorScheme.primary,
-                foregroundColor: sending
-                    ? theme.colorScheme.onErrorContainer
-                    : theme.colorScheme.onPrimary,
-              ),
-            ),
+            FilledButton(onPressed: onConfigure, child: Text(l10n.aiConfigure)),
           ],
         ),
       ),
@@ -613,10 +351,3 @@ String _expertDescription(AppLocalizations l10n, AiExpert expert) =>
       AiExpert.analyst => l10n.expertAnalystDesc,
       AiExpert.race => l10n.expertRaceDesc,
     };
-
-IconData _expertIcon(AiExpert expert) => switch (expert) {
-  AiExpert.coach => Icons.fitness_center,
-  AiExpert.planner => Icons.event_note_outlined,
-  AiExpert.analyst => Icons.insights,
-  AiExpert.race => Icons.flag_outlined,
-};

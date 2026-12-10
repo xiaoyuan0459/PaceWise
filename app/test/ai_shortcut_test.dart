@@ -86,6 +86,8 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Last 7 days'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Last 7 days'));
     await tester.pumpAndSettle();
     final page = tester.widget<AiPage>(find.byType(AiPage));

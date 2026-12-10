@@ -101,12 +101,18 @@ Widget buildPage(
   );
 }
 
+Future<void> _openSearch(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Search workouts'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('workout search filters the loaded list', (tester) async {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsNWidgets(3));
 
+    await _openSearch(tester);
     await tester.enterText(find.byType(TextField), 'strength');
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsOneWidget);
@@ -119,15 +125,17 @@ void main() {
   ) async {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.tap(find.text('All sports'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Strength').last);
+    final strength = find.widgetWithText(MenuItemButton, 'Strength');
+    await tester.ensureVisible(strength);
+    await tester.tap(strength);
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsOneWidget);
     expect(find.text('Strength'), findsNWidgets(2));
   });
 
-  testWidgets('workout month filter keeps only the selected month', (
+  testWidgets('month filtering opens the selected group if it was collapsed', (
     tester,
   ) async {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
@@ -137,19 +145,76 @@ void main() {
     );
     final now = DateTime.now();
     final label = material.formatMonthYear(DateTime(now.year, now.month - 1));
-    await tester.tap(find.byType(DropdownButtonFormField<String>).last);
+    await tester.scrollUntilVisible(
+      find.text(label),
+      160,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(find.text(label));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(label).last);
+    expect(find.text('12.0'), findsNothing);
+    await tester.tap(find.text('All months'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, label));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsOneWidget);
-    expect(find.text('12.0 km'), findsOneWidget);
+    expect(find.text('12.0'), findsOneWidget);
+  });
+
+  testWidgets('clear filters restores all workouts and clears search text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All sports'));
+    await tester.pumpAndSettle();
+    final strength = find.widgetWithText(MenuItemButton, 'Strength');
+    await tester.ensureVisible(strength);
+    await tester.tap(strength);
+    await tester.pumpAndSettle();
+    final month = DateTime.now();
+    final material = MaterialLocalizations.of(
+      tester.element(find.byType(WorkoutsPage)),
+    );
+    await tester.tap(find.text('All months'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(
+        MenuItemButton,
+        material.formatMonthYear(DateTime(month.year, month.month - 1)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openSearch(tester);
+    await tester.enterText(find.byType(TextField), 'not a workout');
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutRow), findsNothing);
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutRow), findsNothing);
+    final clear = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Clear all filters',
+    );
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutRow), findsNWidgets(3));
+    expect(find.text('All sports'), findsOneWidget);
+    expect(find.text('All months'), findsOneWidget);
+    expect(clear, findsNothing);
+    await _openSearch(tester);
+    expect(find.text('not a workout'), findsNothing);
   });
 
   testWidgets('month group collapses and expands', (tester) async {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsNWidgets(3));
-    await tester.tap(find.byIcon(Icons.expand_less).first);
+    await tester.tap(find.byIcon(Icons.expand_more).first);
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutRow), findsOneWidget);
     await tester.tap(find.byIcon(Icons.expand_more).first);
@@ -209,13 +274,16 @@ void main() {
   testWidgets('workout filters show an explicit empty state', (tester) async {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
     await tester.pumpAndSettle();
+    await _openSearch(tester);
     await tester.enterText(find.byType(TextField), 'no matching workout');
     await tester.pumpAndSettle();
     expect(find.text('No workouts match the current filters'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('workout filters fit a 320 pixel screen', (tester) async {
+  testWidgets('workout search expands across a 320 pixel toolbar', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -224,10 +292,38 @@ void main() {
     await tester.pumpWidget(buildPage(fakeFilterWorkouts()));
     await tester.pumpAndSettle();
 
-    final filters = find.byType(DropdownButtonFormField<String>);
-    expect(filters, findsNWidgets(2));
-    expect(tester.getTopLeft(filters.first).dx, greaterThanOrEqualTo(0));
-    expect(tester.getTopRight(filters.last).dx, lessThanOrEqualTo(320));
+    expect(find.byType(TextField), findsNothing);
+    final sport = find.widgetWithText(TextButton, 'All sports');
+    final month = find.widgetWithText(TextButton, 'All months');
+    final searchButton = find.byTooltip('Search workouts');
+    final left = tester.getTopLeft(sport).dx;
+    expect(tester.getCenter(sport).dy, closeTo(tester.getCenter(month).dy, 1));
+    expect(
+      tester.getCenter(month).dy,
+      closeTo(tester.getCenter(searchButton).dy, 1),
+    );
+    expect(tester.getTopRight(sport).dx, lessThan(tester.getTopLeft(month).dx));
+    expect(
+      tester.getTopRight(month).dx,
+      lessThan(tester.getTopLeft(searchButton).dx),
+    );
+
+    await _openSearch(tester);
+    final input = find.byType(TextField);
+    expect(tester.getTopLeft(input).dx, closeTo(left, 1));
+    expect(tester.getTopRight(input).dx, closeTo(320 - left, 1));
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    expect(sport, findsNothing);
+    expect(month, findsNothing);
+
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(input, findsNothing);
+    expect(sport, findsOneWidget);
+    expect(month, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -248,6 +344,7 @@ void main() {
       await tester.pumpWidget(buildPage(workouts));
       await tester.pumpAndSettle();
 
+      await _openSearch(tester);
       await tester.enterText(find.byType(TextField), 'strength');
       await tester.pumpAndSettle();
       expect(find.text('No matches in the loaded workouts'), findsOneWidget);

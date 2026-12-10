@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/features/plan/auxiliary_plan_library.dart';
@@ -60,41 +61,69 @@ class _TemplateCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final tones = AppTones.of(context);
+    final (icon, color) = switch (template.kind) {
+      PlanTemplateKind.single => (
+        Icons.directions_run_rounded,
+        AppPalette.pace(context),
+      ),
+      PlanTemplateKind.short => (
+        Icons.speed_rounded,
+        AppPalette.distance(context),
+      ),
+      PlanTemplateKind.half => (
+        Icons.timer_outlined,
+        AppPalette.power(context),
+      ),
+      PlanTemplateKind.full => (Icons.emoji_events_outlined, tones.warning),
+    };
     return Panel(
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            planTemplateTitle(l10n, template.kind),
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            planTemplateDescription(l10n, template.kind),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: tones.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
             children: [
+              ToneIconBadge(icon: icon, color: color, size: 38, iconSize: 20),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  '${l10n.planTemplatePeriod} · ${planTemplatePeriod(l10n, template)}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: tones.textMuted,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      planTemplateTitle(l10n, template.kind),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      planTemplateDescription(l10n, template.kind),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: tones.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                l10n.workoutsCount(template.sessionsPerWeek),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: tones.textMuted,
-                ),
+              Icon(Icons.chevron_right, size: 18, color: tones.textMuted),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              TonePill(
+                label:
+                    '${l10n.planTemplatePeriod} · ${planTemplatePeriod(l10n, template)}',
+                color: color,
+                compact: true,
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, size: 16),
+              TonePill(
+                label: l10n.workoutsCount(template.sessionsPerWeek),
+                color: tones.textSecondary,
+                compact: true,
+              ),
             ],
           ),
         ],
@@ -132,7 +161,9 @@ class PlanTemplateSheet extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .9,
+        height:
+            MediaQuery.sizeOf(context).height *
+            (kind == PlanTemplateKind.single ? .61 : .9),
         child: Column(
           children: [
             Padding(
@@ -173,11 +204,13 @@ class PlanTemplateSheet extends StatelessWidget {
                           label: l10n.planTemplatePeriod,
                           value: planTemplatePeriod(l10n, template),
                         ),
-                        const SizedBox(height: 8),
-                        _MetaRow(
-                          label: l10n.planTemplateTarget,
-                          value: planTemplateTarget(l10n, kind),
-                        ),
+                        if (kind != PlanTemplateKind.single) ...[
+                          const SizedBox(height: 8),
+                          _MetaRow(
+                            label: l10n.planTemplateTarget,
+                            value: planTemplateTarget(l10n, kind),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -201,13 +234,15 @@ class PlanTemplateSheet extends StatelessWidget {
                               ].join(' · '),
                             ),
                     ),
-                  const SizedBox(height: 12),
-                  Text(
-                    l10n.planTemplateLoadNote,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: tones.textMuted,
+                  if (template.weeks * 7 > planHorizonDays) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      l10n.planTemplateLoadNote,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: tones.textMuted,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

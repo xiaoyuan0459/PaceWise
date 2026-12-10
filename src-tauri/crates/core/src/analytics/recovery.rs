@@ -6,6 +6,8 @@ pub const RECOVERY_SCORE_BASE: f64 = 65.0;
 pub const RECOVERY_SCORE_PER_SIGMA: f64 = 12.0;
 /// 单个分项的 z 分截断：极端读数不把分数推到 0 或 100。
 pub const RECOVERY_Z_CLAMP: f64 = 2.5;
+/// 睡眠分项正向 z 分截断：避免超长补觉把低 HRV / 高静息心率拉成高分恢复。
+pub const RECOVERY_SLEEP_POS_Z_CLAMP: f64 = 1.0;
 /// 三个分项的权重：两项心率信号合计 0.75，睡眠时长 0.25。
 pub const RECOVERY_WEIGHT_HRV: f64 = 0.4;
 pub const RECOVERY_WEIGHT_RHR: f64 = 0.35;
@@ -19,7 +21,7 @@ pub const RECOVERY_SIGMA_FLOOR_SLEEP_MINUTES: f64 = 20.0;
 /// 估算基线需要的最少观测数。
 pub const RECOVERY_BASELINE_MIN_OBSERVATIONS: usize = 14;
 /// 完全恢复：分数至少要到这里，且至少一项心率信号不比基线差。
-pub const FULLY_RECOVERED_MIN_SCORE: u8 = 75;
+pub const FULLY_RECOVERED_MIN_SCORE: u8 = 70;
 
 /// 恢复分用的个人基线：窗口中位数与稳健离散度。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -81,9 +83,14 @@ pub fn personal_baseline(values: &[f64], sigma_floor: f64) -> Option<RecoveryBas
 /// 加权，其余分项按权重重新归一；三项全缺时没有分数。训练负荷独立计算，
 /// 避免把模型疲劳重复计入恢复评估。
 pub fn recovery(input: RecoveryInput) -> RecoveryScore {
-    let sleep_z = z_score(input.sleep_minutes, input.sleep_baseline, false);
-    let hrv_z = z_score(input.sleep_hrv, input.hrv_baseline, false);
-    let rhr_z = z_score(input.resting_hr, input.rhr_baseline, true);
+    let sleep_z = z_score(
+        input.sleep_minutes,
+        input.sleep_baseline,
+        false,
+        RECOVERY_SLEEP_POS_Z_CLAMP,
+    );
+    let hrv_z = z_score(input.sleep_hrv, input.hrv_baseline, false, RECOVERY_Z_CLAMP);
+    let rhr_z = z_score(input.resting_hr, input.rhr_baseline, true, RECOVERY_Z_CLAMP);
     let partial = sleep_z.is_none() || hrv_z.is_none() || rhr_z.is_none();
 
     let mut weighted = 0.0;
@@ -134,11 +141,12 @@ pub fn recovery(input: RecoveryInput) -> RecoveryScore {
     }
 }
 
-/// 读数相对基线的 z 分。静息心率越低越好，方向取反。
+/// 读数相对基线的 z 分。静息心率越低越好，方向取反；正向增益上限由调用方指定。
 fn z_score(
     value: Option<f64>,
     baseline: Option<RecoveryBaseline>,
     lower_is_better: bool,
+    pos_clamp: f64,
 ) -> Option<f64> {
     let value = value.filter(|value| value.is_finite() && *value > 0.0)?;
     let baseline = baseline?;
@@ -147,7 +155,7 @@ fn z_score(
     } else {
         value - baseline.median
     };
-    Some((raw / baseline.sigma).clamp(-RECOVERY_Z_CLAMP, RECOVERY_Z_CLAMP))
+    Some((raw / baseline.sigma).clamp(-RECOVERY_Z_CLAMP, pos_clamp))
 }
 
 /// 周期恢复占比。`days` 里 `None` 表示那天没有可用数据，从分母里剔除。

@@ -1,17 +1,22 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pacebridge/app/app.dart';
 import 'package:pacebridge/app/desktop.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/core.dart';
 import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/src/rust/api/app.dart';
 import 'package:pacebridge/src/rust/frb_generated.dart';
+import 'package:pacebridge/widgets/ui.dart';
 
 Future<void> main() async {
+  LucideIcons.forceCompileTimeTreeShaking();
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   debugPrint('PaceWise: rust lib ready');
@@ -80,8 +85,62 @@ class _PreparingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: CircularProgressIndicator())),
+    final isZh = PlatformDispatcher.instance.locale.languageCode == 'zh';
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildLightTheme(),
+      darkTheme: buildDarkTheme(),
+      themeMode: ThemeMode.system,
+      home: Builder(
+        builder: (context) {
+          final tones = AppTones.of(context);
+          final theme = Theme.of(context);
+          return Scaffold(
+            backgroundColor: tones.page,
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ToneIconBadge(
+                      icon: Icons.directions_run_rounded,
+                      color: tones.accentInk,
+                      size: 60,
+                      iconSize: 30,
+                      radius: 18,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'PaceWise',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isZh ? '正在更新运动学与跑力模型…' : 'Updating running kinematics…',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: tones.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: tones.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

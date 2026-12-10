@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
@@ -40,7 +41,6 @@ class RaceCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final tones = AppTones.of(context);
     final material = MaterialLocalizations.of(context);
     final ended = race.ended;
@@ -49,19 +49,24 @@ class RaceCard extends ConsumerWidget {
         : race.daysLeft == 0
         ? l10n.raceToday
         : l10n.raceDaysLeft(race.daysLeft);
-    final zones = ref.watch(trainingZonesProvider).asData?.value?.zones ?? const [];
-    final marks = zones.isEmpty || ended ? const <PaceZoneMark>[] : paceZoneMarks(zones);
+    final statusColor = ended
+        ? tones.textMuted
+        : race.daysLeft <= 14
+        ? tones.accentInk
+        : tones.info;
+    final zones =
+        ref.watch(trainingZonesProvider).asData?.value?.zones ?? const [];
+    final marks = zones.isEmpty || ended
+        ? const <PaceZoneMark>[]
+        : paceZoneMarks(zones);
     return Panel(
       header: PanelHeader(
         title: race.name,
         subtitle:
             '${material.formatMediumDate(race.date)} · ${formatRaceDistance(race.distanceKm)} km',
-        trailing: Text(
-          status,
-          style: theme.textTheme.labelLarge?.copyWith(
-            color: ended ? tones.textMuted : tones.accentInk,
-          ),
-        ),
+        icon: Icons.flag_outlined,
+        iconColor: ended ? tones.textMuted : tones.accentInk,
+        trailing: TonePill(label: status, color: statusColor, compact: true),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,17 +74,22 @@ class RaceCard extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: StatTile(
+                child: BentoTile(
                   label: l10n.raceTargetPace,
                   value: race.targetPaceLabel,
                   unit: '/km',
+                  icon: Icons.speed_rounded,
+                  color: AppPalette.pace(context),
                 ),
               ),
+              const SizedBox(width: 10),
               Expanded(
-                child: StatTile(
+                child: BentoTile(
                   label: l10n.raceDistance,
                   value: formatRaceDistance(race.distanceKm),
                   unit: 'km',
+                  icon: Icons.route_rounded,
+                  color: AppPalette.distance(context),
                 ),
               ),
             ],
@@ -90,11 +100,19 @@ class RaceCard extends ConsumerWidget {
           ],
           if (marks.isNotEmpty) ...[
             const SizedBox(height: 16),
-            PaceRuler(zones: marks, markerSec: race.targetPaceSeconds.toDouble()),
+            PaceRuler(
+              zones: marks,
+              markerSec: race.targetPaceSeconds.toDouble(),
+            ),
           ],
           if (actions != null && actions!.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: actions!),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
+              children: actions!,
+            ),
           ],
         ],
       ),

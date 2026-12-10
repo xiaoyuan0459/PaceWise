@@ -113,6 +113,11 @@ secrets*.json
 .claude/
 .grok/
 .omo/
+/.mimosa/
+/app/.mimosa/
+/.trae/
+/rqrun-ui/
+/docs/product/rqrun-ui-layout-and-features.zh-CN.md
 design_picture/
 docs/design/*.png
 

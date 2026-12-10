@@ -30,11 +30,26 @@ android {
         versionName = flutter.versionName
     }
 
+    val keystorePath = providers.environmentVariable("PACEWISE_ANDROID_KEYSTORE").orNull
+    val keystorePassword = providers.environmentVariable("PACEWISE_ANDROID_KEYSTORE_PASSWORD").orNull
+    val releaseSigning = if (keystorePath != null || keystorePassword != null) {
+        require(!keystorePath.isNullOrBlank() && !keystorePassword.isNullOrBlank()) {
+            "Set PACEWISE_ANDROID_KEYSTORE and PACEWISE_ANDROID_KEYSTORE_PASSWORD together."
+        }
+        signingConfigs.create("pacewiseRelease") {
+            storeFile = file(keystorePath)
+            storeType = "PKCS12"
+            storePassword = keystorePassword
+            keyAlias = "pacewise-release"
+            keyPassword = keystorePassword
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning
         }
     }
 }

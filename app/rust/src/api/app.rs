@@ -7,11 +7,12 @@ use std::sync::OnceLock;
 
 use anyhow::{anyhow, Result};
 use zeppbridge_app::{
-    AdvancedStatus, AppCore, AuthPoll, AuthStart, AuthStatus, LactateThreshold, LoadDay,
-    LoadStatePoint, MetricSummary, PerformanceEffort, PerformancePrediction, PerformanceSummary,
-    PeriodStats, PersonalRecordEffort, PersonalRecords, RecoveryDay, SleepSummary, SyncAllSummary,
-    SyncChannelSummary, SyncReportSummary, TechnicalStats, ThresholdReading, TrainingZones,
-    TrendPoint, Workout, WorkoutMonthSummary, WorkoutPower, WorkoutRoutePoint, WorkoutSeries,
+    AbilityDimension, AdvancedStatus, AppCore, AuthPoll, AuthStart, AuthStatus, LactateThreshold,
+    LoadDay, LoadStatePoint, MetricSummary, PerformanceEffort, PerformancePrediction,
+    PerformanceSummary, PeriodStats, PersonalRecordEffort, PersonalRecords, RecoveryDay,
+    RunningAbilityProfile, SleepSummary, SyncAllSummary, SyncChannelSummary, SyncReportSummary,
+    TechnicalStats, ThresholdReading, TrainingZones, TrendPoint, Workout, WorkoutMonthSummary,
+    WorkoutPower, WorkoutRoutePoint, WorkoutSeries,
 };
 
 static CORE: OnceLock<AppCore> = OnceLock::new();
@@ -308,6 +309,15 @@ pub fn performance_summary() -> Result<PerformanceSummaryDto> {
     Ok(core()?.performance_summary().map_err(to_anyhow)?.into())
 }
 
+/// 跑步五维能力分析。
+#[flutter_rust_bridge::frb(sync)]
+pub fn ability_profile(window_days: i64) -> Result<RunningAbilityProfileDto> {
+    Ok(core()?
+        .ability_profile(window_days)
+        .map_err(to_anyhow)?
+        .into())
+}
+
 /// 逐日成绩跑力趋势。
 #[flutter_rust_bridge::frb(sync)]
 pub fn performance_power_trend(window_days: i64) -> Result<Vec<TrendPointDto>> {
@@ -347,6 +357,13 @@ pub fn load_state(window_days: i64) -> Result<Vec<LoadStatePointDto>> {
 pub fn period_stats(period: String, offset: i64) -> Result<PeriodStatsDto> {
     Ok(core()?
         .period_stats(&period, offset)
+        .map_err(to_anyhow)?
+        .into())
+}
+
+pub fn sport_period_stats(period: String, offset: i64, sport: String) -> Result<PeriodStatsDto> {
+    Ok(core()?
+        .sport_period_stats(&period, offset, &sport)
         .map_err(to_anyhow)?
         .into())
 }
@@ -765,7 +782,19 @@ pub struct HeartRateZoneDto {
     pub seconds: i64,
 }
 
-/// 训练详情页用的扁平结构。逐点采样不跨桥：页面只需要汇总、分段和轨迹。
+#[derive(Debug, Clone)]
+pub struct WorkoutChartPointDto {
+    pub timestamp: String,
+    pub value: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkoutChartSeriesDto {
+    pub metric: String,
+    pub points: Vec<WorkoutChartPointDto>,
+}
+
+/// 训练详情页只接收有上限的图表点、汇总、分段和轨迹。
 #[derive(Debug, Clone)]
 pub struct WorkoutDetailDto {
     pub workout_id: String,
@@ -797,6 +826,7 @@ pub struct WorkoutDetailDto {
     pub power_confidence: String,
     pub hr_zones: Vec<HeartRateZoneDto>,
     pub splits: Vec<WorkoutSplitDto>,
+    pub chart_series: Option<Vec<WorkoutChartSeriesDto>>,
     pub route: Vec<RoutePointDto>,
     /// 是否参与成绩跑力、比赛预测和技术统计。
     pub performance_included: bool,
@@ -867,11 +897,77 @@ impl WorkoutDetailDto {
             power_confidence: power.confidence,
             hr_zones,
             splits,
+            chart_series: Some(workout_chart_series(series)),
             route: downsample_route(&series.route, 1_000),
             workout_id: workout.workout_id,
             performance_included,
         }
     }
+}
+
+fn workout_chart_series(series: &WorkoutSeries) -> Vec<WorkoutChartSeriesDto> {
+    const MAX_POINTS: usize = 120;
+    let metrics = [
+        "pace",
+        "heart_rate",
+        "cadence",
+        "stride",
+        "altitude",
+        "power",
+        "ground_contact",
+        "vertical_oscillation",
+        "vertical_ratio",
+    ];
+    let mut measured = metrics.map(|_| Vec::new());
+    for sample in &series.samples {
+        let pace = sample
+            .speed
+            .filter(|speed| speed.is_finite() && *speed > 0.0)
+            .map(|speed| 1000.0 / speed)
+            .or_else(|| sample.pace.map(|minutes| minutes * 60.0));
+        let values = [
+            pace,
+            sample.heart_rate.map(f64::from),
+            sample.cadence,
+            sample.stride_cm,
+            sample.altitude_m,
+            sample.power_watts,
+            sample.ground_contact_ms,
+            sample.vertical_oscillation_mm,
+            sample.vertical_ratio_pct,
+        ];
+        for (index, (points, value)) in measured.iter_mut().zip(values).enumerate() {
+            if let Some(value) = value
+                .filter(|value| value.is_finite() && (metrics[index] == "altitude" || *value > 0.0))
+            {
+                points.push((sample.timestamp.as_str(), value));
+            }
+        }
+    }
+    metrics
+        .iter()
+        .zip(measured)
+        .filter_map(|(metric, points)| {
+            let count = points.len();
+            if count < 2 {
+                return None;
+            }
+            let points = (0..count.min(MAX_POINTS))
+                .map(|index| {
+                    let (timestamp, value) =
+                        points[index * (count - 1) / (count.min(MAX_POINTS) - 1)];
+                    WorkoutChartPointDto {
+                        timestamp: timestamp.to_owned(),
+                        value,
+                    }
+                })
+                .collect();
+            Some(WorkoutChartSeriesDto {
+                metric: (*metric).to_owned(),
+                points,
+            })
+        })
+        .collect()
 }
 
 /// 轨迹降采样到 `limit` 个点以内；段首、段尾和断点全部保留。
@@ -925,6 +1021,7 @@ pub struct RacePredictionDto {
 pub struct PerformanceSummaryDto {
     pub window_days: i64,
     pub power: Option<f64>,
+    pub prediction_power: Option<f64>,
     pub previous_power: Option<f64>,
     pub best_5k: Option<PerformanceEffortDto>,
     pub best_10k: Option<PerformanceEffortDto>,
@@ -934,6 +1031,50 @@ pub struct PerformanceSummaryDto {
     pub confidence: String,
     pub riegel_exponent: Option<f64>,
     pub predictions: Vec<RacePredictionDto>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AbilityDimensionDto {
+    pub key: String,
+    pub score: Option<f64>,
+    pub balance_delta: Option<f64>,
+    pub normalized: Option<f64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RunningAbilityProfileDto {
+    pub baseline_power: Option<f64>,
+    pub dimensions: Vec<AbilityDimensionDto>,
+    pub profile_type: String,
+    pub strongest_dimension: Option<String>,
+    pub limiting_dimension: Option<String>,
+    pub covered_dimensions: u8,
+}
+
+impl From<RunningAbilityProfile> for RunningAbilityProfileDto {
+    fn from(value: RunningAbilityProfile) -> Self {
+        Self {
+            baseline_power: value.baseline_power,
+            dimensions: value
+                .dimensions
+                .into_iter()
+                .map(|dimension| AbilityDimensionDto {
+                    key: dimension.key.to_string(),
+                    score: dimension.score,
+                    balance_delta: dimension.balance_delta,
+                    normalized: dimension.normalized,
+                })
+                .collect(),
+            profile_type: value.profile_type.to_string(),
+            strongest_dimension: dimension_opt(value.strongest_dimension),
+            limiting_dimension: dimension_opt(value.limiting_dimension),
+            covered_dimensions: value.covered_dimensions,
+        }
+    }
+}
+
+fn dimension_opt(value: Option<&'static str>) -> Option<String> {
+    value.map(ToString::to_string)
 }
 
 impl From<PerformanceSummary> for PerformanceSummaryDto {
@@ -959,6 +1100,7 @@ impl From<PerformanceSummary> for PerformanceSummaryDto {
         Self {
             window_days: value.window_days,
             power: value.power,
+            prediction_power: value.prediction_power,
             previous_power: value.previous_power,
             best_5k: value.best_5k.map(effort),
             best_10k: value.best_10k.map(effort),

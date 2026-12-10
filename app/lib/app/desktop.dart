@@ -28,7 +28,7 @@ class DesktopShell with WindowListener, TrayListener {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
       size: Size(1280, 820),
-      minimumSize: Size(1000, 640),
+      minimumSize: Size(480, 520),
       center: true,
       title: '智跑 AI',
       titleBarStyle: TitleBarStyle.normal,

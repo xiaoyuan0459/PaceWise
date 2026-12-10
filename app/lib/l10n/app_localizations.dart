@@ -98,6 +98,66 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @appearanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearanceTitle;
+
+  /// No description provided for @appearanceTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get appearanceTheme;
+
+  /// No description provided for @appearanceSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow system'**
+  String get appearanceSystem;
+
+  /// No description provided for @appearanceLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// No description provided for @appearanceDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// No description provided for @appearanceSystemAccent.
+  ///
+  /// In en, this message translates to:
+  /// **'Use system accent'**
+  String get appearanceSystemAccent;
+
+  /// No description provided for @appearanceSystemAccentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply your device’s accent color to controls and navigation.'**
+  String get appearanceSystemAccentHint;
+
+  /// No description provided for @appearanceSystemAccentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This device uses the PaceWise palette.'**
+  String get appearanceSystemAccentUnavailable;
+
+  /// No description provided for @appearanceSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save appearance settings. Try again.'**
+  String get appearanceSaveFailed;
+
+  /// No description provided for @chartReadout.
+  ///
+  /// In en, this message translates to:
+  /// **'Chart data'**
+  String get chartReadout;
+
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
@@ -1715,7 +1775,7 @@ abstract class AppLocalizations {
   /// No description provided for @workoutFilterAllTypes.
   ///
   /// In en, this message translates to:
-  /// **'All types'**
+  /// **'All sports'**
   String get workoutFilterAllTypes;
 
   /// No description provided for @workoutFilterAllMonths.
@@ -1729,6 +1789,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search workouts'**
   String get workoutSearchHint;
+
+  /// No description provided for @workoutCloseSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get workoutCloseSearch;
+
+  /// No description provided for @workoutClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get workoutClearSearch;
+
+  /// No description provided for @workoutClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all filters'**
+  String get workoutClearFilters;
 
   /// No description provided for @workoutFilterEmpty.
   ///
@@ -5477,6 +5555,444 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Steady segment'**
   String get detailStableSegment;
+
+  /// No description provided for @bestFitness.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak fitness in this period'**
+  String get bestFitness;
+
+  /// No description provided for @weeklyRunVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly running volume'**
+  String get weeklyRunVolume;
+
+  /// No description provided for @weeklyRunVolumeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Last four calendar weeks, including this week'**
+  String get weeklyRunVolumeNote;
+
+  /// No description provided for @detailOfflineRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline route'**
+  String get detailOfflineRoute;
+
+  /// No description provided for @detailPaceZonesEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated using average split pace and split duration'**
+  String get detailPaceZonesEstimate;
+
+  /// No description provided for @detailPaceOutsideZones.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside the zones'**
+  String get detailPaceOutsideZones;
+
+  /// No description provided for @detailSplitAscent.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascent by split'**
+  String get detailSplitAscent;
+
+  /// No description provided for @latestTraining.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest workout'**
+  String get latestTraining;
+
+  /// No description provided for @planManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage plans'**
+  String get planManage;
+
+  /// No description provided for @advancedPredictionTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target finish time'**
+  String get advancedPredictionTarget;
+
+  /// No description provided for @advancedPredictionFaster.
+  ///
+  /// In en, this message translates to:
+  /// **'Your target is faster than the predicted range'**
+  String get advancedPredictionFaster;
+
+  /// No description provided for @advancedPredictionWithin.
+  ///
+  /// In en, this message translates to:
+  /// **'Your target is within the predicted range'**
+  String get advancedPredictionWithin;
+
+  /// No description provided for @advancedPredictionSlower.
+  ///
+  /// In en, this message translates to:
+  /// **'Your target is slower than the predicted range'**
+  String get advancedPredictionSlower;
+
+  /// No description provided for @technicalPeriodCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Period comparison'**
+  String get technicalPeriodCompare;
+
+  /// No description provided for @technicalPickPaceZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pace zone'**
+  String get technicalPickPaceZone;
+
+  /// No description provided for @technicalPeriodNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Both periods end today and use the same pace zone'**
+  String get technicalPeriodNote;
+
+  /// No description provided for @runningReviewZoneLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Running load by intensity'**
+  String get runningReviewZoneLoad;
+
+  /// No description provided for @raceCountdownTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Race countdown'**
+  String get raceCountdownTitle;
+
+  /// No description provided for @raceCountdownEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming races'**
+  String get raceCountdownEmpty;
+
+  /// No description provided for @technicalByWorkout.
+  ///
+  /// In en, this message translates to:
+  /// **'By workout'**
+  String get technicalByWorkout;
+
+  /// No description provided for @advancedPredictionOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare a goal time'**
+  String get advancedPredictionOpen;
+
+  /// No description provided for @advancedPredictionHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Results at this distance'**
+  String get advancedPredictionHistory;
+
+  /// No description provided for @advancedPredictionHistoryGoal.
+  ///
+  /// In en, this message translates to:
+  /// **'Past races that met the goal'**
+  String get advancedPredictionHistoryGoal;
+
+  /// No description provided for @advancedPredictionNoHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'No same-distance results in this period'**
+  String get advancedPredictionNoHistory;
+
+  /// No description provided for @statisticsSport.
+  ///
+  /// In en, this message translates to:
+  /// **'Sport'**
+  String get statisticsSport;
+
+  /// No description provided for @statisticsSportEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No workouts of this type in this period'**
+  String get statisticsSportEmpty;
+
+  /// No description provided for @detailHeartRateTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart rate'**
+  String get detailHeartRateTrend;
+
+  /// No description provided for @detailRecordedPower.
+  ///
+  /// In en, this message translates to:
+  /// **'Running power'**
+  String get detailRecordedPower;
+
+  /// No description provided for @detailAltitudeTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Elevation profile'**
+  String get detailAltitudeTrend;
+
+  /// No description provided for @detailRecordedTrend.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch samples by elapsed time'**
+  String get detailRecordedTrend;
+
+  /// No description provided for @technicalSelectFirstPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'First period'**
+  String get technicalSelectFirstPeriod;
+
+  /// No description provided for @technicalSelectSecondPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Second period'**
+  String get technicalSelectSecondPeriod;
+
+  /// No description provided for @abilityRadarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'5D running profile'**
+  String get abilityRadarTitle;
+
+  /// No description provided for @abilityRadarSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Physiological & biomechanical balance across 5 dimensions'**
+  String get abilityRadarSubtitle;
+
+  /// No description provided for @abilityDimEndurance.
+  ///
+  /// In en, this message translates to:
+  /// **'Endurance'**
+  String get abilityDimEndurance;
+
+  /// No description provided for @abilityDimSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get abilityDimSpeed;
+
+  /// No description provided for @abilityDimThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Threshold'**
+  String get abilityDimThreshold;
+
+  /// No description provided for @abilityDimStability.
+  ///
+  /// In en, this message translates to:
+  /// **'Pacing'**
+  String get abilityDimStability;
+
+  /// No description provided for @abilityDimEconomy.
+  ///
+  /// In en, this message translates to:
+  /// **'Economy'**
+  String get abilityDimEconomy;
+
+  /// No description provided for @abilityProfileBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Well-balanced'**
+  String get abilityProfileBalanced;
+
+  /// No description provided for @abilityProfileAerobic.
+  ///
+  /// In en, this message translates to:
+  /// **'Endurance-led'**
+  String get abilityProfileAerobic;
+
+  /// No description provided for @abilityProfileSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed-led'**
+  String get abilityProfileSpeed;
+
+  /// No description provided for @abilityProfileThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Threshold-strong'**
+  String get abilityProfileThreshold;
+
+  /// No description provided for @abilityProfileSteady.
+  ///
+  /// In en, this message translates to:
+  /// **'Steady pacer'**
+  String get abilityProfileSteady;
+
+  /// No description provided for @abilityProfileEconomical.
+  ///
+  /// In en, this message translates to:
+  /// **'Economical gait'**
+  String get abilityProfileEconomical;
+
+  /// No description provided for @abilityProfileInsufficient.
+  ///
+  /// In en, this message translates to:
+  /// **'Building baseline'**
+  String get abilityProfileInsufficient;
+
+  /// No description provided for @abilityFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus area: {dimension}'**
+  String abilityFocusHint(String dimension);
+
+  /// No description provided for @predictionPowerBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Prediction power {power}'**
+  String predictionPowerBasis(String power);
+
+  /// No description provided for @racePredictionSourcePower.
+  ///
+  /// In en, this message translates to:
+  /// **'Power kinetics'**
+  String get racePredictionSourcePower;
+
+  /// No description provided for @loadStatusCoachBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced load and recovery — steady progression zone'**
+  String get loadStatusCoachBalanced;
+
+  /// No description provided for @loadStatusCoachReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Fresh & primed — fitness outweighs short-term fatigue'**
+  String get loadStatusCoachReady;
+
+  /// No description provided for @loadStatusCoachTired.
+  ///
+  /// In en, this message translates to:
+  /// **'Short-term fatigue leads fitness — ease off or recover'**
+  String get loadStatusCoachTired;
+
+  /// No description provided for @settingsSectionAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & sync'**
+  String get settingsSectionAccount;
+
+  /// No description provided for @settingsSectionSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync'**
+  String get settingsSectionSync;
+
+  /// No description provided for @settingsSectionAi.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Coach'**
+  String get settingsSectionAi;
+
+  /// No description provided for @settingsSectionData.
+  ///
+  /// In en, this message translates to:
+  /// **'Data & privacy'**
+  String get settingsSectionData;
+
+  /// No description provided for @settingsSectionAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get settingsSectionAbout;
+
+  /// No description provided for @settingsAiSubtitleReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled · {model}'**
+  String settingsAiSubtitleReady(String model);
+
+  /// No description provided for @settingsAiSubtitleDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get settingsAiSubtitleDisabled;
+
+  /// No description provided for @settingsAiSubtitleUnconfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'API key not configured'**
+  String get settingsAiSubtitleUnconfigured;
+
+  /// No description provided for @settingsClearDataHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clears local library and auth metadata; cloud data stays'**
+  String get settingsClearDataHint;
+
+  /// No description provided for @detailShowMoreMetrics.
+  ///
+  /// In en, this message translates to:
+  /// **'More metrics'**
+  String get detailShowMoreMetrics;
+
+  /// No description provided for @detailHideMoreMetrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Less metrics'**
+  String get detailHideMoreMetrics;
+
+  /// No description provided for @detailSplitsTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get detailSplitsTotal;
+
+  /// No description provided for @detailSplitColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get detailSplitColumn;
+
+  /// No description provided for @detailSplitDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get detailSplitDuration;
+
+  /// No description provided for @detailChartAvg.
+  ///
+  /// In en, this message translates to:
+  /// **'Avg'**
+  String get detailChartAvg;
+
+  /// No description provided for @detailChartBest.
+  ///
+  /// In en, this message translates to:
+  /// **'Best'**
+  String get detailChartBest;
+
+  /// No description provided for @detailChartMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max'**
+  String get detailChartMax;
+
+  /// No description provided for @detailElevationGain.
+  ///
+  /// In en, this message translates to:
+  /// **'Ascent'**
+  String get detailElevationGain;
+
+  /// No description provided for @detailElevationLoss.
+  ///
+  /// In en, this message translates to:
+  /// **'Descent'**
+  String get detailElevationLoss;
+
+  /// No description provided for @detailAerobicEfficiency.
+  ///
+  /// In en, this message translates to:
+  /// **'Aerobic eff.'**
+  String get detailAerobicEfficiency;
+
+  /// No description provided for @detailViewAiAndQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'AI review & quality'**
+  String get detailViewAiAndQuality;
 }
 
 class _AppLocalizationsDelegate

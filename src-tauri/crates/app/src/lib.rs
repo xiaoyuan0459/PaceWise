@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use chrono::{NaiveDate, Utc};
 use serde::Serialize;
 
+pub use zeppbridge_core::analytics::{AbilityDimension, RunningAbilityProfile};
 use zeppbridge_core::auth::{
     probe_region, AuthManager, AuthStatus as CoreAuthStatus, LoginCookie, LoginProbeError,
 };
@@ -771,6 +772,11 @@ impl AppCore {
             .set_workout_performance_included(workout_id, included)?)
     }
 
+    /// 跑步五维能力画像与生物力学评估。
+    pub fn ability_profile(&self, window_days: i64) -> Result<RunningAbilityProfile, AppError> {
+        Ok(self.lock().ability_profile(window_days)?)
+    }
+
     /// 成绩跑力与比赛成绩预测。
     pub fn performance_summary(&self) -> Result<PerformanceSummary, AppError> {
         Ok(self.lock().performance_summary()?)
@@ -799,6 +805,15 @@ impl AppCore {
     /// 自然周 / 月 / 年 / 全部的跑步汇总。
     pub fn period_stats(&self, period: &str, offset: i64) -> Result<PeriodStats, AppError> {
         Ok(self.lock().period_stats(period, offset)?)
+    }
+
+    pub fn sport_period_stats(
+        &self,
+        period: &str,
+        offset: i64,
+        sport: &str,
+    ) -> Result<PeriodStats, AppError> {
+        Ok(self.lock().sport_period_stats(period, offset, sport)?)
     }
 
     /// 训练记录按月汇总。

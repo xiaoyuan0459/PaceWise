@@ -121,16 +121,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return () =>
-        appRouter.routerDelegate.currentConfiguration.uri.toString();
+    return () => appRouter.routerDelegate.currentConfiguration.uri.toString();
   }
 
   testWidgets('back closes the drawer instead of leaving the app', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final locationOf = await pumpApp(tester);
 
-    await tester.tap(find.byIcon(Icons.menu));
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     expect(find.text('About'), findsOneWidget);
 

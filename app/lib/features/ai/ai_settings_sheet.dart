@@ -5,9 +5,50 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/ai_client.dart';
-import 'package:pacebridge/data/ai_prompts.dart';
+import 'package:pacebridge/features/ai/ai_settings_sections.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/widgets/ui.dart';
+
+/// 独立 AI 设置页：由设置菜单进入。
+class AiSettingsPage extends ConsumerWidget {
+  const AiSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final settings = ref.watch(aiSettingsProvider);
+    return settings.when(
+      data: (value) => _AiSettingsForm(settings: value, asPage: true),
+      loading: () => PageScaffold(
+        title: l10n.aiSettingsTitle,
+        maxWidth: 760,
+        body: const Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => PageScaffold(
+        title: l10n.aiSettingsTitle,
+        maxWidth: 760,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(l10n.loadFailed),
+                const SizedBox(height: 8),
+                Text('$error', textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => ref.invalidate(aiSettingsProvider),
+                  child: Text(l10n.retry),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// AI 配置保留为 AI 页设置按钮打开的弹层。
 class AiSettingsSheet extends ConsumerWidget {
@@ -18,7 +59,7 @@ class AiSettingsSheet extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final settings = ref.watch(aiSettingsProvider);
     return settings.when(
-      data: (value) => _AiSettingsForm(settings: value),
+      data: (value) => _AiSettingsForm(settings: value, asPage: false),
       loading: () => const SizedBox(
         height: 240,
         child: Center(child: CircularProgressIndicator()),
@@ -44,9 +85,10 @@ class AiSettingsSheet extends ConsumerWidget {
 }
 
 class _AiSettingsForm extends ConsumerStatefulWidget {
-  const _AiSettingsForm({required this.settings});
+  const _AiSettingsForm({required this.settings, required this.asPage});
 
   final AiSettings settings;
+  final bool asPage;
 
   @override
   ConsumerState<_AiSettingsForm> createState() => _AiSettingsFormState();
@@ -140,7 +182,9 @@ class _AiSettingsFormState extends ConsumerState<_AiSettingsForm> {
           .save(next, apiKey: _key.text.trim().isEmpty ? null : _key.text);
       if (!mounted) return;
       _key.clear();
-      Navigator.of(context).pop();
+      if (!widget.asPage) {
+        Navigator.of(context).pop();
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(l10n.aiSaved),
@@ -236,6 +280,162 @@ class _AiSettingsFormState extends ConsumerState<_AiSettingsForm> {
     final theme = Theme.of(context);
     final tones = AppTones.of(context);
     final current = widget.settings;
+    const sectionGap = AppSpace.card;
+    final body = PageBody(
+      children: [
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.aiSettingsIntro,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: tones.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.aiEnabled),
+                subtitle: Text(l10n.aiEnabledHint),
+                value: _enabled,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _enabled = value),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: sectionGap),
+        Panel(
+          header: PanelHeader(title: l10n.aiApiKey),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _key,
+                obscureText: _obscure,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  hintText: current.hasKey
+                      ? l10n.aiApiKeySaved
+                      : l10n.aiApiKeyHint,
+                  suffixIcon: IconButton(
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                    icon: Icon(
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _testing ? null : _testConnection,
+                    icon: _testing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.wifi_tethering, size: 18),
+                    label: Text(
+                      _testing ? l10n.aiTesting : l10n.aiTestConnection,
+                    ),
+                  ),
+                  if (current.hasKey)
+                    TextButton.icon(
+                      onPressed: _saving || _testing ? null : _deleteKey,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(l10n.aiDeleteKey),
+                    ),
+                ],
+              ),
+              if (_testMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _testMessage!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: _testMessage == l10n.aiTestSuccess
+                        ? tones.positive
+                        : tones.negative,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: sectionGap),
+        AiModelAndEndpointCard(
+          baseUrl: _baseUrl,
+          model: _model,
+          lookback: _lookback,
+          disabled: _saving,
+          onLookbackChanged: (value) => setState(() => _lookback = value),
+        ),
+        const SizedBox(height: sectionGap),
+        AiScopesCard(
+          scopes: _scopes,
+          disabled: _saving,
+          onToggle: (scope, enabled) => setState(() {
+            if (enabled) {
+              _scopes.add(scope);
+            } else {
+              _scopes.remove(scope);
+            }
+          }),
+        ),
+        const SizedBox(height: sectionGap),
+        AiPersonalPromptsCard(
+          goal: _goal,
+          custom: _custom,
+          expert: current.expert,
+        ),
+        const SizedBox(height: sectionGap),
+        AiAutomationCard(
+          autoAnalyzeWorkouts: _autoAnalyzeWorkouts,
+          weeklySummaryEnabled: _weeklySummaryEnabled,
+          disabled: _saving,
+          onAutoAnalyzeChanged: (value) =>
+              setState(() => _autoAnalyzeWorkouts = value),
+          onWeeklySummaryChanged: (value) =>
+              setState(() => _weeklySummaryEnabled = value),
+        ),
+        const SizedBox(height: sectionGap),
+        AiPromptTemplatesCard(
+          workoutReviewPrompt: _workoutReviewPrompt,
+          weeklySummaryPrompt: _weeklySummaryPrompt,
+          disabled: _saving,
+        ),
+      ],
+    );
+
+    if (widget.asPage) {
+      return PageScaffold(
+        title: l10n.aiSettingsTitle,
+        maxWidth: 760,
+        actions: [
+          FilledButton(
+            onPressed: _saving || _testing ? null : _save,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(64, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            child: Text(l10n.aiSave),
+          ),
+        ],
+        body: body,
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
@@ -243,7 +443,7 @@ class _AiSettingsFormState extends ConsumerState<_AiSettingsForm> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -260,329 +460,10 @@ class _AiSettingsFormState extends ConsumerState<_AiSettingsForm> {
               ),
             ),
             const Divider(height: 1),
-            Expanded(
-              child: PageBody(
-                children: [
-                  Panel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.aiSettingsIntro,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tones.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.aiEnabled),
-                          subtitle: Text(l10n.aiEnabledHint),
-                          value: _enabled,
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() => _enabled = value),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    header: PanelHeader(title: l10n.aiApiKey),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          controller: _key,
-                          obscureText: _obscure,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          decoration: InputDecoration(
-                            hintText: current.hasKey
-                                ? l10n.aiApiKeySaved
-                                : l10n.aiApiKeyHint,
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _testing ? null : _testConnection,
-                              icon: _testing
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.wifi_tethering, size: 18),
-                              label: Text(
-                                _testing
-                                    ? l10n.aiTesting
-                                    : l10n.aiTestConnection,
-                              ),
-                            ),
-                            if (current.hasKey)
-                              TextButton.icon(
-                                onPressed: _saving || _testing
-                                    ? null
-                                    : _deleteKey,
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                ),
-                                label: Text(l10n.aiDeleteKey),
-                              ),
-                          ],
-                        ),
-                        if (_testMessage != null) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            _testMessage!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: _testMessage == l10n.aiTestSuccess
-                                  ? tones.positive
-                                  : tones.negative,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _baseUrl,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiBaseUrl,
-                            hintText: l10n.aiBaseUrlHint,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _model,
-                          autocorrect: false,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiModel,
-                            hintText: l10n.aiModelHint,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<int>(
-                          initialValue: _lookback,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiLookback,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: [
-                            for (final days in const [14, 28, 56, 90])
-                              DropdownMenuItem(
-                                value: days,
-                                child: Text('$days ${l10n.aiDays}'),
-                              ),
-                          ],
-                          onChanged: _saving
-                              ? null
-                              : (value) {
-                                  if (value != null) {
-                                    setState(() => _lookback = value);
-                                  }
-                                },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    header: PanelHeader(
-                      title: l10n.aiDataScopes,
-                      subtitle: l10n.aiDataScopesHint,
-                    ),
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: [
-                        for (final scope in AiScope.values)
-                          SwitchListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                            ),
-                            title: Text(_scopeLabel(l10n, scope)),
-                            value: _scopes.contains(scope),
-                            onChanged: _saving
-                                ? null
-                                : (value) => setState(() {
-                                    if (value) {
-                                      _scopes.add(scope);
-                                    } else {
-                                      _scopes.remove(scope);
-                                    }
-                                  }),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    child: Column(
-                      children: [
-                        TextField(
-                          controller: _goal,
-                          minLines: 2,
-                          maxLines: 5,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiGoal,
-                            hintText: l10n.aiGoalHint,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _custom,
-                          minLines: 2,
-                          maxLines: 5,
-                          decoration: InputDecoration(
-                            labelText:
-                                '${l10n.aiCustom} · ${_expertLabel(l10n, current.expert)}',
-                            hintText: l10n.aiCustomHint,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    child: Column(
-                      children: [
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.aiAutoWorkoutReview),
-                          subtitle: Text(l10n.aiAutoWorkoutReviewHint),
-                          value: _autoAnalyzeWorkouts,
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(
-                                  () => _autoAnalyzeWorkouts = value,
-                                ),
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.aiWeeklySummary),
-                          subtitle: Text(l10n.aiWeeklySummaryHint),
-                          value: _weeklySummaryEnabled,
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(
-                                  () => _weeklySummaryEnabled = value,
-                                ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  Panel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          controller: _workoutReviewPrompt,
-                          minLines: 6,
-                          maxLines: 12,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiWorkoutReviewPrompt,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => setState(() {
-                                    _workoutReviewPrompt.text =
-                                        defaultWorkoutReviewPrompt;
-                                  }),
-                            child: Text(l10n.aiResetDefault),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _weeklySummaryPrompt,
-                          minLines: 6,
-                          maxLines: 12,
-                          decoration: InputDecoration(
-                            labelText: l10n.aiWeeklySummaryPrompt,
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(
-                            onPressed: _saving
-                                ? null
-                                : () => setState(() {
-                                    _weeklySummaryPrompt.text =
-                                        defaultWeeklySummaryPrompt;
-                                  }),
-                            child: Text(l10n.aiResetDefault),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          l10n.aiDisclaimer,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: tones.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            Expanded(child: body),
           ],
         ),
       ),
     );
   }
 }
-
-String _expertLabel(AppLocalizations l10n, AiExpert expert) => switch (expert) {
-  AiExpert.coach => l10n.expertCoach,
-  AiExpert.planner => l10n.expertPlanner,
-  AiExpert.analyst => l10n.expertAnalyst,
-  AiExpert.race => l10n.expertRace,
-};
-
-String _scopeLabel(AppLocalizations l10n, AiScope scope) => switch (scope) {
-  AiScope.workouts => l10n.aiScopeWorkouts,
-  AiScope.heartRate => l10n.aiScopeHeartRate,
-  AiScope.load => l10n.aiScopeLoad,
-  AiScope.recovery => l10n.aiScopeRecovery,
-  AiScope.performance => l10n.aiScopePerformance,
-  AiScope.plan => l10n.aiScopePlan,
-  AiScope.races => l10n.aiScopeRaces,
-  AiScope.goal => l10n.aiScopeGoal,
-};

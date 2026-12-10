@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/format.dart';
 
-String _planJson({required String date}) => '''
+String _planJson({required String date}) =>
+    '''
 {"format":"zeppbridge-plan/3","from":"$date","to":"$date","workouts":[
   {"date":"$date","sport":"running","name":"轻松跑","focus":"有氧基础",
    "description":"保持能对话的强度",
@@ -44,7 +45,10 @@ void main() {
     expect(fitted.dropped, 1);
     expect(fitted.document!.workouts.length, 1);
     expect(fitted.document!.from, today);
-    expect(fitted.document!.to, formatIsoDate(DateTime.now().add(const Duration(days: 27))));
+    expect(
+      fitted.document!.to,
+      formatIsoDate(DateTime.now().add(const Duration(days: 27))),
+    );
   });
 
   test('a plan entirely outside the horizon is rejected', () {

@@ -361,7 +361,7 @@ fn recovery_caps_extreme_days_at_two_point_five_sigma() {
         resting_hr: Some(30.0),
         rhr_baseline: Some(baseline(50.0, 1.5)),
     });
-    assert_eq!(extreme.score, Some(95));
+    assert_eq!(extreme.score, Some(91));
 }
 
 #[test]
@@ -624,4 +624,234 @@ fn training_paces_are_ordered_from_easy_to_repetition() {
     assert_close(zones[0].fast_sec_km, 309.0, 15.0);
     assert_close(zones[2].fast_sec_km, 255.0, 15.0);
     assert!(training_paces(0.0).is_empty());
+}
+
+#[test]
+fn rolling_loop_hill_course_does_not_cancel_to_zero_grade_effect() {
+    let flat = instant_power(&run(600, 3.0, 150.0, 0.0), thresholds());
+    // 往返起伏路线：前 300s 上坡 6%，后 300s 下坡 6%，起终点海拔相同（净高差 0）。
+    let mut hilly = Vec::new();
+    let mut alt = 0.0;
+    for offset in (0..=600).step_by(5) {
+        let slope = if offset <= 300 { 0.06 } else { -0.06 };
+        hilly.push(
+            TrainingSample::new(offset)
+                .with_speed(3.0)
+                .with_heart_rate(150.0)
+                .with_altitude(alt),
+        );
+        alt += 3.0 * 5.0 * slope;
+    }
+    let hilly_power = instant_power(&hilly, thresholds());
+    // Minetti 代谢代价曲线在起伏地形净平均代价 > 1.0（上坡代价比同坡度下坡节约更陡）。
+    assert!(
+        hilly_power.gap_pace_sec_km.unwrap() < flat.gap_pace_sec_km.unwrap(),
+        "rolling hill {:?} should have faster equivalent flat pace than flat {:?}",
+        hilly_power.gap_pace_sec_km,
+        flat.gap_pace_sec_km
+    );
+}
+
+#[test]
+fn prediction_kinematics_penalizes_high_cardiac_decoupling_and_low_volume_on_marathon() {
+    let durable = predict_distance_with_kinematics(
+        42_195.0,
+        50.0,
+        PredictionKinematics {
+            base_exponent: 1.06,
+            median_decoupling_pct: Some(2.0),
+            weekly_km: Some(65.0),
+            longest_run_m: 30_000.0,
+        },
+    )
+    .unwrap();
+    let fragile = predict_distance_with_kinematics(
+        42_195.0,
+        50.0,
+        PredictionKinematics {
+            base_exponent: 1.06,
+            median_decoupling_pct: Some(10.0),
+            weekly_km: Some(20.0),
+            longest_run_m: 15_000.0,
+        },
+    )
+    .unwrap();
+    assert!(
+        fragile > durable + 300.0,
+        "high decoupling + low weekly mileage ({fragile}s) should predict noticeably slower than durable ({durable}s)"
+    );
+}
+
+#[test]
+fn effective_prediction_power_combines_current_and_performance_power() {
+    assert_eq!(
+        effective_prediction_power(Some(50.0), Some(40.0)),
+        Some(46.5)
+    );
+    assert_eq!(effective_prediction_power(Some(45.0), None), Some(45.0));
+    assert_eq!(effective_prediction_power(None, Some(52.0)), Some(52.0));
+    assert_eq!(effective_prediction_power(None, None), None);
+}
+
+#[test]
+fn gap_handles_one_hz_slow_hilly_and_rolling_runs() {
+    let mut hilly_one_hz = Vec::new();
+    let mut alt = 0.0;
+    for offset in 0..=1200 {
+        let slope = if offset <= 600 { 0.12 } else { -0.12 };
+        hilly_one_hz.push(
+            TrainingSample::new(offset)
+                .with_speed(1.6)
+                .with_heart_rate(155.0)
+                .with_altitude(alt),
+        );
+        alt += 1.6 * slope;
+    }
+    let hilly_power = instant_power(&hilly_one_hz, thresholds());
+    let hilly_gap = hilly_power
+        .gap_pace_sec_km
+        .expect("1Hz slow hilly run should integrate GAP over >=20m grade chunks");
+    assert!(
+        hilly_gap < 600.0,
+        "12% steep out-and-back at 1.6 m/s should convert meaningfully faster than 625 s/km, got {hilly_gap}"
+    );
+
+    let mut jitter_flat = Vec::new();
+    for offset in 0..=600 {
+        let jitter = if offset % 2 == 0 { 1.5 } else { -1.5 };
+        jitter_flat.push(
+            TrainingSample::new(offset)
+                .with_speed(3.0)
+                .with_heart_rate(150.0)
+                .with_altitude(100.0 + jitter),
+        );
+    }
+    let jitter_power = instant_power(&jitter_flat, thresholds());
+    assert_close(jitter_power.gap_pace_sec_km.unwrap(), 333.3, 5.0);
+}
+
+#[test]
+fn duty_factor_uses_full_stride_cycle_in_economy_factor() {
+    let build_with_gct = |gct_ms: f64| {
+        (0..=600)
+            .step_by(5)
+            .map(|offset| TrainingSample {
+                offset_seconds: offset,
+                speed_mps: Some(3.2),
+                heart_rate: Some(150.0),
+                altitude_m: Some(0.0),
+                cadence_spm: Some(180.0),
+                ground_contact_ms: Some(gct_ms),
+                vertical_oscillation_mm: Some(85.0),
+            })
+            .collect::<Vec<_>>()
+    };
+    let light_contact = instant_power(&build_with_gct(220.0), thresholds());
+    let heavy_contact = instant_power(&build_with_gct(270.0), thresholds());
+    assert!(
+        light_contact.power.unwrap() > heavy_contact.power.unwrap(),
+        "lower stride duty factor ({:?}) should score higher economy power than heavy contact ({:?})",
+        light_contact.power,
+        heavy_contact.power
+    );
+}
+
+#[test]
+fn negative_split_run_is_not_penalized_as_cardiac_drift() {
+    let mut progressive = Vec::new();
+    for offset in (0..=1800).step_by(5) {
+        let (speed, hr) = if offset < 300 {
+            (2.5, 125.0)
+        } else if offset <= 1050 {
+            (3.0, 145.0)
+        } else {
+            (3.45, 160.0)
+        };
+        progressive.push(
+            TrainingSample::new(offset)
+                .with_speed(speed)
+                .with_heart_rate(hr),
+        );
+    }
+    let drift_neg_split = power::cardiac_drift(&progressive);
+    assert!(
+        drift_neg_split <= 0.0,
+        "progressive negative split improves Pa:HR ratio and must not register positive drift, got {drift_neg_split}"
+    );
+
+    let mut true_drift = Vec::new();
+    for offset in (0..=1800).step_by(5) {
+        let hr = if offset < 300 {
+            125.0
+        } else if offset <= 1050 {
+            145.0
+        } else {
+            165.0
+        };
+        true_drift.push(
+            TrainingSample::new(offset)
+                .with_speed(3.0)
+                .with_heart_rate(hr),
+        );
+    }
+    let drift_positive = power::cardiac_drift(&true_drift);
+    assert!(
+        drift_positive > 0.08,
+        "constant-speed HR rise must register >8% drift, got {drift_positive}"
+    );
+}
+
+#[test]
+fn oversleeping_is_capped_and_fully_recovered_matches_calibrated_threshold() {
+    let suppressed_hrv_with_oversleep = recovery(RecoveryInput {
+        sleep_minutes: Some(600.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
+        sleep_hrv: Some(57.0),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(51.5),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
+    });
+    assert_eq!(suppressed_hrv_with_oversleep.score, Some(59));
+    assert_eq!(suppressed_hrv_with_oversleep.fully_recovered, Some(false));
+
+    let threshold_ready = recovery(RecoveryInput {
+        sleep_minutes: Some(420.0),
+        sleep_baseline: Some(baseline(420.0, 20.0)),
+        sleep_hrv: Some(61.8),
+        hrv_baseline: Some(baseline(60.0, 3.0)),
+        resting_hr: Some(49.4),
+        rhr_baseline: Some(baseline(50.0, 1.5)),
+    });
+    assert_eq!(threshold_ready.score, Some(FULLY_RECOVERED_MIN_SCORE));
+    assert_eq!(threshold_ready.fully_recovered, Some(true));
+}
+
+#[test]
+fn marathon_prediction_reflects_low_mileage_even_with_low_decoupling() {
+    let prepared = predict_distance_with_kinematics(
+        42_195.0,
+        45.0,
+        PredictionKinematics {
+            base_exponent: 1.06,
+            median_decoupling_pct: Some(2.0),
+            weekly_km: Some(70.0),
+            longest_run_m: 32_000.0,
+        },
+    )
+    .unwrap();
+    let low_mileage = predict_distance_with_kinematics(
+        42_195.0,
+        45.0,
+        PredictionKinematics {
+            base_exponent: 1.06,
+            median_decoupling_pct: Some(2.0),
+            weekly_km: Some(22.0),
+            longest_run_m: 16_000.0,
+        },
+    )
+    .unwrap();
+    assert!(
+        low_mileage > prepared + 700.0,
+        "low-volume marathon ({low_mileage}s) must predict noticeably slower than high-volume prepared ({prepared}s) even with 2% decoupling"
+    );
 }

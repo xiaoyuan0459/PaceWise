@@ -116,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Period'), findsOneWidget);
-    expect(find.text('Goal'), findsOneWidget);
+    expect(find.text('Weekly structure'), findsOneWidget);
     expect(find.text('Use this template'), findsOneWidget);
     await tester.tap(find.text('Use this template'));
     await tester.pumpAndSettle();

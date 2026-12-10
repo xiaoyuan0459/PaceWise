@@ -26,10 +26,7 @@ void main() {
       isFalse,
     );
     expect(
-      shouldAutoSync(
-        now.subtract(const Duration(minutes: 31)),
-        now: now,
-      ),
+      shouldAutoSync(now.subtract(const Duration(minutes: 31)), now: now),
       isTrue,
     );
     expect(

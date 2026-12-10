@@ -1,11 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/theme.dart';
 
-/// 数据类别的固定颜色。
-///
-/// 界面的颜色都在 [AppTones] 里；这里只给图表、区间和运动类型用——每种颜色
-/// 代表一个固定的含义（跑力、跑量、配速……），不跟着主题亮度以外的任何东西变。
-/// 页面的标题、图标和说明文字不要用这些颜色，它们用文字色阶。
+/// 运动数据的语义色。每个指标在图例、读数和标签里使用同一组浅深色。
 class AppPalette {
   const AppPalette._();
 
@@ -14,43 +10,76 @@ class AppPalette {
   static Color _pick(BuildContext context, Color light, Color dark) =>
       _dark(context) ? dark : light;
 
-  /// 跑力就是强调色：它是这个产品最重要的一个数字。
-  static Color power(BuildContext context) => AppTones.of(context).accent;
+  static Color power(BuildContext context) =>
+      _pick(context, const Color(0xFFAB4613), const Color(0xFFF7AB72));
 
   static Color distance(BuildContext context) =>
-      _pick(context, const Color(0xFF2563EB), const Color(0xFF7DAEF8));
+      _pick(context, const Color(0xFF2B579D), const Color(0xFF8AB7F6));
 
   static Color pace(BuildContext context) =>
-      _pick(context, const Color(0xFF0F766E), const Color(0xFF2DD4BF));
+      _pick(context, const Color(0xFF146477), const Color(0xFF77D8E6));
 
   static Color load(BuildContext context) =>
-      _pick(context, const Color(0xFFB45309), const Color(0xFFFBBF24));
+      _pick(context, const Color(0xFF6740A3), const Color(0xFFBCACF5));
 
   static Color recovery(BuildContext context) =>
-      _pick(context, const Color(0xFF15803D), const Color(0xFF4ADE80));
+      _pick(context, const Color(0xFF276441), const Color(0xFF8FDBA8));
 
   static Color heartRate(BuildContext context) =>
-      _pick(context, const Color(0xFFC62828), const Color(0xFFF87171));
+      _pick(context, const Color(0xFFAB3151), const Color(0xFFFCA1AD));
 
   static Color cadence(BuildContext context) =>
-      _pick(context, const Color(0xFF6E56CF), const Color(0xFFA78BFA));
+      _pick(context, const Color(0xFF4F46E5), const Color(0xFF818CF8));
+
+  static Color medal(BuildContext context) =>
+      _pick(context, const Color(0xFF825515), const Color(0xFFECC57C));
+
+  static Color sleep(BuildContext context) => cadence(context);
 
   static Color interval(BuildContext context) =>
-      _pick(context, const Color(0xFFBE185D), const Color(0xFFF472B6));
+      _pick(context, const Color(0xFFA23066), const Color(0xFFEFA1CA));
 
-  /// 强调色当文字用时要用更深的 [AppTones.accentInk] 才够对比度。
-  static Color powerInk(BuildContext context) => AppTones.of(context).accentInk;
+  static Color powerInk(BuildContext context) =>
+      _pick(context, const Color(0xFFC2410C), const Color(0xFFFDBA74));
 
-  /// 配速 / 心率区间色：从轻松到最快，蓝 → 绿 → 黄 → 橙 → 红。
+  /// 五维能力色：耐力蓝 · 速度橙 · 阈值红 · 稳态绿 · 经济紫。
+  static Color abilityDimension(BuildContext context, String key) =>
+      switch (key) {
+        'endurance' => distance(context),
+        'speed' => power(context),
+        'threshold' => heartRate(context),
+        'stability' => recovery(context),
+        _ => load(context),
+      };
+
+  /// 配速 / 心率区间色：从轻松到最快，钴蓝 → 翠绿 → 青碧 → 金琥 → 橙 → 玫瑰红。
   static Color zone(BuildContext context, int index) => switch (index) {
     0 => distance(context),
     1 => recovery(context),
-    2 => load(context),
-    3 => power(context),
-    4 => heartRate(context),
-    _ => cadence(context),
+    2 => pace(context),
+    3 => medal(context),
+    4 => power(context),
+    _ => heartRate(context),
+  };
+
+  /// 跑力 5 级量表色阶。
+  static Color level(BuildContext context, int index) => switch (index) {
+    0 => distance(context),
+    1 => pace(context),
+    2 => recovery(context),
+    3 => medal(context),
+    _ => power(context),
   };
 
   static Color tint(Color color, {double alpha = .12}) =>
       color.withValues(alpha: alpha);
+
+  static Color softSurface(
+    BuildContext context,
+    Color color, {
+    double alpha = .12,
+  }) => Color.alphaBlend(
+    color.withValues(alpha: AppTones.of(context).isDark ? alpha * 1.45 : alpha),
+    AppTones.of(context).card,
+  );
 }

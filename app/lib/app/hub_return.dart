@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 /// 底部导航和侧栏的切换不经过这里，它们直接用 `context.go`。
 void openHub(BuildContext context, String location) {
   final router = GoRouter.of(context);
-  HubReturn.push(router.routerDelegate.currentConfiguration.uri.toString(), location);
+  HubReturn.push(
+    router.routerDelegate.currentConfiguration.uri.toString(),
+    location,
+  );
   context.go(location);
 }
 

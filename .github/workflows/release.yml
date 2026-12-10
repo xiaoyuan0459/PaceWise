@@ -1,0 +1,184 @@
+name: PaceWise release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pacewise-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Verify release tag
+        run: |
+          version=$(sed -nE 's/^version: ([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+$/\1/p' app/pubspec.yaml)
+          if [[ -z "$version" || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::The release tag must match the version in app/pubspec.yaml."
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/main
+
+  verify:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  android:
+    name: Android signed APK
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Set up Android and Rust targets
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          rustup toolchain install
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Resolve Flutter dependencies
+        working-directory: app
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build and verify signed APK
+        working-directory: app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PACEWISE_ANDROID_KEYSTORE_BASE64 }}
+          PACEWISE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PACEWISE_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$PACEWISE_ANDROID_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::PaceWise Android signing secrets are missing."
+            exit 1
+          fi
+          umask 077
+          export PACEWISE_ANDROID_KEYSTORE="$RUNNER_TEMP/pacewise-release.p12"
+          trap 'rm -f "$PACEWISE_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$PACEWISE_ANDROID_KEYSTORE"
+          unset KEYSTORE_BASE64
+          flutter build apk --release --target-platform android-arm64,android-x64 --no-pub
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          unzip -l "$apk" | awk '
+            $4 == "lib/arm64-v8a/libpacebridge_bridge.so" {arm = 1}
+            $4 == "lib/x86_64/libpacebridge_bridge.so" {x86 = 1}
+            END {exit !(arm && x86)}
+          '
+          mkdir -p "$RUNNER_TEMP/packages"
+          cp "$apk" "$RUNNER_TEMP/packages/PaceWise-$GITHUB_REF_NAME-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacewise-android
+          path: ${{ runner.temp }}/packages/*.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64 portable ZIP
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Set up Rust
+        run: rustup toolchain install
+
+      - name: Build Flutter and the local MCP executable
+        working-directory: app
+        shell: pwsh
+        run: |
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter build windows --release --no-pub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --manifest-path ../src-tauri/Cargo.toml --release --locked -p zeppbridge-mcp
+          exit $LASTEXITCODE
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          ./scripts/release/package-flutter-windows.ps1 -Tag $env:GITHUB_REF_NAME -OutputDirectory (Join-Path $env:RUNNER_TEMP 'packages')
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacewise-windows
+          path: ${{ runner.temp }}/packages/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish Release
+    needs: [verify, android, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pacewise-*
+          path: packages
+          merge-multiple: true
+
+      - name: Publish both packages and SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          android="PaceWise-$GITHUB_REF_NAME-android.apk"
+          windows="PaceWise-$GITHUB_REF_NAME-windows-x64.zip"
+          (
+            cd packages
+            sha256sum "$android" "$windows" > SHA256SUMS
+            sha256sum --check SHA256SUMS
+          )
+
+          if status=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$status" != true ]]; then
+              gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/published-assets"
+              for name in "$android" "$windows" SHA256SUMS; do
+                grep -Fxq "$name" "$RUNNER_TEMP/published-assets"
+              done
+              exit 0
+            fi
+          else
+            notes="docs/releases/${GITHUB_REF_NAME#v}/zh.md"
+            args=(--generate-notes)
+            if [[ -f "$notes" ]]; then
+              args=(--notes-file "$notes")
+            fi
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+              --title "PaceWise $GITHUB_REF_NAME" "${args[@]}"
+          fi
+
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            "packages/$android" "packages/$windows" packages/SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --draft=false

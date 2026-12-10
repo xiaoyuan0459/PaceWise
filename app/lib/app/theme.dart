@@ -1,271 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/motion.dart';
+import 'package:pacebridge/app/tokens.dart';
 
-/// 品牌橙：唯一的强调色。只用在关键数字、选中的导航和状况带上，不染表面。
-const Color brandAccent = Color(0xFFF97316);
+export 'package:pacebridge/app/tokens.dart';
 
-/// 「晨跑跑道」的一套颜色：冷灰的中性色阶加一个强调色。
-///
-/// 界面里的颜色都从这里取，页面不要写死色值。浅色和深色各一套；
-/// [of] 在没有装扩展的测试环境里会退回到对应亮度的一套。
-class AppTones extends ThemeExtension<AppTones> {
-  const AppTones({
-    required this.brightness,
-    required this.page,
-    required this.sidebar,
-    required this.card,
-    required this.raised,
-    required this.sunken,
-    required this.hairline,
-    required this.hairlineStrong,
-    required this.textPrimary,
-    required this.textSecondary,
-    required this.textMuted,
-    required this.accent,
-    required this.accentInk,
-    required this.accentSoft,
-    required this.onAccent,
-    required this.positive,
-    required this.negative,
-    required this.warning,
-  });
+ThemeData buildLightTheme({
+  List<String>? fontFamilyFallback,
+  ColorScheme? systemAccent,
+}) =>
+    _theme(AppTones.light().withSystemAccent(systemAccent), fontFamilyFallback);
 
-  factory AppTones.light() => const AppTones(
-    brightness: Brightness.light,
-    page: Color(0xFFF5F6F8),
-    sidebar: Color(0xFFEDEFF2),
-    card: Color(0xFFFFFFFF),
-    raised: Color(0xFFEEF0F3),
-    sunken: Color(0xFFE6E9ED),
-    hairline: Color(0x1416191D),
-    hairlineStrong: Color(0x2916191D),
-    textPrimary: Color(0xFF16191D),
-    textSecondary: Color(0xFF525A64),
-    textMuted: Color(0xFF6B7480),
-    accent: brandAccent,
-    accentInk: Color(0xFFC2410C),
-    accentSoft: Color(0xFFFEEDE1),
-    onAccent: Color(0xFF16191D),
-    positive: Color(0xFF15803D),
-    negative: Color(0xFFB91C1C),
-    warning: Color(0xFFB45309),
-  );
-
-  factory AppTones.dark() => const AppTones(
-    brightness: Brightness.dark,
-    page: Color(0xFF131619),
-    sidebar: Color(0xFF0E1012),
-    card: Color(0xFF1A1E22),
-    raised: Color(0xFF24292E),
-    sunken: Color(0xFF0E1013),
-    hairline: Color(0x14EDEFF2),
-    hairlineStrong: Color(0x2EEDEFF2),
-    textPrimary: Color(0xFFEDEFF2),
-    textSecondary: Color(0xFFA3ABB5),
-    textMuted: Color(0xFF7D8792),
-    accent: Color(0xFFFB923C),
-    accentInk: Color(0xFFFB923C),
-    accentSoft: Color(0xFF352B23),
-    onAccent: Color(0xFF131619),
-    positive: Color(0xFF4ADE80),
-    negative: Color(0xFFF87171),
-    warning: Color(0xFFFBBF24),
-  );
-
-  final Brightness brightness;
-
-  /// 页面底色。
-  final Color page;
-
-  /// 桌面侧栏，比页面底色再深一级。
-  final Color sidebar;
-
-  /// 卡片和浮层。
-  final Color card;
-
-  /// 输入框、悬停和选中的行。
-  final Color raised;
-
-  /// 进度条底槽这类要「凹下去」的地方。
-  final Color sunken;
-
-  /// 卡片和分隔线的细描边，是文字色的 8%。
-  final Color hairline;
-
-  /// 输入框描边，文字色的 16%。
-  final Color hairlineStrong;
-
-  final Color textPrimary;
-  final Color textSecondary;
-
-  /// 只给元信息和说明文字用。
-  final Color textMuted;
-
-  final Color accent;
-
-  /// 强调色当文字或线条用时，在浅底上要更深才够对比度。
-  final Color accentInk;
-
-  /// 强调色的浅底，给选中的标签和悬停用。
-  final Color accentSoft;
-
-  /// 压在强调色实底上的文字色。
-  final Color onAccent;
-
-  final Color positive;
-  final Color negative;
-  final Color warning;
-
-  bool get isDark => brightness == Brightness.dark;
-
-  static AppTones of(BuildContext context) =>
-      Theme.of(context).extension<AppTones>() ??
-      (Theme.of(context).brightness == Brightness.dark
-          ? AppTones.dark()
-          : AppTones.light());
-
-  @override
-  AppTones copyWith({
-    Brightness? brightness,
-    Color? page,
-    Color? sidebar,
-    Color? card,
-    Color? raised,
-    Color? sunken,
-    Color? hairline,
-    Color? hairlineStrong,
-    Color? textPrimary,
-    Color? textSecondary,
-    Color? textMuted,
-    Color? accent,
-    Color? accentInk,
-    Color? accentSoft,
-    Color? onAccent,
-    Color? positive,
-    Color? negative,
-    Color? warning,
-  }) {
-    return AppTones(
-      brightness: brightness ?? this.brightness,
-      page: page ?? this.page,
-      sidebar: sidebar ?? this.sidebar,
-      card: card ?? this.card,
-      raised: raised ?? this.raised,
-      sunken: sunken ?? this.sunken,
-      hairline: hairline ?? this.hairline,
-      hairlineStrong: hairlineStrong ?? this.hairlineStrong,
-      textPrimary: textPrimary ?? this.textPrimary,
-      textSecondary: textSecondary ?? this.textSecondary,
-      textMuted: textMuted ?? this.textMuted,
-      accent: accent ?? this.accent,
-      accentInk: accentInk ?? this.accentInk,
-      accentSoft: accentSoft ?? this.accentSoft,
-      onAccent: onAccent ?? this.onAccent,
-      positive: positive ?? this.positive,
-      negative: negative ?? this.negative,
-      warning: warning ?? this.warning,
-    );
-  }
-
-  @override
-  AppTones lerp(ThemeExtension<AppTones>? other, double t) {
-    if (other is! AppTones) return this;
-    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
-    return AppTones(
-      brightness: t < .5 ? brightness : other.brightness,
-      page: mix(page, other.page),
-      sidebar: mix(sidebar, other.sidebar),
-      card: mix(card, other.card),
-      raised: mix(raised, other.raised),
-      sunken: mix(sunken, other.sunken),
-      hairline: mix(hairline, other.hairline),
-      hairlineStrong: mix(hairlineStrong, other.hairlineStrong),
-      textPrimary: mix(textPrimary, other.textPrimary),
-      textSecondary: mix(textSecondary, other.textSecondary),
-      textMuted: mix(textMuted, other.textMuted),
-      accent: mix(accent, other.accent),
-      accentInk: mix(accentInk, other.accentInk),
-      accentSoft: mix(accentSoft, other.accentSoft),
-      onAccent: mix(onAccent, other.onAccent),
-      positive: mix(positive, other.positive),
-      negative: mix(negative, other.negative),
-      warning: mix(warning, other.warning),
-    );
-  }
-}
-
-/// 4px 网格上的固定尺寸。页面和组件都从这里取，不要再写随手数字。
-abstract final class AppSpace {
-  /// 手机上页面左右留白。
-  static const double page = 16;
-
-  /// 宽屏上页面留白。
-  static const double pageWide = 24;
-
-  /// 卡片内边距。
-  static const double card = 16;
-
-  /// 宽屏卡片内边距。
-  static const double cardWide = 20;
-
-  /// 同一组里的间距。
-  static const double item = 8;
-
-  /// 卡片之间的间距。
-  static const double section = 16;
-
-  /// 宽屏上卡片之间的间距。
-  static const double sectionWide = 24;
-
-  /// 列表行上下内边距，行高约 48。
-  static const double row = 12;
-
-  static double pageOf(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= 900 ? pageWide : page;
-
-  static double cardOf(BuildContext context) => pageOf(context) == pageWide
-      ? cardWide
-      : card;
-
-  static double sectionOf(BuildContext context) =>
-      pageOf(context) == pageWide ? sectionWide : section;
-}
-
-/// 圆角：卡片 16，控件 10，小标签 6，弹层 20。
-abstract final class AppRadius {
-  static const double panel = 16;
-  static const double control = 10;
-  static const double tag = 6;
-  static const double sheet = 20;
-
-  /// 卡片里面再套一层的表面。外圆角减去内边距，最小 4。
-  static double nested(double padding) => (panel - padding).clamp(4.0, panel);
-
-  static const BorderRadius panelRadius = BorderRadius.all(
-    Radius.circular(panel),
-  );
-  static const BorderRadius controlRadius = BorderRadius.all(
-    Radius.circular(control),
-  );
-}
-
-/// 内容区的断点，按去掉侧栏以后的内容宽度算，不看整个窗口。
-abstract final class AppBreakpoints {
-  /// 两栏排布的最小内容宽度。
-  static const double twoColumn = 760;
-
-  /// 列表里的数值列开始并排、不再换行的最小宽度。
-  static const double relaxed = 560;
-
-  /// 窗口宽度超过它就用侧栏。
-  static const double sidebar = 900;
-}
-
-ThemeData buildLightTheme({List<String>? fontFamilyFallback}) =>
-    _theme(AppTones.light(), fontFamilyFallback);
-
-ThemeData buildDarkTheme({List<String>? fontFamilyFallback}) =>
-    _theme(AppTones.dark(), fontFamilyFallback);
+ThemeData buildDarkTheme({
+  List<String>? fontFamilyFallback,
+  ColorScheme? systemAccent,
+}) =>
+    _theme(AppTones.dark().withSystemAccent(systemAccent), fontFamilyFallback);
 
 /// [fontFamilyFallback] 加在整个字阶上，组件主题里的文字样式也会带上。
 ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
@@ -276,7 +25,8 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: tones.page,
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: InkRipple.splashFactory,
+    focusColor: tones.accent.withValues(alpha: .22),
     textTheme: _textTheme(tones, fontFamilyFallback),
   );
 
@@ -330,20 +80,23 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
       surfaceTintColor: Colors.transparent,
       shadowColor: Colors.transparent,
       indicatorColor: tones.accentSoft,
+      indicatorShape: const RoundedRectangleBorder(
+        borderRadius: AppRadius.controlRadius,
+      ),
       height: 64,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => base.textTheme.labelMedium?.copyWith(
           color: states.contains(WidgetState.selected)
-              ? tones.textPrimary
+              ? tones.accentInk
               : tones.textSecondary,
           fontWeight: states.contains(WidgetState.selected)
-              ? FontWeight.w500
-              : null,
+              ? FontWeight.w600
+              : FontWeight.w500,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
-          size: 22,
+          size: 20,
           color: states.contains(WidgetState.selected)
               ? tones.accentInk
               : tones.textSecondary,
@@ -356,77 +109,70 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
       labelStyle: base.textTheme.bodyMedium?.copyWith(
         color: tones.textSecondary,
       ),
-      hintStyle: base.textTheme.bodyMedium?.copyWith(
-        color: tones.textMuted,
-      ),
+      hintStyle: base.textTheme.bodyMedium?.copyWith(color: tones.textMuted),
       helperStyle: base.textTheme.labelMedium,
-      prefixStyle: base.textTheme.bodyMedium?.copyWith(
-        color: tones.textMuted,
-      ),
-      suffixStyle: base.textTheme.bodyMedium?.copyWith(
-        color: tones.textMuted,
-      ),
+      prefixStyle: base.textTheme.bodyMedium?.copyWith(color: tones.textMuted),
+      suffixStyle: base.textTheme.bodyMedium?.copyWith(color: tones.textMuted),
       border: OutlineInputBorder(
-        borderRadius: AppRadius.controlRadius,
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tones.hairlineStrong),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: AppRadius.controlRadius,
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tones.hairlineStrong),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: AppRadius.controlRadius,
-        borderSide: BorderSide(color: tones.accent, width: 1.5),
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tones.accentInk, width: 2),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: AppRadius.controlRadius,
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: tones.negative, width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: AppRadius.controlRadius,
+        borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: tones.negative, width: 1.5),
       ),
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.card,
-        vertical: 12,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: tones.textPrimary,
-        foregroundColor: tones.page,
-        disabledBackgroundColor: tones.raised,
-        disabledForegroundColor: tones.textMuted.withValues(alpha: .5),
-        minimumSize: const Size(64, 40),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.card),
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.controlRadius,
+        backgroundColor: tones.accent,
+        foregroundColor: tones.onAccent,
+        disabledBackgroundColor: tones.sunken,
+        disabledForegroundColor: tones.textMuted.withValues(alpha: .6),
+        elevation: 0,
+        minimumSize: const Size(64, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: base.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
         ),
-        textStyle: base.textTheme.labelLarge,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        backgroundColor: tones.card,
         foregroundColor: tones.textPrimary,
         side: BorderSide(color: tones.hairlineStrong),
-        minimumSize: const Size(64, 40),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.card),
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.controlRadius,
-        ),
+        minimumSize: const Size(64, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: base.textTheme.labelLarge,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: tones.textPrimary,
+        foregroundColor: tones.accentInk,
         minimumSize: const Size(48, 36),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: const RoundedRectangleBorder(
           borderRadius: AppRadius.controlRadius,
         ),
-        textStyle: base.textTheme.labelLarge,
+        textStyle: base.textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -442,21 +188,27 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? tones.raised
+              ? tones.accentSoft
               : tones.card,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
-              ? tones.textPrimary
+              ? tones.accentInk
               : tones.textSecondary,
         ),
-        side: WidgetStatePropertyAll(BorderSide(color: tones.hairlineStrong)),
-        textStyle: WidgetStatePropertyAll(base.textTheme.labelLarge),
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? tones.accent.withValues(alpha: .35)
+                : tones.hairlineStrong,
+          ),
+        ),
+        textStyle: WidgetStatePropertyAll(
+          base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w500),
+        ),
         visualDensity: VisualDensity.compact,
         shape: WidgetStatePropertyAll(
-          const RoundedRectangleBorder(
-            borderRadius: AppRadius.controlRadius,
-          ),
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
       // 选中段只靠底色变化区分，不再打勾。
@@ -467,11 +219,10 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
       selectedColor: tones.accentSoft,
       disabledColor: tones.raised,
       side: BorderSide(color: tones.hairlineStrong),
-      labelStyle: base.textTheme.labelLarge?.copyWith(
-        color: tones.textPrimary,
-      ),
+      labelStyle: base.textTheme.labelLarge?.copyWith(color: tones.textPrimary),
       secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
         color: tones.accentInk,
+        fontWeight: FontWeight.w600,
       ),
       checkmarkColor: tones.accentInk,
       deleteIconColor: tones.textSecondary,
@@ -486,9 +237,8 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
             : tones.textMuted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? tones.accent
-            : tones.sunken,
+        (states) =>
+            states.contains(WidgetState.selected) ? tones.accent : tones.sunken,
       ),
       trackOutlineColor: WidgetStatePropertyAll(Colors.transparent),
     ),
@@ -532,10 +282,8 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: tones.textPrimary,
-      contentTextStyle: base.textTheme.bodyMedium?.copyWith(
-        color: tones.page,
-      ),
-      actionTextColor: tones.accent,
+      contentTextStyle: base.textTheme.bodyMedium?.copyWith(color: tones.page),
+      actionTextColor: tones.page,
       shape: const RoundedRectangleBorder(
         borderRadius: AppRadius.controlRadius,
       ),
@@ -549,9 +297,7 @@ ThemeData _theme(AppTones tones, List<String>? fontFamilyFallback) {
       shape: const RoundedRectangleBorder(
         borderRadius: AppRadius.controlRadius,
       ),
-      textStyle: base.textTheme.bodyMedium?.copyWith(
-        color: tones.textPrimary,
-      ),
+      textStyle: base.textTheme.bodyMedium?.copyWith(color: tones.textPrimary),
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
@@ -652,7 +398,7 @@ TextTheme _textTheme(AppTones tones, List<String>? fontFamilyFallback) {
     headlineLarge: style(32, 1.15, FontWeight.w600, figures: true),
     headlineMedium: style(28, 1.2, FontWeight.w600, figures: true),
     headlineSmall: style(24, 1.25, FontWeight.w600, figures: true),
-    titleLarge: style(20, 1.3, FontWeight.w500),
+    titleLarge: style(20, 1.25, FontWeight.w600),
     titleMedium: style(16, 1.4, FontWeight.w500),
     titleSmall: style(14, 1.4, FontWeight.w500),
     bodyLarge: style(16, 1.5, FontWeight.w400),
@@ -660,7 +406,7 @@ TextTheme _textTheme(AppTones tones, List<String>? fontFamilyFallback) {
     bodySmall: style(13, 1.45, FontWeight.w400, color: tones.textSecondary),
     labelLarge: style(14, 1.4, FontWeight.w500),
     labelMedium: style(12, 1.35, FontWeight.w400, color: tones.textSecondary),
-    labelSmall: style(12, 1.35, FontWeight.w400, color: tones.textSecondary),
+    labelSmall: style(12, 1.35, FontWeight.w400, color: tones.textMuted),
   );
 }
 
@@ -676,7 +422,8 @@ class _FadeUpTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(parent: animation, curve: AppMotion.curve);
+    if (!AppMotion.enabled(context)) return child;
+    final curved = animation.drive(CurveTween(curve: AppMotion.curve));
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(

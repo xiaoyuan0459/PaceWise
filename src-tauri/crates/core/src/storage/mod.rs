@@ -213,6 +213,7 @@ mod official;
 mod open;
 mod owner;
 pub use owner::configured_accounts;
+pub mod ability;
 pub mod ai_exchanges;
 pub mod ai_strip;
 pub mod card_collection;

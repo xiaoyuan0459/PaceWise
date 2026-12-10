@@ -11,10 +11,10 @@ import 'package:pacebridge/data/auth.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/features/compare/analysis_hub_page.dart';
+import 'package:pacebridge/features/overview/overview_page.dart';
 import 'package:pacebridge/features/overview/runner_hub_page.dart';
 import 'package:pacebridge/features/plan/training_hub_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
-import 'package:pacebridge/src/rust/api/app.dart' as rust;
 import 'package:pacebridge/widgets/ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,13 +63,23 @@ void main() {
     expect(find.text('Training'), findsOneWidget);
     expect(find.text('Settings'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.menu));
+    await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
     expect(find.text('Account'), findsWidgets);
+    expect(find.text('AI settings'), findsOneWidget);
     expect(find.text('Data'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
-    expect(find.text('AI settings'), findsNothing);
 
+    await tester.tap(find.text('AI settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI settings page'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Data'));
     await tester.pumpAndSettle();
     expect(find.text('Data page'), findsOneWidget);
@@ -77,10 +87,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shell shows connection guidance only on data pages', (
+  testWidgets('runner connection guidance expires and does not show again', (
     tester,
   ) async {
-    final router = _shellRouter();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    appRouter.go('/overview');
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -97,22 +111,73 @@ void main() {
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          routerConfig: router,
+          routerConfig: appRouter,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Connect Zepp'), findsOneWidget);
-
-    router.go('/plan');
+    final guidance = find.text(
+      'Connect Zepp to sync workouts, statistics and analysis.',
+    );
+    expect(guidance, findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    expect(guidance, findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(guidance, findsNothing);
+    await tester.tap(find.text('Training'));
     await tester.pumpAndSettle();
-    expect(find.text('Connect Zepp'), findsNothing);
-
-    router.go('/overview');
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Runner'),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Connect Zepp'), findsOneWidget);
+    expect(guidance, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'resizing keeps the selected runner tab across navigation modes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      appRouter.go('/overview');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authStatusProvider.overrideWith((ref) async => null),
+            advancedStatusProvider.overrideWith((ref) async => null),
+            syncStateProvider.overrideWith((ref) async => const SyncState()),
+          ],
+          child: MaterialApp.router(
+            theme: buildLightTheme(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: appRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Statistics'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller?.index, 2);
+
+      for (final width in [820.0, 1360.0, 390.0]) {
+        tester.view.physicalSize = Size(width, 844);
+        await tester.pumpAndSettle();
+        expect(tester.widget<TabBar>(find.byType(TabBar)).controller?.index, 2);
+        expect(
+          find.byType(NavigationBar),
+          width < AppBreakpoints.sidebar ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
 
   testWidgets('shell shows a sync failure banner without hiding the page', (
     tester,
@@ -271,52 +336,23 @@ void main() {
     expect(find.text('Workouts'), findsOneWidget);
     expect(find.text('My status'), findsOneWidget);
     expect(find.text('Statistics'), findsOneWidget);
-    final summary = find.byKey(const ValueKey('runner-summary'));
-    expect(summary, findsOneWidget);
-    expect(
-      find.descendant(of: summary, matching: find.text('Account')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: summary, matching: find.text('52.3')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: summary, matching: find.text('Strong')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('runner-summary')), findsNothing);
 
     await tester.tap(find.text('My status'));
     await tester.pumpAndSettle();
+    final statusScrollable = find
+        .descendant(
+          of: find.byType(OverviewPage),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Current power'),
+      300,
+      scrollable: statusScrollable,
+    );
     expect(find.text('Current power'), findsWidgets);
-    expect(summary, findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('runner summary prefers the account nickname', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authStatusProvider.overrideWith(
-            (ref) async => const rust.AuthStatusDto(
-              authorized: true,
-              userId: 'u1',
-              nickname: 'Test Runner',
-              expiresAt: null,
-              needsReauth: false,
-            ),
-          ),
-        ],
-        child: wrapAnalytics(const RunnerHubPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final summary = find.byKey(const ValueKey('runner-summary'));
-    expect(summary, findsOneWidget);
-    expect(
-      find.descendant(of: summary, matching: find.text('Test Runner')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('runner-summary')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -325,13 +361,24 @@ void main() {
   ) async {
     await tester.pumpWidget(wrapAnalytics(const AnalysisHubPage()));
     await tester.pumpAndSettle();
-    expect(find.text('Fitness'), findsOneWidget);
-    expect(find.text('Power'), findsOneWidget);
-    expect(find.text('Technique'), findsOneWidget);
+    final tabs = find.byType(TabBar);
+    expect(
+      find.descendant(of: tabs, matching: find.text('Fitness')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: tabs, matching: find.text('Power')),
+      findsOneWidget,
+    );
+    final techniqueTab = find.descendant(
+      of: tabs,
+      matching: find.text('Technique'),
+    );
+    expect(techniqueTab, findsOneWidget);
 
-    await tester.tap(find.text('Technique'));
+    await tester.tap(techniqueTab);
     await tester.pumpAndSettle();
-    expect(find.text('Running technique'), findsOneWidget);
+    expect(find.text('Cadence · Stride'), findsOneWidget);
     await tester.tap(find.text('Compare'));
     await tester.pumpAndSettle();
     expect(find.text('Workout comparison'), findsOneWidget);
@@ -399,10 +446,10 @@ void main() {
     final runnerContext = tester.element(find.byType(RunnerHubPage));
     runnerContext.push('/workouts/w1');
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
-    expect(find.byIcon(Icons.menu), findsNothing);
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.byTooltip('Open navigation menu'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(RunnerHubPage), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -443,6 +490,13 @@ GoRouter _shellRouter() {
             builder: (context, state) => const PageScaffold(
               title: 'Training page',
               body: Center(child: Text('Training content')),
+            ),
+          ),
+          GoRoute(
+            path: '/settings/ai',
+            builder: (context, state) => const PageScaffold(
+              title: 'AI settings page',
+              body: Center(child: Text('AI settings content')),
             ),
           ),
           GoRoute(

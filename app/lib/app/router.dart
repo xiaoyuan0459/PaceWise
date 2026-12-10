@@ -1,11 +1,13 @@
 import 'package:go_router/go_router.dart';
 import 'package:pacebridge/app/shell.dart';
 import 'package:pacebridge/features/ai/ai_page.dart';
+import 'package:pacebridge/features/ai/ai_settings_sheet.dart';
 import 'package:pacebridge/features/compare/analysis_hub_page.dart';
 import 'package:pacebridge/features/overview/runner_hub_page.dart';
 import 'package:pacebridge/features/plan/plan_day_page.dart';
 import 'package:pacebridge/features/plan/training_hub_page.dart';
 import 'package:pacebridge/features/races/races_page.dart';
+import 'package:pacebridge/features/settings/appearance_page.dart';
 import 'package:pacebridge/features/settings/mcp_page.dart';
 import 'package:pacebridge/features/settings/settings_page.dart';
 import 'package:pacebridge/features/statistics/statistics_page.dart';
@@ -77,6 +79,14 @@ final appRouter = GoRouter(
           path: '/settings',
           builder: (context, state) =>
               const SettingsPage(section: SettingsPageSection.account),
+        ),
+        GoRoute(
+          path: '/settings/ai',
+          builder: (context, state) => const AiSettingsPage(),
+        ),
+        GoRoute(
+          path: '/settings/appearance',
+          builder: (context, state) => const AppearancePage(),
         ),
         GoRoute(
           path: '/settings/data',

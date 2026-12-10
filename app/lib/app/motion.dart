@@ -18,6 +18,9 @@ abstract final class AppMotion {
   /// 图表描线和数字滚动。
   static const Duration chart = Duration(milliseconds: 450);
 
+  /// 内容局部切换和数字/状态变化过渡。
+  static const Duration switchContent = Duration(milliseconds: 240);
+
   /// 列表逐行入场时每行错开的时间。
   static const Duration stagger = Duration(milliseconds: 40);
 
@@ -33,4 +36,8 @@ abstract final class AppMotion {
   /// 系统开了「减少动效」时直接跳到结果。
   static bool enabled(BuildContext context) =>
       !MediaQuery.disableAnimationsOf(context);
+
+  /// 开启减少动效时返回 [Duration.zero]，避免动画阻塞或掉帧。
+  static Duration resolve(BuildContext context, Duration base) =>
+      enabled(context) ? base : Duration.zero;
 }

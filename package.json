@@ -12,6 +12,7 @@
     "version:check": "node scripts/release/check-version-consistency.mjs",
     "privacy:scan": "node scripts/privacy/check.mjs --tree",
     "storage:check": "node scripts/storage/check-legacy-writes.mjs",
+    "preflight": "pwsh -NoProfile -File scripts/release/preflight.ps1",
     "relay:migrate": "wrangler d1 migrations apply zeppbridge-official --remote --migrations-dir migrations-official",
     "relay:deploy": "wrangler pages deploy public --project-name=zeppbridge --branch=main",
     "hooks:install": "node scripts/privacy/install-hooks.mjs",

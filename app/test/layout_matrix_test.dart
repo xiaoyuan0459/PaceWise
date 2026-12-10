@@ -10,6 +10,7 @@ import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/features/ai/ai_page.dart';
+import 'package:pacebridge/features/ai/ai_settings_sheet.dart';
 import 'package:pacebridge/features/compare/analysis_hub_page.dart';
 import 'package:pacebridge/features/compare/compare_page.dart';
 import 'package:pacebridge/features/overview/overview_page.dart';
@@ -83,7 +84,12 @@ void main() {
     for (final locale in locales) {
       for (final size in sizes) {
         tester.view.physicalSize = size;
-        await tester.pumpWidget(build(locale, theme));
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey((locale, size)),
+            child: build(locale, theme),
+          ),
+        );
         await tester.pumpAndSettle();
         await prepare?.call(tester, locale);
         final labels = tabs?.call(locale) ?? const <String>[];
@@ -309,6 +315,19 @@ void main() {
       'settings',
       (locale, theme) =>
           wrap(const SettingsPage(), locale: locale, theme: theme),
+    );
+  });
+
+  testWidgets('ai settings page fits every locale and width', (tester) async {
+    await check(
+      tester,
+      'ai_settings',
+      (locale, theme) => ProviderScope(
+        overrides: [
+          aiSettingsProvider.overrideWith(FakeAiSettingsNotifier.new),
+        ],
+        child: wrap(const AiSettingsPage(), locale: locale, theme: theme),
+      ),
     );
   });
 

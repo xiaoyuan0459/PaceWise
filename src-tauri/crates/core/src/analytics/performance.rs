@@ -48,6 +48,105 @@ const MAX_VDOT: f64 = 95.0;
 const MIN_PERFORMANCE_SECONDS: f64 = 300.0;
 const MAX_PERFORMANCE_SECONDS: f64 = 6.0 * 3600.0;
 
+/// 预测成绩的耐力衰减与训练背景参数：结合心肺漂移解耦与周跑量对长距离比赛做动力学修正。
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PredictionKinematics {
+    /// 个性化或默认 Riegel 耐力指数（1.03–1.12）。
+    pub base_exponent: f64,
+    /// `>= 45` 分钟平路长跑的后段心率/速度解耦中位数（%）。
+    pub median_decoupling_pct: Option<f64>,
+    /// 近 4 周周均跑量（km）。
+    pub weekly_km: Option<f64>,
+    /// 近期最长单次跑步距离（米）。
+    pub longest_run_m: f64,
+}
+
+/// 合成预测基准跑力：优先结合实时生理跑力 (`current_power`) 与近期竞速表现 (`performance_power`)。
+///
+/// 当两者同时存在时，实时心率跑力占 65% 以敏感捕捉近 2–6 周状态起伏，成绩跑力占 35% 稳定锚点；
+/// 仅有一侧数据时独立撑起预测，均缺失则返回 `None`。
+pub fn effective_prediction_power(
+    current_power: Option<f64>,
+    performance_power: Option<f64>,
+) -> Option<f64> {
+    let valid = |v: Option<f64>| v.filter(|x| x.is_finite() && (MIN_VDOT..=MAX_VDOT).contains(x));
+    match (valid(current_power), valid(performance_power)) {
+        (Some(cur), Some(perf)) => Some(round1(cur * 0.65 + perf * 0.35)),
+        (Some(cur), None) => Some(round1(cur)),
+        (None, Some(perf)) => Some(round1(perf)),
+        (None, None) => None,
+    }
+}
+
+/// 根据长跑有氧解耦程度动态修正 Riegel 耐力衰减指数。
+pub fn prediction_endurance_exponent(kin: PredictionKinematics) -> f64 {
+    let base = if kin.base_exponent.is_finite() && kin.base_exponent > 0.0 {
+        kin.base_exponent
+            .clamp(RIEGEL_MIN_EXPONENT, RIEGEL_MAX_EXPONENT)
+    } else {
+        RIEGEL_DEFAULT_EXPONENT
+    };
+    let drift_adjust = match kin.median_decoupling_pct.filter(|v| v.is_finite()) {
+        // 长距离后段解耦低说明线粒体/热适应成熟，耐力衰减更温和；解耦大则说明长程耗竭更陡峭。
+        Some(decoupling) if decoupling <= 3.0 => -0.006,
+        Some(decoupling) if decoupling > 5.0 => ((decoupling - 5.0) * 0.0025).min(0.025),
+        _ => 0.0,
+    };
+    round3((base + drift_adjust).clamp(1.035, RIEGEL_MAX_EXPONENT))
+}
+
+/// 完全由当前预测跑力 + 运动学/生理耐力模型推算目标距离完赛时间（秒），绝不直接照抄历史单次纪录。
+pub fn predict_distance_with_kinematics(
+    distance_m: f64,
+    power: f64,
+    kin: PredictionKinematics,
+) -> Option<f64> {
+    let daniels = predict_time(distance_m, power)?;
+    if distance_m <= 10_500.0 {
+        return Some(daniels);
+    }
+    let anchor_10k = predict_time(10_000.0, power)?;
+    let exponent = prediction_endurance_exponent(kin);
+    let riegel_from_power = anchor_10k * (distance_m / 10_000.0).powf(exponent);
+    let base_long = daniels.max(riegel_from_power);
+
+    // 专项有氧跑量或长距离拉练不足时，半马/全马糖原与肌肉疲劳导致后段速率下降。
+    let weekly_penalty = match kin.weekly_km.filter(|km| km.is_finite() && *km > 0.0) {
+        Some(km) if distance_m >= 40_000.0 && km < 65.0 => {
+            ((65.0 - km) / 65.0 * 0.08).clamp(0.0, 0.08)
+        }
+        Some(km) if distance_m >= 20_000.0 && km < 35.0 => {
+            ((35.0 - km) / 35.0 * 0.03).clamp(0.0, 0.03)
+        }
+        _ => 0.0,
+    };
+    let long_run_penalty = if kin.longest_run_m > 0.0 {
+        let min_spec = if distance_m >= 40_000.0 {
+            30_000.0
+        } else if distance_m >= 20_000.0 {
+            16_000.0
+        } else {
+            12_000.0
+        };
+        let max_penalty = if distance_m >= 40_000.0 {
+            0.05
+        } else if distance_m >= 20_000.0 {
+            0.025
+        } else {
+            0.02
+        };
+        if kin.longest_run_m < min_spec {
+            ((min_spec - kin.longest_run_m) / min_spec * max_penalty).clamp(0.0, max_penalty)
+        } else {
+            0.0
+        }
+    } else {
+        0.0
+    };
+    let predicted = base_long * (1.0 + weekly_penalty + long_run_penalty);
+    (predicted.is_finite() && predicted > 0.0).then_some(predicted)
+}
+
 /// 一个完整公里的分段，用于在训练里找最快连续窗口。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SplitEffort {

@@ -278,7 +278,7 @@ fn performance_power_uses_the_best_recent_five_kilometres() {
 }
 
 #[test]
-fn performance_predictions_use_a_recent_race_result() {
+fn performance_predictions_derive_from_running_power_not_raw_records() {
     let db = Database::in_memory().unwrap();
     let race_date = (Local::now().date_naive() - ChronoDuration::days(10)).to_string();
     let now = Utc::now().to_rfc3339();
@@ -292,17 +292,35 @@ fn performance_predictions_use_a_recent_race_result() {
         )
         .unwrap();
 
+    // 当存在实时心率跑力时，成绩预测严格跟随当前有效跑力变化，而非机械照抄旧纪录。
+    let day = Local::now().date_naive().to_string();
+    db.conn
+        .execute(
+            "INSERT INTO daily_performance (date, current_power, analysis_rev, computed_at)
+             VALUES(?1, 55.0, 'test', ?2)",
+            params![day, now],
+        )
+        .unwrap();
+
     let performance = db.performance_summary().unwrap();
     assert_eq!(performance.efforts.len(), 1);
     assert_eq!(performance.efforts[0].method, "race");
+    let pred_power = performance.prediction_power.expect("prediction power");
+    assert!(
+        pred_power > performance.power.unwrap(),
+        "prediction power {pred_power} should reflect higher current power"
+    );
     let ten_k = performance
         .predictions
         .iter()
         .find(|prediction| (prediction.distance_m - 10000.0).abs() < 0.01)
         .expect("10K prediction");
-    assert_eq!(ten_k.time_seconds, 2700);
-    assert_eq!(ten_k.source, "race");
-    assert_eq!(ten_k.confidence, "high");
+    assert_eq!(ten_k.source, "power");
+    assert!(
+        ten_k.time_seconds < 2700,
+        "higher effective power ({pred_power}) should predict faster than raw historical 2700s, got {}",
+        ten_k.time_seconds
+    );
     assert!(ten_k.low_seconds < ten_k.time_seconds);
     assert!(ten_k.high_seconds > ten_k.time_seconds);
     assert_eq!(performance.confidence, "high");
@@ -314,19 +332,22 @@ fn performance_predictions_keep_long_distances_conservative() {
     insert_split_run(&db, "recent-half", 5, &[300; 22]);
 
     let performance = db.performance_summary().unwrap();
+    let pred_power = performance.prediction_power.expect("prediction power");
+    assert_eq!(Some(pred_power), performance.power);
     let half = performance
         .predictions
         .iter()
         .find(|prediction| (prediction.distance_m - 21_097.5).abs() < 0.01)
         .expect("half marathon prediction");
-    assert_eq!(half.source, "recent");
-    assert!((half.time_seconds - 6_329).abs() <= 2);
+    assert_eq!(half.source, "power");
+    // 预测时间应围绕该跑力的 Daniels 等效半马水平，而非死板照抄原始分段。
+    assert!(half.time_seconds > 6_000 && half.time_seconds < 7_200);
     let marathon = performance
         .predictions
         .iter()
         .find(|prediction| (prediction.distance_m - 42_195.0).abs() < 0.01)
         .expect("marathon prediction");
-    assert_eq!(marathon.source, "model");
+    assert_eq!(marathon.source, "power");
     assert!(
         marathon.time_seconds > half.time_seconds * 2,
         "marathon {} should be slower than 2x half {}",
@@ -490,6 +511,40 @@ fn period_stats_all_starts_at_the_earliest_run() {
     assert_eq!(year.granularity, "month");
     assert_eq!(year.buckets.len(), 12);
     assert!(year.workouts <= 2);
+}
+
+#[test]
+fn sport_period_stats_use_the_selected_sport_for_history_and_totals() {
+    let db = Database::in_memory().unwrap();
+    insert_run(&db, "short-run", 1, true);
+    let start = local_start(35);
+    db.insert_workout(&Workout {
+        workout_id: "older-ride".into(),
+        workout_type: "ride".into(),
+        normalized_type: "ride".into(),
+        effective_type: "ride".into(),
+        start_time: start,
+        end_time: start + ChronoDuration::minutes(24),
+        distance_meters: Some(8000.0),
+        moving_seconds: Some(1200),
+        ..Default::default()
+    })
+    .unwrap();
+
+    let all = db.sport_period_stats("all", 0, "all").unwrap();
+    let running = db.period_stats("all", 0).unwrap();
+    let cycling = db.sport_period_stats("all", 0, "ride").unwrap();
+    assert_eq!((all.workouts, all.distance_meters), (2, 11600.0));
+    assert_eq!((running.workouts, running.distance_meters), (1, 3600.0));
+    assert_eq!((cycling.workouts, cycling.distance_meters), (1, 8000.0));
+    assert_eq!(
+        (cycling.moving_seconds, cycling.avg_pace_sec_per_km),
+        (1200, Some(150.0))
+    );
+    assert_eq!(all.start, cycling.start);
+    assert!(all.start < running.start);
+    assert_eq!(all.avg_pace_sec_per_km, None);
+    assert_eq!(cycling.current_power, None);
 }
 
 #[test]
@@ -798,5 +853,343 @@ fn missing_heart_rate_leaves_power_and_load_empty() {
     assert!(
         state[2].fatigue.is_none(),
         "missing load must not appear as recovery"
+    );
+}
+
+#[test]
+fn ability_profile_normalizes_zone_minutes_across_windows_and_uses_stride_duty_factor() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+    let lt_date = (Local::now().date_naive() - ChronoDuration::days(2)).to_string();
+    db.conn
+        .execute(
+            "INSERT INTO daily_metrics(date, metric, value, unit, source_scope)
+             VALUES(?1, 'lactate_threshold_pace', 280.0, 's/km', 'device')",
+            params![lt_date],
+        )
+        .unwrap();
+
+    for (id, days_ago) in [("w1", 1), ("w2", 10), ("w3", 20)] {
+        let start = local_start(days_ago);
+        let end = start + ChronoDuration::seconds(1800);
+        db.insert_workout(&Workout {
+            workout_id: id.into(),
+            workout_type: "run".into(),
+            normalized_type: "run".into(),
+            type_source: "string_field".into(),
+            effective_type: "run".into(),
+            start_time: start,
+            end_time: end,
+            distance_meters: Some(6_000.0),
+            avg_hr: Some(158),
+            max_hr: Some(190),
+            moving_seconds: Some(1800),
+            source_scope: SourceScope::Device,
+            sample_count: 361,
+            ..Default::default()
+        })
+        .unwrap();
+        let samples = (0..=1800)
+            .step_by(5)
+            .map(|offset| crate::decoder::WorkoutSample {
+                timestamp: start + ChronoDuration::seconds(offset),
+                heart_rate: Some(158),
+                speed: Some(3.333),
+                altitude_m: Some(0.0),
+                cadence: Some(180.0),
+                stride_cm: Some(111.0),
+                ground_contact_ms: Some(230.0),
+                vertical_oscillation_mm: Some(90.0),
+                ..Default::default()
+            })
+            .collect();
+        replace_series(&db, id, samples, Vec::new());
+    }
+
+    db.recompute_analytics(180).unwrap();
+    let profile_30 = db.ability_profile(30).unwrap();
+    let profile_180 = db.ability_profile(180).unwrap();
+
+    let dim_score = |p: &crate::analytics::RunningAbilityProfile, key: &str| {
+        p.dimensions
+            .iter()
+            .find(|d| d.key == key)
+            .and_then(|d| d.score)
+            .unwrap()
+    };
+    let thr_30 = dim_score(&profile_30, "threshold");
+    let thr_180 = dim_score(&profile_180, "threshold");
+    assert!(
+        (thr_30 - thr_180).abs() <= 1.0,
+        "weekly zone normalization should keep identical activity threshold close across 30d ({thr_30}) vs 180d ({thr_180})"
+    );
+
+    let econ_30 = dim_score(&profile_30, "economy");
+    assert!(
+        econ_30 >= 75.0,
+        "stride duty factor near 0.345 should contribute to a strong economy score, got {econ_30}"
+    );
+    let tech = db.technical_stats(30).unwrap();
+    let active_zone = tech
+        .zones
+        .iter()
+        .find(|z| z.cadence_spm.is_some())
+        .expect("active technical zone");
+    assert!((active_zone.cadence_spm.unwrap() - 180.0).abs() < 0.5);
+    assert!((active_zone.ground_contact_ms.unwrap() - 230.0).abs() < 0.5);
+    assert!(active_zone.flight_time_ms.unwrap() > 95.0);
+}
+
+#[test]
+fn technical_stats_filters_walk_outliers_and_converts_pace_fallback_units() {
+    let db = Database::in_memory().unwrap();
+    seed_daily_context(&db);
+
+    for (id, days_ago) in [("tech-good-1", 2), ("tech-good-2", 8), ("tech-good-3", 15)] {
+        let start_good = local_start(days_ago);
+        db.insert_workout(&Workout {
+            workout_id: id.into(),
+            workout_type: "run".into(),
+            normalized_type: "run".into(),
+            type_source: "string_field".into(),
+            effective_type: "run".into(),
+            start_time: start_good,
+            end_time: start_good + ChronoDuration::seconds(1200),
+            distance_meters: Some(4000.0),
+            avg_hr: Some(155),
+            max_hr: Some(190),
+            moving_seconds: Some(1200),
+            source_scope: SourceScope::Device,
+            sample_count: 241,
+            ..Default::default()
+        })
+        .unwrap();
+        let good_samples = (0..=1200)
+            .step_by(5)
+            .map(|offset| crate::decoder::WorkoutSample {
+                timestamp: start_good + ChronoDuration::seconds(offset),
+                heart_rate: Some(155),
+                pace: Some(0.30),
+                altitude_m: Some(0.0),
+                cadence: Some(180.0),
+                stride_cm: Some(112.0),
+                ground_contact_ms: Some(240.0),
+                vertical_oscillation_mm: Some(90.0),
+                ..Default::default()
+            })
+            .collect();
+        replace_series(&db, id, good_samples, Vec::new());
+    }
+
+    let start_outlier = local_start(1);
+    db.insert_workout(&Workout {
+        workout_id: "tech-outlier".into(),
+        workout_type: "run".into(),
+        normalized_type: "run".into(),
+        type_source: "string_field".into(),
+        effective_type: "run".into(),
+        start_time: start_outlier,
+        end_time: start_outlier + ChronoDuration::seconds(1200),
+        distance_meters: Some(4000.0),
+        avg_hr: Some(140),
+        max_hr: Some(190),
+        avg_cadence_spm: Some(85.0),
+        avg_stride_cm: Some(30.0),
+        moving_seconds: Some(1200),
+        source_scope: SourceScope::Device,
+        sample_count: 241,
+        ..Default::default()
+    })
+    .unwrap();
+    let outlier_samples = (0..=1200)
+        .step_by(5)
+        .map(|offset| crate::decoder::WorkoutSample {
+            timestamp: start_outlier + ChronoDuration::seconds(offset),
+            heart_rate: Some(140),
+            speed: Some(3.333),
+            cadence: Some(85.0),
+            stride_cm: Some(30.0),
+            ground_contact_ms: Some(600.0),
+            vertical_oscillation_mm: Some(220.0),
+            vertical_ratio_pct: Some(35.0),
+            ..Default::default()
+        })
+        .collect();
+    replace_series(&db, "tech-outlier", outlier_samples, Vec::new());
+
+    db.recompute_analytics(30).unwrap();
+    let stats = db.technical_stats(30).unwrap();
+    let active = stats
+        .zones
+        .iter()
+        .find(|z| z.cadence_spm.is_some())
+        .expect("pace fallback * 1000 should land in a pace zone");
+    assert!((active.cadence_spm.unwrap() - 180.0).abs() < 1.0);
+    assert!((active.stride_cm.unwrap() - 112.0).abs() < 1.0);
+    assert!((active.ground_contact_ms.unwrap() - 240.0).abs() < 1.0);
+    assert!((active.vertical_oscillation_mm.unwrap() - 90.0).abs() < 1.0);
+    assert!(active.flight_time_ms.unwrap() > 80.0);
+}
+
+#[test]
+fn recompute_uses_rolling_rhr_and_decays_unobserved_gap_days() {
+    let db = Database::in_memory().unwrap();
+    let today = Local::now().date_naive();
+    for days_ago in 20..=30 {
+        let date = (today - ChronoDuration::days(days_ago)).to_string();
+        db.conn
+            .execute(
+                "INSERT INTO daily_metrics(date, metric, value, unit, source_scope)
+                 VALUES(?1, 'resting_hr', 50.0, 'bpm', 'device')",
+                params![date],
+            )
+            .unwrap();
+    }
+    for days_ago in 1..=10 {
+        let date = (today - ChronoDuration::days(days_ago)).to_string();
+        db.conn
+            .execute(
+                "INSERT INTO daily_metrics(date, metric, value, unit, source_scope)
+                 VALUES(?1, 'resting_hr', 62.0, 'bpm', 'device')",
+                params![date],
+            )
+            .unwrap();
+    }
+    insert_run(&db, "early-run", 22, true);
+    insert_run(&db, "recent-run", 2, true);
+
+    db.recompute_analytics(40).unwrap();
+
+    let (trimp_early, trimp_recent): (f64, f64) = (
+        db.conn
+            .query_row(
+                "SELECT trimp FROM workout_analytics WHERE workout_id = 'early-run'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap(),
+        db.conn
+            .query_row(
+                "SELECT trimp FROM workout_analytics WHERE workout_id = 'recent-run'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap(),
+    );
+    assert!(
+        trimp_early > trimp_recent + 1.0,
+        "historical run at lower rolling RHR ({trimp_early}) should have higher TRIMP than identical HR run at higher rolling RHR ({trimp_recent})"
+    );
+
+    let gap_day = (today - ChronoDuration::days(15)).to_string();
+    let run_day = (today - ChronoDuration::days(22)).to_string();
+    let (fit_run, fit_gap, trimp_gap, form_gap): (f64, f64, Option<f64>, Option<f64>) = (
+        db.conn
+            .query_row(
+                "SELECT fitness FROM daily_performance WHERE date = ?1",
+                [&run_day],
+                |row| row.get(0),
+            )
+            .unwrap(),
+        db.conn
+            .query_row(
+                "SELECT fitness FROM daily_performance WHERE date = ?1",
+                [&gap_day],
+                |row| row.get(0),
+            )
+            .unwrap(),
+        db.conn
+            .query_row(
+                "SELECT trimp_total FROM daily_performance WHERE date = ?1",
+                [&gap_day],
+                |row| row.get(0),
+            )
+            .unwrap(),
+        db.conn
+            .query_row(
+                "SELECT form FROM daily_performance WHERE date = ?1",
+                [&gap_day],
+                |row| row.get(0),
+            )
+            .unwrap(),
+    );
+    assert!(trimp_gap.is_none());
+    assert!(form_gap.is_none());
+    assert!(
+        fit_gap < fit_run,
+        "unobserved historical gap day ({fit_gap}) must decay CTL compared to prior run day ({fit_run})"
+    );
+}
+
+#[test]
+fn performance_summary_uses_actual_longest_run_including_trail() {
+    let seed_with_trail = |include_trail: bool| {
+        let db = Database::in_memory().unwrap();
+        seed_daily_context(&db);
+        let start_road = local_start(10);
+        db.insert_workout(&Workout {
+            workout_id: "road-10k".into(),
+            workout_type: "run".into(),
+            normalized_type: "run".into(),
+            type_source: "string_field".into(),
+            effective_type: "run".into(),
+            start_time: start_road,
+            end_time: start_road + ChronoDuration::seconds(3000),
+            distance_meters: Some(10_000.0),
+            avg_hr: Some(165),
+            max_hr: Some(190),
+            moving_seconds: Some(3000),
+            source_scope: SourceScope::Device,
+            sample_count: 601,
+            ..Default::default()
+        })
+        .unwrap();
+        let road_samples = (0..=3000)
+            .step_by(5)
+            .map(|offset| crate::decoder::WorkoutSample {
+                timestamp: start_road + ChronoDuration::seconds(offset),
+                heart_rate: Some(165),
+                speed: Some(3.333),
+                altitude_m: Some(0.0),
+                ..Default::default()
+            })
+            .collect();
+        replace_series(&db, "road-10k", road_samples, Vec::new());
+
+        if include_trail {
+            let start_trail = local_start(5);
+            db.insert_workout(&Workout {
+                workout_id: "trail-28k".into(),
+                workout_type: "trail_running".into(),
+                normalized_type: "trail_running".into(),
+                type_source: "string_field".into(),
+                effective_type: "trail_running".into(),
+                start_time: start_trail,
+                end_time: start_trail + ChronoDuration::seconds(10_800),
+                distance_meters: Some(28_000.0),
+                avg_hr: Some(148),
+                max_hr: Some(190),
+                moving_seconds: Some(10_800),
+                source_scope: SourceScope::Device,
+                sample_count: 0,
+                ..Default::default()
+            })
+            .unwrap();
+        }
+        db.recompute_analytics(180).unwrap();
+        let summary = db.performance_summary().unwrap();
+        summary
+            .predictions
+            .into_iter()
+            .find(|p| (p.distance_m - 42_195.0).abs() < 1.0)
+            .unwrap()
+            .time_seconds
+    };
+
+    let only_10k_marathon = seed_with_trail(false);
+    let with_trail_marathon = seed_with_trail(true);
+    assert!(
+        with_trail_marathon < only_10k_marathon,
+        "including 28km trail long run ({with_trail_marathon}s) should reduce marathon penalty vs 10km longest ({only_10k_marathon}s)"
     );
 }

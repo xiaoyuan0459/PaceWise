@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
 import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
@@ -23,36 +24,64 @@ class AuxiliaryPlanLibrary extends StatelessWidget {
         const SizedBox(height: 8),
         for (final kind in AuxiliaryPlanKind.values) ...[
           if (kind != AuxiliaryPlanKind.warmup) const SizedBox(height: 12),
-          Panel(
-            onTap: () => _open(context, kind),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  auxiliaryPlanTitle(l10n, kind),
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  auxiliaryPlanDescription(l10n, kind),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tones.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Text(
-                    kind == AuxiliaryPlanKind.warmup
-                        ? l10n.auxiliaryWarmupPreview
-                        : l10n.auxiliaryStrengthPreview,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: tones.accentInk,
+          Builder(
+            builder: (context) {
+              final isWarmup = kind == AuxiliaryPlanKind.warmup;
+              final color = isWarmup ? tones.warning : AppPalette.pace(context);
+              final icon = isWarmup
+                  ? Icons.wb_sunny_outlined
+                  : Icons.fitness_center_rounded;
+              return Panel(
+                onTap: () => _open(context, kind),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        ToneIconBadge(
+                          icon: icon,
+                          color: color,
+                          size: 36,
+                          iconSize: 18,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                auxiliaryPlanTitle(l10n, kind),
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                auxiliaryPlanDescription(l10n, kind),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tones.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: TonePill(
+                        label: isWarmup
+                            ? l10n.auxiliaryWarmupPreview
+                            : l10n.auxiliaryStrengthPreview,
+                        color: color,
+                        compact: true,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ],

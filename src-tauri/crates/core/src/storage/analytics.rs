@@ -25,7 +25,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 分析结果的结构版本。算法或参数变化时往前走一格，触发一次全量回放。
-pub const ANALYTICS_REVISION: &str = "pacebridge-analytics-2026-12-v5";
+pub const ANALYTICS_REVISION: &str = "pacebridge-analytics-2026-12-v7-kinematics-calibrated";
 
 const ANALYTICS_META_KEY: &str = "analytics_revision";
 const RECOVERY_BASELINE_DAYS: i64 = 28;
@@ -285,6 +285,7 @@ impl Database {
         let start = today - Duration::days(days - 1);
 
         let thresholds = self.analytics_thresholds()?;
+        let resting_metrics = self.daily_metrics_map(start - Duration::days(30), today)?;
         let workouts = self.analytics_workouts(start, today)?;
         let mut trimp_by_day: BTreeMap<String, Vec<Option<f64>>> = BTreeMap::new();
         // 够格的训练先记下未锚定的即时跑力；锚定要用全窗口的成绩证据，
@@ -293,12 +294,17 @@ impl Database {
 
         for workout in &workouts {
             let samples = self.analytics_samples(&workout.workout_id, &workout.start_time)?;
+            let workout_day = NaiveDate::parse_from_str(&workout.day, "%Y-%m-%d").ok();
+            let day_thresholds = thresholds.map(|base| match workout_day {
+                Some(day) => thresholds_for_day(base, day, &resting_metrics),
+                None => base,
+            });
             let power = if PowerSurface::from_workout_kind(&workout.kind).is_some() {
-                thresholds.map(|thresholds| instant_power(&samples, thresholds))
+                day_thresholds.map(|thresholds| instant_power(&samples, thresholds))
             } else {
                 None
             };
-            let trimp_value = thresholds.and_then(|thresholds| {
+            let trimp_value = day_thresholds.and_then(|thresholds| {
                 trimp(
                     workout.duration_seconds?,
                     workout.avg_hr,
@@ -704,10 +710,27 @@ impl Database {
     /// `offset` 以所选周期为单位前后移动；`all` 忽略它，从库里最早一条跑步
     /// 开始算到本机今天。
     pub fn period_stats(&self, period: &str, offset: i64) -> Result<PeriodStats> {
+        self.sport_period_stats(period, offset, "running")
+    }
+
+    pub fn sport_period_stats(
+        &self,
+        period: &str,
+        offset: i64,
+        sport: &str,
+    ) -> Result<PeriodStats> {
         let period = StatsPeriod::parse(period)
             .ok_or_else(|| ZeppBridgeError::ConfigError(format!("未知的统计周期: {period}")))?;
         let today = Local::now().date_naive();
-        let earliest = self.earliest_run_date()?;
+        let effective_type = "COALESCE(workout_type_override, workout_type)";
+        let filter = format!("(:sport = 'all' OR (:sport = 'running' AND {effective_type} IN ({RUN_TYPES_SQL})) OR (:sport <> 'running' AND {effective_type} = :sport))");
+        let earliest: Option<String> = self.conn.query_row(
+            &format!("SELECT date(start_time, 'localtime') FROM workouts_visible WHERE {filter} ORDER BY start_time LIMIT 1"),
+            rusqlite::named_params! { ":sport": sport },
+            |row| row.get::<_, Option<String>>(0),
+        ).optional()?.flatten();
+        let earliest =
+            earliest.and_then(|value| NaiveDate::parse_from_str(&value, "%Y-%m-%d").ok());
         let range = stats_range(period, offset, today, earliest);
         let bucket_ranges = stats_buckets(range);
         let mut buckets = vec![(0.0_f64, 0_i64); bucket_ranges.len()];
@@ -719,17 +742,21 @@ impl Database {
         let mut hr_sum = 0.0_f64;
         let mut hr_count = 0_i64;
 
+        let (start, end) = (range.start.to_string(), range.end.to_string());
+        let (lower, upper) = super::utc_bounds_or_unbounded(&start, &end);
         let mut statement = self.conn.prepare(&format!(
             "SELECT date(start_time, 'localtime'), distance_meters,
                     COALESCE(NULLIF(moving_seconds, 0),
                         CAST(ROUND((julianday(end_time) - julianday(start_time)) * 86400) AS INTEGER)),
                     avg_hr
              FROM workouts_visible
-             WHERE COALESCE(workout_type_override, workout_type) IN ({RUN_TYPES_SQL})
-               AND date(start_time, 'localtime') BETWEEN ?1 AND ?2"
+             WHERE start_time >= :lower AND start_time < :upper
+               AND date(start_time, 'localtime') BETWEEN :start AND :end AND {filter}"
         ))?;
         let rows = statement.query_map(
-            params![range.start.to_string(), range.end.to_string()],
+            rusqlite::named_params! {
+                ":lower": lower, ":upper": upper, ":start": start, ":end": end, ":sport": sport,
+            },
             |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -769,18 +796,22 @@ impl Database {
 
         // 只汇总跑步的 TRIMP：同一天的骑行、力量也会进 daily_performance，
         // 但统计页的距离、次数都只算跑步，负荷的口径要和它们一致。
-        let training_load =
-            self.running_trimp_between(&range.start.to_string(), &range.end.to_string())?;
-        let current_power: Option<f64> = self
-            .conn
-            .query_row(
-                "SELECT current_power FROM daily_performance
+        let (training_load, current_power) = if sport == "running" {
+            let training_load = self.running_trimp_between(&start, &end)?;
+            let current_power: Option<f64> = self
+                .conn
+                .query_row(
+                    "SELECT current_power FROM daily_performance
                  WHERE date BETWEEN ?1 AND ?2 AND current_power IS NOT NULL
                  ORDER BY date DESC LIMIT 1",
-                params![range.start.to_string(), range.end.to_string()],
-                |row| row.get(0),
-            )
-            .optional()?;
+                    params![start, end],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            (training_load, current_power)
+        } else {
+            (None, None)
+        };
         let avg_hr = if hr_seconds > 0 {
             Some(round1(hr_weighted / hr_seconds as f64))
         } else if hr_count > 0 {
@@ -791,15 +822,19 @@ impl Database {
 
         Ok(PeriodStats {
             period: period.as_str().to_string(),
-            start: range.start.to_string(),
-            end: range.end.to_string(),
+            start,
+            end,
             granularity: range.bucket.as_str().to_string(),
             has_previous: stats_has_previous(period, offset, today, earliest),
             has_next: stats_has_next(period, offset, today, earliest),
             workouts,
             distance_meters: round1(distance),
             moving_seconds: moving,
-            avg_pace_sec_per_km: pace(moving as f64, distance),
+            avg_pace_sec_per_km: if sport == "all" {
+                None
+            } else {
+                pace(moving as f64, distance)
+            },
             training_load: training_load.map(round1),
             avg_hr,
             current_power,
@@ -841,10 +876,18 @@ impl Database {
     /// 步频 / 步幅优先用运动汇总；触地时间、垂直振幅等没有汇总列，按逐点
     /// 样本自身的配速区间聚合。缺失值保持为空，不用 0 或 50:50 代替。
     pub fn technical_stats(&self, window_days: i64) -> Result<TechnicalStats> {
+        self.technical_stats_ending(window_days, Local::now().date_naive())
+    }
+
+    /// 按截至日统计配速分区步态动力学。供历史截面的能力画像复用，并过滤步行噪声与异常极值。
+    pub(crate) fn technical_stats_ending(
+        &self,
+        window_days: i64,
+        today: NaiveDate,
+    ) -> Result<TechnicalStats> {
         let days = window_days.clamp(1, 3650);
-        let today = Local::now().date_naive();
         let start = today - Duration::days(days - 1);
-        let zones = self.training_zones()?;
+        let zones = self.training_zones_ending(today)?;
         let mut accumulators: Vec<ZoneAccumulator> = zones
             .zones
             .iter()
@@ -912,7 +955,9 @@ impl Database {
                                 sample
                                     .pace
                                     .filter(|value| value.is_finite() && *value > 0.0)
-                            });
+                                    .map(|pace_s_per_m| pace_s_per_m * 1000.0)
+                            })
+                            .filter(|pace| (120.0..=1_200.0).contains(pace));
                         let Some(sample_pace) = sample_pace else {
                             return Ok(());
                         };
@@ -920,14 +965,22 @@ impl Database {
                             return Ok(());
                         };
                         let accumulator = &mut accumulators[index];
-                        let cadence = positive_metric(sample.cadence);
-                        let stride = positive_metric(sample.stride_cm);
-                        let contact = positive_metric(sample.ground_contact_ms);
-                        let oscillation = positive_metric(sample.vertical_oscillation_mm);
+                        let cadence = positive_metric(sample.cadence).filter(|value| {
+                            (FLIGHT_CADENCE_SPM.0..=FLIGHT_CADENCE_SPM.1).contains(value)
+                        });
+                        let stride = positive_metric(sample.stride_cm)
+                            .filter(|value| (50.0..=250.0).contains(value));
+                        let contact = positive_metric(sample.ground_contact_ms).filter(|value| {
+                            (FLIGHT_GROUND_CONTACT_MS.0..=FLIGHT_GROUND_CONTACT_MS.1)
+                                .contains(value)
+                        });
+                        let oscillation = positive_metric(sample.vertical_oscillation_mm)
+                            .filter(|value| (20.0..=180.0).contains(value));
                         let ratio = oscillation
                             .zip(stride)
                             .map(|(mm, cm)| mm / (cm * 10.0) * 100.0)
-                            .or_else(|| positive_metric(sample.vertical_ratio_pct));
+                            .or_else(|| positive_metric(sample.vertical_ratio_pct))
+                            .filter(|value| (2.0..=25.0).contains(value));
                         if [cadence, stride, contact, oscillation, ratio]
                             .iter()
                             .any(Option::is_some)
@@ -962,11 +1015,16 @@ impl Database {
                 let pace = seconds as f64 * 1000.0 / distance_m;
                 if let Some(index) = pace_zone_index(&zones.zones, pace) {
                     let accumulator = &mut accumulators[index];
-                    if let Some(value) = positive_metric(cadence).filter(|_| !sampled_cadence) {
+                    if let Some(value) = positive_metric(cadence).filter(|value| {
+                        !sampled_cadence
+                            && (FLIGHT_CADENCE_SPM.0..=FLIGHT_CADENCE_SPM.1).contains(value)
+                    }) {
                         accumulator.cadence.add(value, seconds as f64);
                         accumulator.workout_ids.insert(workout_id.clone());
                     }
-                    if let Some(value) = positive_metric(stride).filter(|_| !sampled_stride) {
+                    if let Some(value) = positive_metric(stride)
+                        .filter(|value| !sampled_stride && (50.0..=250.0).contains(value))
+                    {
                         accumulator.stride.add(value, seconds as f64);
                         accumulator.workout_ids.insert(workout_id.clone());
                     }
@@ -1073,34 +1131,33 @@ impl Database {
 
     /// 当前乳酸阈值心率与配速，取最近 365 天的最新读数。
     pub fn lactate_threshold(&self) -> Result<LactateThreshold> {
+        self.lactate_threshold_ending(Local::now().date_naive())
+    }
+
+    /// 取截止日往前 365 天内的最新乳酸阈值读数（同日合并值优先）。
+    pub(crate) fn lactate_threshold_ending(&self, end: NaiveDate) -> Result<LactateThreshold> {
+        let start = (end - Duration::days(364)).to_string();
+        let end_text = end.to_string();
         let reading = |metric: &str| -> Result<Option<ThresholdReading>> {
-            Ok(self
-                .metric_series(&[metric.to_string()], 365)?
-                .into_iter()
-                .next()
-                .and_then(|series| series.latest)
-                .filter(|point| point.value.is_finite() && point.value > 0.0)
-                .map(|point| ThresholdReading {
-                    date: point.date,
-                    value: point.value,
-                }))
+            let row: Option<(String, f64)> = self
+                .conn
+                .query_row(
+                    "SELECT date, value FROM daily_metrics
+                     WHERE metric = ?1 AND date BETWEEN ?2 AND ?3 AND value > 0
+                     ORDER BY date DESC, (source_scope = 'user_fused') DESC, value DESC, id DESC
+                     LIMIT 1",
+                    params![metric, start, end_text],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            Ok(row
+                .filter(|(_, value)| value.is_finite() && *value > 0.0)
+                .map(|(date, value)| ThresholdReading { date, value }))
         };
         Ok(LactateThreshold {
             hr: reading("lactate_threshold_hr")?,
             pace: reading("lactate_threshold_pace")?,
         })
-    }
-
-    fn earliest_run_date(&self) -> Result<Option<NaiveDate>> {
-        let earliest: Option<String> = self.conn.query_row(
-            &format!(
-                "SELECT MIN(date(start_time, 'localtime')) FROM workouts_visible
-                 WHERE COALESCE(workout_type_override, workout_type) IN ({RUN_TYPES_SQL})"
-            ),
-            [],
-            |row| row.get(0),
-        )?;
-        Ok(earliest.and_then(|value| NaiveDate::parse_from_str(&value, "%Y-%m-%d").ok()))
     }
 
     fn analytics_thresholds(&self) -> Result<Option<AthleteThresholds>> {
@@ -1159,7 +1216,10 @@ impl Database {
             workout_codec::fields::SPEED
                 | workout_codec::fields::PACE
                 | workout_codec::fields::HEART_RATE
-                | workout_codec::fields::ALTITUDE,
+                | workout_codec::fields::ALTITUDE
+                | workout_codec::fields::CADENCE
+                | workout_codec::fields::GROUND_CONTACT
+                | workout_codec::fields::VERTICAL_OSCILLATION,
             |sample| {
                 let speed = sample.speed.or_else(|| {
                     sample
@@ -1175,6 +1235,15 @@ impl Database {
                         .map(f64::from)
                         .filter(|value| value.is_finite() && *value > 0.0),
                     altitude_m: sample.altitude_m.filter(|value| value.is_finite()),
+                    cadence_spm: sample
+                        .cadence
+                        .filter(|value| value.is_finite() && *value > 0.0),
+                    ground_contact_ms: sample
+                        .ground_contact_ms
+                        .filter(|value| value.is_finite() && *value > 0.0),
+                    vertical_oscillation_mm: sample
+                        .vertical_oscillation_mm
+                        .filter(|value| value.is_finite() && *value > 0.0),
                 });
                 Ok(())
             },
@@ -1229,6 +1298,10 @@ impl Database {
             };
             if let Some(load) = trimp_total {
                 state = state.advance(load);
+            } else if !trimp_by_day.contains_key(&key) && !has_daily_signal && day < end {
+                // 完全没有佩戴和训练记录的历史间隙日仍需按 0 负荷自然衰减 CTL/ATL，
+                // 但当日 `trimp_total` 和 `form` 维持为空，不把部分缺测心率日误作休息日。
+                state = state.advance(0.0);
             }
             daily_trimp.insert(key.clone(), trimp_total);
             let form = trimp_total
@@ -1536,6 +1609,37 @@ impl ZoneAccumulator {
             ground_contact_balance_right_pct: None,
         }
     }
+}
+
+fn thresholds_for_day(
+    base: AthleteThresholds,
+    day: NaiveDate,
+    metrics: &HashMap<String, HashMap<String, f64>>,
+) -> AthleteThresholds {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for offset in 0..30 {
+        let key = (day - Duration::days(offset)).to_string();
+        if let Some(value) = metrics
+            .get(&key)
+            .and_then(|row| row.get("resting_hr"))
+            .copied()
+            .filter(|value| value.is_finite() && (25.0..=120.0).contains(value))
+        {
+            sum += value;
+            count += 1;
+        }
+    }
+    if count >= 3 {
+        let mean = sum / count as f64;
+        if mean < base.max_hr - 20.0 {
+            return AthleteThresholds {
+                max_hr: base.max_hr,
+                resting_hr: mean,
+            };
+        }
+    }
+    base
 }
 
 fn positive_metric(value: Option<f64>) -> Option<f64> {

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/data/ai.dart';
 import 'package:pacebridge/data/ai_analysis.dart';
+import 'package:pacebridge/data/analytics.dart';
+import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/plan.dart';
 import 'package:pacebridge/features/ai/ai_overview_panel.dart';
 import 'package:pacebridge/features/plan/training_log_page.dart';
@@ -74,7 +76,18 @@ GoRouter logRouter(List<rust.WorkoutSummaryDto> workouts) => GoRouter(
     GoRoute(
       path: '/log',
       builder: (context, state) => ProviderScope(
-        overrides: [planEditorProvider.overrideWith(FakePlanNotifier.new)],
+        overrides: [
+          planEditorProvider.overrideWith(FakePlanNotifier.new),
+          workoutsInRangeProvider.overrideWith(
+            (ref, range) async => workouts.where((workout) {
+              final date = formatIsoDate(
+                DateTime.fromMillisecondsSinceEpoch(workout.startTimeMs),
+              );
+              return date.compareTo(range.from) >= 0 &&
+                  date.compareTo(range.to) <= 0;
+            }).toList(),
+          ),
+        ],
         child: wrapAnalytics(TrainingLogPage(), workouts: workouts),
       ),
     ),

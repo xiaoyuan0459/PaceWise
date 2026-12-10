@@ -10,6 +10,36 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get appearanceTitle => '外观';
+
+  @override
+  String get appearanceTheme => '主题';
+
+  @override
+  String get appearanceSystem => '跟随系统';
+
+  @override
+  String get appearanceLight => '浅色';
+
+  @override
+  String get appearanceDark => '深色';
+
+  @override
+  String get appearanceSystemAccent => '使用系统强调色';
+
+  @override
+  String get appearanceSystemAccentHint => '将设备的强调色应用于控件和导航。';
+
+  @override
+  String get appearanceSystemAccentUnavailable => '此设备使用 PaceWise 配色。';
+
+  @override
+  String get appearanceSaveFailed => '无法保存外观设置，请重试。';
+
+  @override
+  String get chartReadout => '图表读数';
+
+  @override
   String get appTitle => '智跑 AI';
 
   @override
@@ -886,6 +916,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workoutSearchHint => '搜索训练';
+
+  @override
+  String get workoutCloseSearch => '关闭搜索';
+
+  @override
+  String get workoutClearSearch => '清除搜索';
+
+  @override
+  String get workoutClearFilters => '清除全部筛选';
 
   @override
   String get workoutFilterEmpty => '没有符合当前筛选条件的训练';
@@ -2850,4 +2889,229 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get detailStableSegment => '稳定段';
+
+  @override
+  String get bestFitness => '周期最佳体能';
+
+  @override
+  String get weeklyRunVolume => '周跑步训练量';
+
+  @override
+  String get weeklyRunVolumeNote => '最近四个自然周，含本周';
+
+  @override
+  String get detailOfflineRoute => '离线轨迹';
+
+  @override
+  String get detailPaceZonesEstimate => '按分段平均配速和分段时长估算';
+
+  @override
+  String get detailPaceOutsideZones => '区间之外';
+
+  @override
+  String get detailSplitAscent => '分段爬升';
+
+  @override
+  String get latestTraining => '最近一次训练';
+
+  @override
+  String get planManage => '管理课表';
+
+  @override
+  String get advancedPredictionTarget => '目标完赛用时';
+
+  @override
+  String get advancedPredictionFaster => '目标快于模型预测区间';
+
+  @override
+  String get advancedPredictionWithin => '目标落在模型预测区间内';
+
+  @override
+  String get advancedPredictionSlower => '目标慢于模型预测区间';
+
+  @override
+  String get technicalPeriodCompare => '周期对比';
+
+  @override
+  String get technicalPickPaceZone => '配速区间';
+
+  @override
+  String get technicalPeriodNote => '两个周期均以今天结束，同一配速区间对比';
+
+  @override
+  String get runningReviewZoneLoad => '跑步各强度训练负荷';
+
+  @override
+  String get raceCountdownTitle => '赛事倒计时';
+
+  @override
+  String get raceCountdownEmpty => '暂无待参加的赛事';
+
+  @override
+  String get technicalByWorkout => '按训练';
+
+  @override
+  String get advancedPredictionOpen => '比较目标成绩';
+
+  @override
+  String get advancedPredictionHistory => '同距离历史成绩';
+
+  @override
+  String get advancedPredictionHistoryGoal => '历史达标场次';
+
+  @override
+  String get advancedPredictionNoHistory => '这段时间暂无同距离完赛成绩';
+
+  @override
+  String get statisticsSport => '运动类型';
+
+  @override
+  String get statisticsSportEmpty => '本期没有该类型的运动';
+
+  @override
+  String get detailHeartRateTrend => '心率';
+
+  @override
+  String get detailRecordedPower => '跑步功率';
+
+  @override
+  String get detailAltitudeTrend => '海拔变化';
+
+  @override
+  String get detailRecordedTrend => '按运动时间展示腕表采样';
+
+  @override
+  String get technicalSelectFirstPeriod => '第一个周期';
+
+  @override
+  String get technicalSelectSecondPeriod => '第二个周期';
+
+  @override
+  String get abilityRadarTitle => '五维跑力分析';
+
+  @override
+  String get abilityRadarSubtitle => '从心肺耐力、速度与步态动力学拆解能力结构';
+
+  @override
+  String get abilityDimEndurance => '有氧耐力';
+
+  @override
+  String get abilityDimSpeed => '速度潜力';
+
+  @override
+  String get abilityDimThreshold => '乳酸阈值';
+
+  @override
+  String get abilityDimStability => '配速稳态';
+
+  @override
+  String get abilityDimEconomy => '跑步经济';
+
+  @override
+  String get abilityProfileBalanced => '均衡发展型';
+
+  @override
+  String get abilityProfileAerobic => '耐力优势型';
+
+  @override
+  String get abilityProfileSpeed => '速度爆发型';
+
+  @override
+  String get abilityProfileThreshold => '阈值推进型';
+
+  @override
+  String get abilityProfileSteady => '稳态节奏型';
+
+  @override
+  String get abilityProfileEconomical => '高效经济型';
+
+  @override
+  String get abilityProfileInsufficient => '数据积累中';
+
+  @override
+  String abilityFocusHint(String dimension) {
+    return '优先强化：$dimension';
+  }
+
+  @override
+  String predictionPowerBasis(String power) {
+    return '预测跑力 $power';
+  }
+
+  @override
+  String get racePredictionSourcePower => '跑力动力学';
+
+  @override
+  String get loadStatusCoachBalanced => '刺激与恢复均衡，处于稳步变强区间';
+
+  @override
+  String get loadStatusCoachReady => '恢复充分，体能领先疲劳，适合重点课表或赛事';
+
+  @override
+  String get loadStatusCoachTired => '短期疲劳高于体能储备，建议降速稳态或休整';
+
+  @override
+  String get settingsSectionAccount => '账号与同步';
+
+  @override
+  String get settingsSectionSync => '同步设置';
+
+  @override
+  String get settingsSectionAi => 'AI 教练';
+
+  @override
+  String get settingsSectionData => '数据与隐私';
+
+  @override
+  String get settingsSectionAbout => '关于应用';
+
+  @override
+  String settingsAiSubtitleReady(String model) {
+    return '已启用 · $model';
+  }
+
+  @override
+  String get settingsAiSubtitleDisabled => '已关闭';
+
+  @override
+  String get settingsAiSubtitleUnconfigured => '未配置 API Key';
+
+  @override
+  String get settingsClearDataHint => '清空本机训练库与授权记录，不影响云端';
+
+  @override
+  String get detailShowMoreMetrics => '展开更多数据';
+
+  @override
+  String get detailHideMoreMetrics => '收起更多数据';
+
+  @override
+  String get detailSplitsTotal => '总计';
+
+  @override
+  String get detailSplitColumn => '分段';
+
+  @override
+  String get detailSplitDuration => '用时';
+
+  @override
+  String get detailChartAvg => '平均';
+
+  @override
+  String get detailChartBest => '最佳';
+
+  @override
+  String get detailChartMax => '最大';
+
+  @override
+  String get detailElevationGain => '总爬升';
+
+  @override
+  String get detailElevationLoss => '总下降';
+
+  @override
+  String get detailAerobicEfficiency => '有氧效率';
+
+  @override
+  String get detailViewAiAndQuality => 'AI 训练点评与质量评分';
 }

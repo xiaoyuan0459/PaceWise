@@ -8,6 +8,7 @@
 //! 坡度补偿、Daniels 跑力对照、Banister TRIMP 与脉冲响应），不冒充任何闭源商业
 //! 算法的精确复刻。
 
+mod ability;
 mod load;
 mod performance;
 mod period;
@@ -18,6 +19,7 @@ mod recovery;
 #[cfg(test)]
 mod tests;
 
+pub use ability::*;
 pub use load::*;
 pub use performance::*;
 pub use period::*;
@@ -116,6 +118,9 @@ pub struct TrainingSample {
     pub speed_mps: Option<f64>,
     pub heart_rate: Option<f64>,
     pub altitude_m: Option<f64>,
+    pub cadence_spm: Option<f64>,
+    pub ground_contact_ms: Option<f64>,
+    pub vertical_oscillation_mm: Option<f64>,
 }
 
 impl TrainingSample {
@@ -125,6 +130,9 @@ impl TrainingSample {
             speed_mps: None,
             heart_rate: None,
             altitude_m: None,
+            cadence_spm: None,
+            ground_contact_ms: None,
+            vertical_oscillation_mm: None,
         }
     }
 
@@ -140,6 +148,18 @@ impl TrainingSample {
 
     pub fn with_altitude(mut self, altitude_m: f64) -> Self {
         self.altitude_m = Some(altitude_m);
+        self
+    }
+
+    pub fn with_biomechanics(
+        mut self,
+        cadence_spm: Option<f64>,
+        ground_contact_ms: Option<f64>,
+        vertical_oscillation_mm: Option<f64>,
+    ) -> Self {
+        self.cadence_spm = cadence_spm;
+        self.ground_contact_ms = ground_contact_ms;
+        self.vertical_oscillation_mm = vertical_oscillation_mm;
         self
     }
 }

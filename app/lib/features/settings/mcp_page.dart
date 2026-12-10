@@ -154,9 +154,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _SectionTitle(
-                  title: l10n.mcpReadRange,
-                ),
+                _SectionTitle(title: l10n.mcpReadRange),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
@@ -183,9 +181,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _SectionTitle(
-                  title: l10n.mcpCategories,
-                ),
+                _SectionTitle(title: l10n.mcpCategories),
                 const SizedBox(height: 4),
                 _switchTile(l10n.mcpWorkouts, 'workouts'),
                 _switchTile(l10n.mcpHeartRate, 'heartRate'),
@@ -235,9 +231,7 @@ class _McpSettingsPageState extends ConsumerState<McpSettingsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _SectionTitle(
-                  title: l10n.mcpTitle,
-                ),
+                _SectionTitle(title: l10n.mcpTitle),
                 const SizedBox(height: 8),
                 if (_binaryPath == null)
                   Text(

@@ -50,5 +50,6 @@ class _MarkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MarkPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _MarkPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

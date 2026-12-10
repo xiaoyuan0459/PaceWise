@@ -69,6 +69,15 @@ String formatShortDate(DateTime value) => '${value.month}/${value.day}';
 String formatShortDateTime(DateTime value) =>
     '${formatShortDate(value)} ${_two(value.hour)}:${_two(value.minute)}';
 
+/// 训练记录完整日期时间 `YYYY/MM/DD [周几] HH:mm`。
+String formatWorkoutDateTime(DateTime value, {String? weekday}) {
+  final date = '${value.year}/${_two(value.month)}/${_two(value.day)}';
+  final time = '${_two(value.hour)}:${_two(value.minute)}';
+  return weekday == null || weekday.isEmpty
+      ? '$date $time'
+      : '$date $weekday $time';
+}
+
 /// 解析 `h:mm:ss` 或 `m:ss` 完赛成绩，返回秒数；格式不合法返回 null。
 int? parseDuration(String raw) {
   final parts = raw.trim().split(':');

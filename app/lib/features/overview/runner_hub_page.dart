@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pacebridge/app/theme.dart';
+import 'package:pacebridge/data/advanced_auth.dart';
 import 'package:pacebridge/data/ai_analysis.dart';
 import 'package:pacebridge/data/analytics.dart';
 import 'package:pacebridge/data/auth.dart';
-import 'package:pacebridge/data/format.dart';
-import 'package:pacebridge/data/power_level.dart';
 import 'package:pacebridge/data/prefs.dart';
 import 'package:pacebridge/data/sync.dart';
 import 'package:pacebridge/features/overview/overview_page.dart';
@@ -15,6 +15,7 @@ import 'package:pacebridge/features/statistics/statistics_page.dart';
 import 'package:pacebridge/features/workout/workouts_page.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/widgets/hub_page.dart';
+import 'package:pacebridge/widgets/ui.dart';
 
 /// 跑者 Hub：运动记录、我的状态、运动统计。
 class RunnerHubPage extends ConsumerStatefulWidget {
@@ -26,6 +27,14 @@ class RunnerHubPage extends ConsumerStatefulWidget {
 
 class _RunnerHubPageState extends ConsumerState<RunnerHubPage> {
   bool _syncing = false;
+  bool _connectionNoticeExpired = false;
+  Timer? _connectionNoticeTimer;
+
+  @override
+  void dispose() {
+    _connectionNoticeTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _sync() async {
     final l10n = AppLocalizations.of(context);
@@ -66,21 +75,42 @@ class _RunnerHubPageState extends ConsumerState<RunnerHubPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final official = ref.watch(authStatusProvider);
+    final advanced = ref.watch(advancedStatusProvider);
+    final sync = ref.watch(syncStateProvider);
+    final showConnectionNotice =
+        !_connectionNoticeExpired &&
+        official.hasValue &&
+        advanced.hasValue &&
+        sync.hasValue &&
+        official.value?.authorized != true &&
+        advanced.value?.configured != true &&
+        (sync.value?.lastError?.trim().isEmpty ?? true);
+    if (showConnectionNotice) {
+      _connectionNoticeTimer ??= Timer(const Duration(seconds: 10), () {
+        setState(() => _connectionNoticeExpired = true);
+      });
+    }
     return HubPage(
       title: l10n.navRunner,
       labels: [l10n.runnerRecords, l10n.runnerStatus, l10n.runnerStatistics],
-      belowTabs: const _RunnerSummaryPanel(),
+      belowTabs: showConnectionNotice
+          ? MaterialBanner(
+              content: Text(l10n.connectionBannerBody),
+              backgroundColor: AppTones.of(context).page,
+              actions: [
+                TextButton(
+                  onPressed: () => context.push('/settings'),
+                  child: Text(l10n.connectZepp),
+                ),
+              ],
+            )
+          : null,
       actions: [
         IconButton(
           tooltip: l10n.syncNow,
           onPressed: _syncing ? null : _sync,
-          icon: _syncing
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.sync, size: 20),
+          icon: AnimatedSyncIcon(syncing: _syncing),
         ),
         const SizedBox(width: 4),
       ],
@@ -89,95 +119,6 @@ class _RunnerHubPageState extends ConsumerState<RunnerHubPage> {
         OverviewPage(embedded: true),
         StatisticsPage(embedded: true),
       ],
-    );
-  }
-}
-
-class _RunnerSummaryPanel extends ConsumerWidget {
-  const _RunnerSummaryPanel();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final tones = AppTones.of(context);
-    final auth = ref.watch(authStatusProvider).asData?.value;
-    final power = ref.watch(headlinePowerProvider).asData?.value.value;
-    final nickname = auth?.nickname?.trim();
-    final userId = auth?.userId?.trim();
-    final name = nickname != null && nickname.isNotEmpty
-        ? nickname
-        : userId != null && userId.isNotEmpty
-        ? userId
-        : l10n.settingsAccount;
-    return Container(
-      key: const ValueKey('runner-summary'),
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSpace.pageOf(context),
-        vertical: 12,
-      ),
-      decoration: BoxDecoration(
-        color: tones.page,
-        border: Border(bottom: BorderSide(color: tones.hairline)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.navRunner,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: tones.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                formatDecimal(power),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: power == null ? tones.textMuted : tones.accentInk,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              Text(
-                l10n.currentPower,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: tones.textMuted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: tones.raised,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: tones.hairline),
-            ),
-            child: Text(
-              powerLevelLabel(l10n, power),
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: tones.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

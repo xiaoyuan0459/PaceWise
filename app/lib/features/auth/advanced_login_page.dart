@@ -72,11 +72,17 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
     if (!mounted || _finished) return;
     if (_phase != _LoginPhase.opening && _phase != _LoginPhase.waiting) return;
     if (!_pageUrl.startsWith('https://watchface.zepp.com')) return;
-    unawaited(_controller?.loadUrl(urlRequest: URLRequest(url: WebUri(_fallbackLoginUrl))));
+    unawaited(
+      _controller?.loadUrl(
+        urlRequest: URLRequest(url: WebUri(_fallbackLoginUrl)),
+      ),
+    );
   }
 
   Future<void> _openFallback() async {
-    await _controller?.loadUrl(urlRequest: URLRequest(url: WebUri(_fallbackLoginUrl)));
+    await _controller?.loadUrl(
+      urlRequest: URLRequest(url: WebUri(_fallbackLoginUrl)),
+    );
   }
 
   Future<void> _onPageReady(String url) async {
@@ -95,14 +101,18 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
     try {
       final cookies = <Map<String, String>>[];
       try {
-        final jar = await CookieManager.instance().getCookies(url: WebUri(_pageUrl));
+        final jar = await CookieManager.instance().getCookies(
+          url: WebUri(_pageUrl),
+        );
         for (final cookie in jar) {
           cookies.add({'name': cookie.name, 'value': cookie.value});
         }
       } catch (_) {}
       var storage = <Map<String, String>>[];
       try {
-        final raw = await _controller!.evaluateJavascript(source: _extractScript);
+        final raw = await _controller!.evaluateJavascript(
+          source: _extractScript,
+        );
         if (raw != null) {
           final decoded = jsonDecode(raw.toString());
           if (decoded is Map) {
@@ -209,7 +219,9 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
     if (uri == null) return NavigationActionPolicy.ALLOW;
     if (uri.scheme != 'https') return NavigationActionPolicy.CANCEL;
     final host = uri.host.toLowerCase();
-    if (_thirdPartyHosts.any((blocked) => host == blocked || host.endsWith('.$blocked'))) {
+    if (_thirdPartyHosts.any(
+      (blocked) => host == blocked || host.endsWith('.$blocked'),
+    )) {
       if (mounted) {
         setState(() => _phase = _LoginPhase.blockedThirdParty);
       }
@@ -304,7 +316,9 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
                   _localizedError(l10n, _error!),
-                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.error,
+                  ),
                 ),
               ),
             if (_phase == _LoginPhase.verifying)
@@ -349,7 +363,9 @@ class _AdvancedLoginPageState extends ConsumerState<AdvancedLoginPage> {
                         });
                         unawaited(
                           _controller?.loadUrl(
-                            urlRequest: URLRequest(url: WebUri(_primaryLoginUrl)),
+                            urlRequest: URLRequest(
+                              url: WebUri(_primaryLoginUrl),
+                            ),
                           ),
                         );
                       },

@@ -29,7 +29,10 @@ class EqualHeightRow extends MultiChildRenderObjectWidget {
 
   @override
   // ignore: library_private_types_in_public_api
-  void updateRenderObject(BuildContext context, covariant RenderObject renderObject) {
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderObject renderObject,
+  ) {
     (renderObject as _RenderEqualHeightRow)
       ..gap = gap
       ..flexes = flexes;
@@ -73,8 +76,10 @@ class _RenderEqualHeightRow extends RenderBox
       size = constraints.smallest;
       return;
     }
-    final totalFlex = List.generate(count, (index) => _flexes[index % _flexes.length])
-        .fold<int>(0, (sum, value) => sum + value);
+    final totalFlex = List.generate(
+      count,
+      (index) => _flexes[index % _flexes.length],
+    ).fold<int>(0, (sum, value) => sum + value);
     final available = math.max(constraints.maxWidth - _gap * (count - 1), 0.0);
     final widths = [
       for (var index = 0; index < count; index++)

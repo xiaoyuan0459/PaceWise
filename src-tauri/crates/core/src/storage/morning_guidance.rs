@@ -10,6 +10,8 @@ const TREND_DAYS: u64 = 7;
 const TREND_MIN_SAMPLES: usize = 4;
 const LOAD_MAX_AGE_DAYS: i64 = 2;
 const LOAD_HIGH_RELATIVE_DIFFERENCE: f64 = 0.15;
+const MAD_TO_SIGMA: f64 = 1.4826;
+const DEVIATION_SIGMA_MULTIPLIER: f64 = 1.5;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -341,7 +343,9 @@ fn compare_with_history(
                     .collect(),
             )
         })
-        .map_or(minimum_shift, |mad| (1.5 * mad).max(minimum_shift));
+        .map_or(minimum_shift, |mad| {
+            (DEVIATION_SIGMA_MULTIPLIER * MAD_TO_SIGMA * mad).max(minimum_shift)
+        });
     let last_week: Vec<_> = values
         .range((today - Days::new(TREND_DAYS))..today)
         .map(|(_, value)| *value)

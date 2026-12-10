@@ -30,6 +30,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AbilityDimensionDto dco_decode_ability_dimension_dto(dynamic raw);
+
+  @protected
   AdvancedStatusDto dco_decode_advanced_status_dto(dynamic raw);
 
   @protected
@@ -95,6 +98,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LactateThresholdDto dco_decode_lactate_threshold_dto(dynamic raw);
 
   @protected
+  List<AbilityDimensionDto> dco_decode_list_ability_dimension_dto(dynamic raw);
+
+  @protected
   List<HeartRateZoneDto> dco_decode_list_heart_rate_zone_dto(dynamic raw);
 
   @protected
@@ -154,6 +160,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TrendPointDto> dco_decode_list_trend_point_dto(dynamic raw);
 
   @protected
+  List<WorkoutChartPointDto> dco_decode_list_workout_chart_point_dto(
+    dynamic raw,
+  );
+
+  @protected
+  List<WorkoutChartSeriesDto> dco_decode_list_workout_chart_series_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<WorkoutMonthSummaryDto> dco_decode_list_workout_month_summary_dto(
     dynamic raw,
   );
@@ -211,6 +227,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WorkoutDetailDto? dco_decode_opt_box_autoadd_workout_detail_dto(dynamic raw);
 
   @protected
+  List<WorkoutChartSeriesDto>? dco_decode_opt_list_workout_chart_series_dto(
+    dynamic raw,
+  );
+
+  @protected
   PerformanceEffortDto dco_decode_performance_effort_dto(dynamic raw);
 
   @protected
@@ -239,6 +260,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RoutePointDto dco_decode_route_point_dto(dynamic raw);
+
+  @protected
+  RunningAbilityProfileDto dco_decode_running_ability_profile_dto(dynamic raw);
 
   @protected
   SleepSummaryDayDto dco_decode_sleep_summary_day_dto(dynamic raw);
@@ -292,6 +316,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WeeklyTrainingDataDto dco_decode_weekly_training_data_dto(dynamic raw);
 
   @protected
+  WorkoutChartPointDto dco_decode_workout_chart_point_dto(dynamic raw);
+
+  @protected
+  WorkoutChartSeriesDto dco_decode_workout_chart_series_dto(dynamic raw);
+
+  @protected
   WorkoutDetailDto dco_decode_workout_detail_dto(dynamic raw);
 
   @protected
@@ -308,6 +338,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AbilityDimensionDto sse_decode_ability_dimension_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   AdvancedStatusDto sse_decode_advanced_status_dto(
@@ -383,6 +418,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LactateThresholdDto sse_decode_lactate_threshold_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<AbilityDimensionDto> sse_decode_list_ability_dimension_dto(
     SseDeserializer deserializer,
   );
 
@@ -468,6 +508,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WorkoutChartPointDto> sse_decode_list_workout_chart_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WorkoutChartSeriesDto> sse_decode_list_workout_chart_series_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WorkoutMonthSummaryDto> sse_decode_list_workout_month_summary_dto(
     SseDeserializer deserializer,
   );
@@ -537,6 +587,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WorkoutChartSeriesDto>? sse_decode_opt_list_workout_chart_series_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PerformanceEffortDto sse_decode_performance_effort_dto(
     SseDeserializer deserializer,
   );
@@ -575,6 +630,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RoutePointDto sse_decode_route_point_dto(SseDeserializer deserializer);
+
+  @protected
+  RunningAbilityProfileDto sse_decode_running_ability_profile_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SleepSummaryDayDto sse_decode_sleep_summary_day_dto(
@@ -648,6 +708,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WorkoutChartPointDto sse_decode_workout_chart_point_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WorkoutChartSeriesDto sse_decode_workout_chart_series_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WorkoutDetailDto sse_decode_workout_detail_dto(SseDeserializer deserializer);
 
   @protected
@@ -671,6 +741,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ability_dimension_dto(
+    AbilityDimensionDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_advanced_status_dto(
@@ -759,6 +835,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_lactate_threshold_dto(
     LactateThresholdDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ability_dimension_dto(
+    List<AbilityDimensionDto> self,
     SseSerializer serializer,
   );
 
@@ -865,6 +947,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_workout_chart_point_dto(
+    List<WorkoutChartPointDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_workout_chart_series_dto(
+    List<WorkoutChartSeriesDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_workout_month_summary_dto(
     List<WorkoutMonthSummaryDto> self,
     SseSerializer serializer,
@@ -949,6 +1043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_workout_chart_series_dto(
+    List<WorkoutChartSeriesDto>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_performance_effort_dto(
     PerformanceEffortDto self,
     SseSerializer serializer,
@@ -1004,6 +1104,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_route_point_dto(RoutePointDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_running_ability_profile_dto(
+    RunningAbilityProfileDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_sleep_summary_day_dto(
@@ -1089,6 +1195,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_weekly_training_data_dto(
     WeeklyTrainingDataDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workout_chart_point_dto(
+    WorkoutChartPointDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workout_chart_series_dto(
+    WorkoutChartSeriesDto self,
     SseSerializer serializer,
   );
 

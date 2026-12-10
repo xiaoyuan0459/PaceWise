@@ -10,6 +10,39 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get appearanceTitle => 'Appearance';
+
+  @override
+  String get appearanceTheme => 'Theme';
+
+  @override
+  String get appearanceSystem => 'Follow system';
+
+  @override
+  String get appearanceLight => 'Light';
+
+  @override
+  String get appearanceDark => 'Dark';
+
+  @override
+  String get appearanceSystemAccent => 'Use system accent';
+
+  @override
+  String get appearanceSystemAccentHint =>
+      'Apply your device’s accent color to controls and navigation.';
+
+  @override
+  String get appearanceSystemAccentUnavailable =>
+      'This device uses the PaceWise palette.';
+
+  @override
+  String get appearanceSaveFailed =>
+      'Couldn’t save appearance settings. Try again.';
+
+  @override
+  String get chartReadout => 'Chart data';
+
+  @override
   String get appTitle => 'Smart Run AI';
 
   @override
@@ -901,13 +934,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect Zepp and sync your first workout to get started.';
 
   @override
-  String get workoutFilterAllTypes => 'All types';
+  String get workoutFilterAllTypes => 'All sports';
 
   @override
   String get workoutFilterAllMonths => 'All months';
 
   @override
   String get workoutSearchHint => 'Search workouts';
+
+  @override
+  String get workoutCloseSearch => 'Close search';
+
+  @override
+  String get workoutClearSearch => 'Clear search';
+
+  @override
+  String get workoutClearFilters => 'Clear all filters';
 
   @override
   String get workoutFilterEmpty => 'No workouts match the current filters';
@@ -2974,4 +3016,241 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detailStableSegment => 'Steady segment';
+
+  @override
+  String get bestFitness => 'Peak fitness in this period';
+
+  @override
+  String get weeklyRunVolume => 'Weekly running volume';
+
+  @override
+  String get weeklyRunVolumeNote =>
+      'Last four calendar weeks, including this week';
+
+  @override
+  String get detailOfflineRoute => 'Offline route';
+
+  @override
+  String get detailPaceZonesEstimate =>
+      'Estimated using average split pace and split duration';
+
+  @override
+  String get detailPaceOutsideZones => 'Outside the zones';
+
+  @override
+  String get detailSplitAscent => 'Ascent by split';
+
+  @override
+  String get latestTraining => 'Latest workout';
+
+  @override
+  String get planManage => 'Manage plans';
+
+  @override
+  String get advancedPredictionTarget => 'Target finish time';
+
+  @override
+  String get advancedPredictionFaster =>
+      'Your target is faster than the predicted range';
+
+  @override
+  String get advancedPredictionWithin =>
+      'Your target is within the predicted range';
+
+  @override
+  String get advancedPredictionSlower =>
+      'Your target is slower than the predicted range';
+
+  @override
+  String get technicalPeriodCompare => 'Period comparison';
+
+  @override
+  String get technicalPickPaceZone => 'Pace zone';
+
+  @override
+  String get technicalPeriodNote =>
+      'Both periods end today and use the same pace zone';
+
+  @override
+  String get runningReviewZoneLoad => 'Running load by intensity';
+
+  @override
+  String get raceCountdownTitle => 'Race countdown';
+
+  @override
+  String get raceCountdownEmpty => 'No upcoming races';
+
+  @override
+  String get technicalByWorkout => 'By workout';
+
+  @override
+  String get advancedPredictionOpen => 'Compare a goal time';
+
+  @override
+  String get advancedPredictionHistory => 'Results at this distance';
+
+  @override
+  String get advancedPredictionHistoryGoal => 'Past races that met the goal';
+
+  @override
+  String get advancedPredictionNoHistory =>
+      'No same-distance results in this period';
+
+  @override
+  String get statisticsSport => 'Sport';
+
+  @override
+  String get statisticsSportEmpty => 'No workouts of this type in this period';
+
+  @override
+  String get detailHeartRateTrend => 'Heart rate';
+
+  @override
+  String get detailRecordedPower => 'Running power';
+
+  @override
+  String get detailAltitudeTrend => 'Elevation profile';
+
+  @override
+  String get detailRecordedTrend => 'Watch samples by elapsed time';
+
+  @override
+  String get technicalSelectFirstPeriod => 'First period';
+
+  @override
+  String get technicalSelectSecondPeriod => 'Second period';
+
+  @override
+  String get abilityRadarTitle => '5D running profile';
+
+  @override
+  String get abilityRadarSubtitle =>
+      'Physiological & biomechanical balance across 5 dimensions';
+
+  @override
+  String get abilityDimEndurance => 'Endurance';
+
+  @override
+  String get abilityDimSpeed => 'Speed';
+
+  @override
+  String get abilityDimThreshold => 'Threshold';
+
+  @override
+  String get abilityDimStability => 'Pacing';
+
+  @override
+  String get abilityDimEconomy => 'Economy';
+
+  @override
+  String get abilityProfileBalanced => 'Well-balanced';
+
+  @override
+  String get abilityProfileAerobic => 'Endurance-led';
+
+  @override
+  String get abilityProfileSpeed => 'Speed-led';
+
+  @override
+  String get abilityProfileThreshold => 'Threshold-strong';
+
+  @override
+  String get abilityProfileSteady => 'Steady pacer';
+
+  @override
+  String get abilityProfileEconomical => 'Economical gait';
+
+  @override
+  String get abilityProfileInsufficient => 'Building baseline';
+
+  @override
+  String abilityFocusHint(String dimension) {
+    return 'Focus area: $dimension';
+  }
+
+  @override
+  String predictionPowerBasis(String power) {
+    return 'Prediction power $power';
+  }
+
+  @override
+  String get racePredictionSourcePower => 'Power kinetics';
+
+  @override
+  String get loadStatusCoachBalanced =>
+      'Balanced load and recovery — steady progression zone';
+
+  @override
+  String get loadStatusCoachReady =>
+      'Fresh & primed — fitness outweighs short-term fatigue';
+
+  @override
+  String get loadStatusCoachTired =>
+      'Short-term fatigue leads fitness — ease off or recover';
+
+  @override
+  String get settingsSectionAccount => 'Account & sync';
+
+  @override
+  String get settingsSectionSync => 'Sync';
+
+  @override
+  String get settingsSectionAi => 'AI Coach';
+
+  @override
+  String get settingsSectionData => 'Data & privacy';
+
+  @override
+  String get settingsSectionAbout => 'About';
+
+  @override
+  String settingsAiSubtitleReady(String model) {
+    return 'Enabled · $model';
+  }
+
+  @override
+  String get settingsAiSubtitleDisabled => 'Disabled';
+
+  @override
+  String get settingsAiSubtitleUnconfigured => 'API key not configured';
+
+  @override
+  String get settingsClearDataHint =>
+      'Clears local library and auth metadata; cloud data stays';
+
+  @override
+  String get detailShowMoreMetrics => 'More metrics';
+
+  @override
+  String get detailHideMoreMetrics => 'Less metrics';
+
+  @override
+  String get detailSplitsTotal => 'Total';
+
+  @override
+  String get detailSplitColumn => 'Split';
+
+  @override
+  String get detailSplitDuration => 'Time';
+
+  @override
+  String get detailChartAvg => 'Avg';
+
+  @override
+  String get detailChartBest => 'Best';
+
+  @override
+  String get detailChartMax => 'Max';
+
+  @override
+  String get detailElevationGain => 'Ascent';
+
+  @override
+  String get detailElevationLoss => 'Descent';
+
+  @override
+  String get detailAerobicEfficiency => 'Aerobic eff.';
+
+  @override
+  String get detailViewAiAndQuality => 'AI review & quality';
 }

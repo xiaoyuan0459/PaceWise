@@ -1,21 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pacebridge/app/palette.dart';
+import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/running_review.dart';
+import 'package:pacebridge/data/workout_display.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
 import 'package:pacebridge/widgets/charts.dart';
 import 'package:pacebridge/widgets/metric_widgets.dart' show ChartEmpty;
 import 'package:pacebridge/widgets/ui.dart';
 
 class RunningReviewPanel extends ConsumerWidget {
-  const RunningReviewPanel({
-    required this.range,
-    this.showIntensity = true,
-    super.key,
-  });
+  const RunningReviewPanel({required this.range, super.key});
 
   final RunningReviewRange range;
-  final bool showIntensity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,6 +23,8 @@ class RunningReviewPanel extends ConsumerWidget {
       header: PanelHeader(
         title: l10n.runningReviewTitle,
         subtitle: '${range.from} – ${range.to}',
+        icon: Icons.directions_run_rounded,
+        iconColor: AppTones.of(context).accentInk,
       ),
       child: data.when(
         loading: () => const ChartEmpty(height: 48),
@@ -37,18 +37,16 @@ class RunningReviewPanel extends ConsumerWidget {
             ),
           ],
         ),
-        data: (review) =>
-            _RunningReviewBody(review: review, showIntensity: showIntensity),
+        data: (review) => _RunningReviewBody(review: review),
       ),
     );
   }
 }
 
 class _RunningReviewBody extends StatelessWidget {
-  const _RunningReviewBody({required this.review, required this.showIntensity});
+  const _RunningReviewBody({required this.review});
 
   final RunningReview review;
-  final bool showIntensity;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +83,7 @@ class _RunningReviewBody extends StatelessWidget {
           ),
         if (review.roadStability.isEmpty && review.treadmillStability.isEmpty)
           Text(l10n.runningReviewNoData),
-        if (showIntensity) ...[
+        ...[
           const Divider(height: 24),
           Text(l10n.runningReviewPaceZones, style: style),
           const SizedBox(height: 6),
@@ -93,22 +91,57 @@ class _RunningReviewBody extends StatelessWidget {
             Text(l10n.runningReviewNoData)
           else ...[
             Text(l10n.runningReviewCoverage(paceSource, coverage)),
-            for (final zone in review.paceZones)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(_zoneName(l10n, zone.key)),
-                subtitle: zone.measuredTrimp == null
-                    ? null
-                    : Text(
-                        l10n.runningReviewLoad(
-                          formatDecimal(zone.measuredTrimp),
-                          formatDuration(zone.heartRateSeconds),
-                        ),
-                      ),
-                trailing: Text(formatDuration(zone.seconds)),
+            for (final (index, zone) in review.paceZones.indexed)
+              _DistributionRow(
+                label: paceZoneLabel(l10n, zone.key),
+                badge: zone.key.toUpperCase(),
+                color: AppPalette.zone(context, index),
+                value: formatDuration(zone.seconds),
+                fraction: zone.seconds / review.paceSeconds,
               ),
           ],
+          const Divider(height: 24),
+          Text(l10n.runningReviewZoneLoad, style: style),
+          const SizedBox(height: 6),
+          if (review.paceZones.every((zone) => zone.measuredTrimp == null))
+            Text(l10n.runningReviewNoData)
+          else
+            for (final (index, zone) in review.paceZones.indexed)
+              if (zone.measuredTrimp case final trimp?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(
+                    children: [
+                      ZoneBadge(
+                        label: zone.key.toUpperCase(),
+                        color: AppPalette.zone(context, index),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              paceZoneLabel(l10n, zone.key),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                            Text(
+                              l10n.runningReviewLoad(
+                                formatDecimal(trimp),
+                                formatDuration(zone.heartRateSeconds),
+                              ),
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: AppTones.of(context).textSecondary,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
           const Divider(height: 24),
           Text(l10n.runningReviewHr, style: style),
           const SizedBox(height: 6),
@@ -120,13 +153,19 @@ class _RunningReviewBody extends StatelessWidget {
                 formatDecimal(review.thresholdHr, digits: 0),
                 review.thresholdHrDate ?? '--',
               ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppTones.of(context).textSecondary),
             ),
             for (final (index, label) in ['<90%', '90–<100%', '≥100%'].indexed)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(label),
-                trailing: Text(formatDuration(fromThreshold[index])),
+              _DistributionRow(
+                label: label,
+                color: [
+                  AppTones.of(context).info,
+                  AppTones.of(context).warning,
+                  AppTones.of(context).negative,
+                ][index],
+                value: formatDuration(fromThreshold[index]),
+                fraction: _share(fromThreshold[index], fromThreshold),
               ),
           ],
           const Divider(height: 24),
@@ -142,6 +181,64 @@ class _RunningReviewBody extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+
+  double _share(int part, List<int> values) {
+    final total = values.fold(0, (sum, seconds) => sum + seconds);
+    return total == 0 ? 0 : part / total;
+  }
+}
+
+class _DistributionRow extends StatelessWidget {
+  const _DistributionRow({
+    required this.label,
+    required this.value,
+    required this.fraction,
+    required this.color,
+    this.badge,
+  });
+
+  final String label;
+  final String value;
+  final double fraction;
+  final Color color;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              if (badge != null) ...[
+                ZoneBadge(label: badge!, color: color),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(
+                value,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          AnimatedProgressBar(value: fraction, minHeight: 7, color: color),
+        ],
+      ),
     );
   }
 }
@@ -178,13 +275,3 @@ class _StabilityTrend extends StatelessWidget {
     );
   }
 }
-
-String _zoneName(AppLocalizations l10n, String key) => switch (key) {
-  'easy' => l10n.paceZoneEasy,
-  'marathon' => l10n.paceZoneMarathon,
-  'threshold' => l10n.paceZoneThreshold,
-  'anaerobic' => l10n.paceZoneAnaerobic,
-  'interval' => l10n.paceZoneInterval,
-  'repetition' => l10n.paceZoneRepetition,
-  _ => key,
-};

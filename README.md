@@ -8,6 +8,13 @@ PaceWise is a fork of [ZeppBridge](https://github.com/lingcang728/ZeppBridge). T
 
 > This is an independent project, not an official Zepp product. Use it only with accounts and data you are entitled to access. Partner material, app credentials and real health data are never committed to this repository.
 
+## Download
+
+Download the package for your platform from [GitHub Releases](https://github.com/xiaoyuan0459/PaceWise/releases/latest). Each release includes `SHA256SUMS`.
+
+- **Android 10+** — Install the signed APK for ARM64 or x86-64.
+- **Windows 10/11 x64** — Extract the entire portable ZIP and run `PaceWise/pacebridge.exe`. The archive includes the local MCP server and runtime libraries. Browser-based authorization uses the system WebView2 Runtime.
+
 ## What it does
 
 ### Data access
@@ -20,9 +27,10 @@ PaceWise is a fork of [ZeppBridge](https://github.com/lingcang728/ZeppBridge). T
 ### Training analysis
 
 - Overview: current running power, distance, average pace, training load, recovery and training trend.
-- Compare: 30 / 90 / 180-day windows with five metrics and previous-period deltas.
-- Performance: performance power, 5K / 10K / half-marathon / marathon predictions, personal records, training pace zones, cadence and stride.
-- Workout detail: split pace / heart-rate trends, heart-rate zones, running form, stable power segments and a GPS map that only loads after explicit confirmation.
+- Review calendar statistics by sport, weekly running volume, fitness and fatigue, sleep, and running intensity distribution.
+- View 30 / 90 / 180-day performance trends, personal records, and training pace zones. Compare goal times against 5K / 10K / half-marathon / marathon predictions and recorded race results.
+- Open a workout to see its offline GPS trace, splits, pace and heart-rate zones, and available watch charts for cadence, stride, elevation, running power and running form. Online map tiles load after an explicit tap.
+- Review eight running-form metrics by pace zone and compare two recent workouts or two supported periods side by side.
 - Training quality: an explainable score and suggestions based on completion, pacing stability, heart-rate target, load/recovery and your feedback.
 
 ### Training plans
@@ -52,8 +60,8 @@ PaceWise is a fork of [ZeppBridge](https://github.com/lingcang728/ZeppBridge). T
 
 | Platform | Status |
 |---|---|
-| Android 10+ | Debug APK builds; basic pages and sync have been tested on a physical device |
-| Windows 10+ x64 | Code is in place; building requires Windows Developer Mode (Flutter plugins need symlinks) |
+| Android 10+ | Signed APK from Releases |
+| Windows 10/11 x64 | Portable ZIP from Releases |
 
 iOS, macOS and Linux desktop are out of scope for now.
 
@@ -114,6 +122,7 @@ The app looks for `zeppbridge-mcp.exe` next to its executable, then in `src-taur
 ## Documentation
 
 - [Development](docs/development/development.md)
+- [Release workflow](docs/releases/README.md)
 - [Architecture](docs/reference/architecture.md)
 - [CLI and MCP](docs/reference/cli-and-mcp.md)
 - [Repository rules](AGENTS.md)

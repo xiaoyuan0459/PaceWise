@@ -72,9 +72,8 @@ class AiClient {
       if (text != null && text.isNotEmpty) yield text;
       return;
     }
-    await for (final line in response
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())) {
+    await for (final line
+        in response.transform(utf8.decoder).transform(const LineSplitter())) {
       final trimmed = line.trim();
       if (!trimmed.startsWith('data:')) continue;
       final data = trimmed.substring(5).trim();

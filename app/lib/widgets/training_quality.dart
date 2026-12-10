@@ -4,6 +4,7 @@ import 'package:pacebridge/app/theme.dart';
 import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/training_quality.dart';
 import 'package:pacebridge/l10n/app_localizations.dart';
+import 'package:pacebridge/widgets/charts.dart' show ScoreRing;
 import 'package:pacebridge/widgets/ui.dart';
 
 /// 单次训练的质量分卡片。分数为空时只解释缺什么，不给假分数。
@@ -18,19 +19,23 @@ class WorkoutQualityPanel extends ConsumerWidget {
     final async = ref.watch(workoutQualityProvider(workoutId));
     final quality = async.asData?.value;
     final score = quality?.score;
+    final tones = AppTones.of(context);
+    final gradeColor = quality == null
+        ? tones.textMuted
+        : _gradeColor(context, quality.grade);
     return Panel(
       header: PanelHeader(
         title: l10n.qualityTitle,
         subtitle: quality?.plannedName,
+        icon: Icons.verified_outlined,
+        iconColor: tones.positive,
         info: (title: l10n.qualityTitle, body: l10n.qualityInfo),
         trailing: score == null
             ? null
-            : Text(
-                '$score',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: _gradeColor(context, quality!.grade),
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+            : TonePill(
+                label: _gradeLabel(l10n, quality!.grade),
+                color: gradeColor,
+                compact: true,
               ),
       ),
       child: async.isLoading && !async.hasValue
@@ -39,43 +44,64 @@ class WorkoutQualityPanel extends ConsumerWidget {
           ? Text(
               l10n.qualityNoData,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppTones.of(context).textSecondary),
+                  ?.copyWith(color: tones.textSecondary),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 6,
-                  children: [
-                    Text(
-                      '${l10n.qualityScore} · ${_gradeLabel(l10n, quality.grade)}',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    Text(
-                      '${l10n.qualityConfidence} · ${_confidenceLabel(l10n, quality.confidence)}',
-                      style: Theme.of(context).textTheme.labelMedium
-                          ?.copyWith(color: AppTones.of(context).textSecondary),
-                    ),
-                  ],
-                ),
-                if (quality.completion != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.qualityCompletionValue(
-                      formatPercent(quality.completion),
-                    ),
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: AppTones.of(context).textMuted),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: tones.raised,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    border: Border.all(color: tones.hairline),
                   ),
-                ],
-                const SizedBox(height: 4),
-                Text(
-                  _paceBasisLabel(l10n, quality.paceCvBasis),
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: AppTones.of(context).textMuted),
+                  child: Row(
+                    children: [
+                      ScoreRing(
+                        score: score.toDouble(),
+                        color: gradeColor,
+                        size: 72,
+                        caption: l10n.qualityScore,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                TonePill(
+                                  label:
+                                      '${l10n.qualityConfidence} · ${_confidenceLabel(l10n, quality.confidence)}',
+                                  color: tones.info,
+                                  compact: true,
+                                ),
+                                if (quality.completion != null)
+                                  TonePill(
+                                    label: l10n.qualityCompletionValue(
+                                      formatPercent(quality.completion),
+                                    ),
+                                    color: gradeColor,
+                                    compact: true,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _paceBasisLabel(l10n, quality.paceCvBasis),
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(color: tones.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 for (final component in quality.components) ...[
                   _ComponentRow(component: component),
                   const SizedBox(height: 8),
@@ -116,7 +142,6 @@ class _ComponentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final tones = AppTones.of(context);
     final label = switch (component.key) {
       'completion' => l10n.qualityCompletion,
       'pacing' => l10n.qualityPacing,
@@ -133,24 +158,23 @@ class _ComponentRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: component.score / 100,
-              minHeight: 5,
-              backgroundColor: tones.sunken,
-              color: _scoreColor(context, component.score),
-            ),
+          child: AnimatedProgressBar(
+            value: component.score / 100,
+            minHeight: 7,
+            color: _scoreColor(context, component.score),
           ),
         ),
         const SizedBox(width: 12),
         SizedBox(
-          width: 30,
+          width: 32,
           child: Text(
             '${component.score}',
             textAlign: TextAlign.end,
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: _scoreColor(context, component.score),
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],
@@ -170,18 +194,22 @@ class PlanReviewPanel extends ConsumerWidget {
     final async = ref.watch(planReviewProvider(days));
     final review = async.asData?.value;
     final empty = review == null || review.plannedDays == 0;
+    final tones = AppTones.of(context);
+    final gradeColor = review == null
+        ? tones.textMuted
+        : _gradeColor(context, review.grade);
     return Panel(
       header: PanelHeader(
         title: l10n.planReviewTitle,
         subtitle: l10n.planReviewSubtitle(days),
+        icon: Icons.assessment_outlined,
+        iconColor: tones.accentInk,
         trailing: review?.score == null
             ? null
-            : Text(
-                '${review!.score}',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: _gradeColor(context, review.grade),
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+            : TonePill(
+                label: _gradeLabel(l10n, review!.grade),
+                color: gradeColor,
+                compact: true,
               ),
       ),
       child: async.isLoading && !async.hasValue
@@ -192,49 +220,95 @@ class PlanReviewPanel extends ConsumerWidget {
                   ? l10n.planReviewInsufficient
                   : l10n.planReviewEmpty,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppTones.of(context).textSecondary),
+                  ?.copyWith(color: tones.textSecondary),
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                StatGrid(
-                  items: [
-                    (l10n.planReviewScore, '${review.score ?? '--'}'),
-                    (
-                      l10n.planReviewCompletion,
-                      formatPercent(
-                        review.completionRate == null
-                            ? null
-                            : review.completionRate! / 100,
-                      ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    ScoreRing(
+                      score: review.score?.toDouble(),
+                      color: gradeColor,
+                      size: 76,
+                      caption: l10n.planReviewScore,
                     ),
-                    (
-                      l10n.planReviewVolume,
-                      formatPercent(
-                        review.volumeCompletion == null
-                            ? null
-                            : review.volumeCompletion! / 100,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          BentoTile(
+                            label: l10n.planReviewCompletion,
+                            value: formatPercent(
+                              review.completionRate == null
+                                  ? null
+                                  : review.completionRate! / 100,
+                            ),
+                            color: tones.positive,
+                            icon: Icons.check_circle_outline_rounded,
+                          ),
+                          BentoTile(
+                            label: l10n.planReviewVolume,
+                            value: formatPercent(
+                              review.volumeCompletion == null
+                                  ? null
+                                  : review.volumeCompletion! / 100,
+                            ),
+                            color: tones.info,
+                            icon: Icons.straighten_rounded,
+                          ),
+                          BentoTile(
+                            label: l10n.planReviewAvgQuality,
+                            value: formatDecimal(
+                              review.averageQuality,
+                              digits: 0,
+                            ),
+                            color: tones.accentInk,
+                            icon: Icons.star_outline_rounded,
+                          ),
+                        ],
                       ),
-                    ),
-                    (
-                      l10n.planReviewAvgQuality,
-                      formatDecimal(review.averageQuality, digits: 0),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    Text(l10n.planReviewCompleted(review.completedDays)),
-                    Text(l10n.planReviewMissed(review.missedDays)),
+                    TonePill(
+                      label: l10n.planReviewCompleted(review.completedDays),
+                      color: tones.positive,
+                      compact: true,
+                    ),
+                    TonePill(
+                      label: l10n.planReviewMissed(review.missedDays),
+                      color: review.missedDays > 0
+                          ? tones.negative
+                          : tones.textMuted,
+                      compact: true,
+                    ),
                     if (review.partialDays > 0)
-                      Text(l10n.planReviewPartial(review.partialDays)),
+                      TonePill(
+                        label: l10n.planReviewPartial(review.partialDays),
+                        color: tones.warning,
+                        compact: true,
+                      ),
                     if (review.unverifiedDays > 0)
-                      Text(l10n.planReviewUnverified(review.unverifiedDays)),
+                      TonePill(
+                        label: l10n.planReviewUnverified(review.unverifiedDays),
+                        color: tones.textSecondary,
+                        compact: true,
+                      ),
                     if (review.extraDays > 0)
-                      Text(l10n.planReviewExtra(review.extraDays)),
+                      TonePill(
+                        label: l10n.planReviewExtra(review.extraDays),
+                        color: tones.info,
+                        compact: true,
+                      ),
                   ],
                 ),
                 if (review.insights.isNotEmpty ||

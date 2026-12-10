@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pacebridge/data/bridge.dart';
-import 'package:pacebridge/data/format.dart';
 import 'package:pacebridge/data/morning_guidance.dart';
 import 'package:pacebridge/data/running_review.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
@@ -47,6 +46,29 @@ final recentWorkoutsProvider =
       limit,
     ) async {
       return bridgeCall(() => rust.recentWorkouts(limit: limit)) ?? const [];
+    });
+
+/// 日期窗口内的可见训练，用于日志与逐日分析。
+final workoutsInRangeProvider = FutureProvider.autoDispose
+    .family<List<rust.WorkoutSummaryDto>?, ({String from, String to})>((
+      ref,
+      range,
+    ) async {
+      const pageSize = 100;
+      final workouts = <rust.WorkoutSummaryDto>[];
+      while (true) {
+        final page = bridgeCall(
+          () => rust.workoutsPageBetween(
+            from: range.from,
+            to: range.to,
+            limit: pageSize,
+            offset: workouts.length,
+          ),
+        );
+        if (page == null) return null;
+        workouts.addAll(page);
+        if (page.length < pageSize) return workouts;
+      }
     });
 
 /// 成绩预测与竞赛跑力（Daniels VDOT）。
@@ -106,6 +128,15 @@ final trainingZonesProvider = FutureProvider<rust.TrainingZonesDto?>((
   return bridgeCall(() => rust.trainingZones());
 });
 
+/// 跑步五维能力画像（耐力、速度、阈值、稳态、经济性）。
+final abilityProfileProvider =
+    FutureProvider.family<rust.RunningAbilityProfileDto?, int>((
+      ref,
+      days,
+    ) async {
+      return bridgeCall(() => rust.abilityProfile(windowDays: days));
+    });
+
 /// 逐日体能 / 疲劳 / 状况。
 final loadStateProvider =
     FutureProvider.family<List<rust.LoadStatePointDto>, int>((ref, days) async {
@@ -118,18 +149,10 @@ rust.LoadStatePointDto? loadStateForDisplay(
   List<rust.LoadStatePointDto> points,
 ) {
   if (points.isEmpty) return null;
-  final latest = points.last;
-  final now = DateTime.now();
-  if (latest.form == null &&
-      latest.date == formatIsoDate(now) &&
-      points.length >= 2) {
-    final previous = points[points.length - 2];
-    if (previous.date ==
-        formatIsoDate(DateTime(now.year, now.month, now.day - 1))) {
-      return previous;
-    }
+  for (var i = points.length - 1; i >= 0; i--) {
+    if (points[i].form != null) return points[i];
   }
-  return latest;
+  return points.last;
 }
 
 LoadBalance? loadBalance(rust.LoadStatePointDto? point) {
@@ -155,6 +178,18 @@ final periodStatsProvider =
     ) async {
       return bridgeCall(
         () => rust.periodStats(period: query.period, offset: query.offset),
+      );
+    });
+
+final sportPeriodStatsProvider = FutureProvider.autoDispose
+    .family<rust.PeriodStatsDto?, ({String period, int offset, String sport})>((
+      ref,
+      query,
+    ) async {
+      return rust.sportPeriodStats(
+        period: query.period,
+        offset: query.offset,
+        sport: query.sport,
       );
     });
 
@@ -201,12 +236,15 @@ void invalidateAnalytics(WidgetRef ref) {
   ref.invalidate(loadDistributionProvider);
   ref.invalidate(recoveryDaysProvider);
   ref.invalidate(recentWorkoutsProvider);
+  ref.invalidate(workoutsInRangeProvider);
   ref.invalidate(performanceSummaryProvider);
   ref.invalidate(performancePowerTrendProvider);
   ref.invalidate(personalRecordsProvider);
   ref.invalidate(trainingZonesProvider);
+  ref.invalidate(abilityProfileProvider);
   ref.invalidate(loadStateProvider);
   ref.invalidate(periodStatsProvider);
+  ref.invalidate(sportPeriodStatsProvider);
   ref.invalidate(technicalStatsProvider);
   ref.invalidate(sleepSummaryProvider);
   ref.invalidate(lactateThresholdProvider);

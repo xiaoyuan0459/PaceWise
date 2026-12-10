@@ -11,10 +11,11 @@
 use super::*;
 
 use crate::analytics::{
-    best_window, predict_time, riegel_exponent, riegel_time, training_paces, vdot, SplitEffort,
-    TrainingPaceZone, PERFORMANCE_DISTANCE_10K_M, PERFORMANCE_DISTANCE_5K_M,
-    PERFORMANCE_EVIDENCE_DISTANCES_M, PERFORMANCE_WINDOW_DAYS, RACE_DISTANCES_M,
-    RIEGEL_DEFAULT_EXPONENT,
+    best_window, effective_prediction_power, predict_distance_with_kinematics, predict_time,
+    prediction_endurance_exponent, riegel_exponent, training_paces, vdot, PredictionKinematics,
+    SplitEffort, TrainingPaceZone, CURRENT_POWER_WINDOW_DAYS, PERFORMANCE_DISTANCE_10K_M,
+    PERFORMANCE_DISTANCE_5K_M, PERFORMANCE_EVIDENCE_DISTANCES_M, PERFORMANCE_WINDOW_DAYS,
+    RACE_DISTANCES_M, RIEGEL_DEFAULT_EXPONENT,
 };
 
 use crate::storage::analytics::TrendPoint;
@@ -71,6 +72,8 @@ pub struct PerformanceSummary {
     pub window_days: i64,
     /// 最近 180 天各距离最好成绩的近期加权值。
     pub power: Option<f64>,
+    /// 用于成绩预测的综合有效跑力（融合实时心率跑力与成绩跑力）。
+    pub prediction_power: Option<f64>,
     /// 上一个同长度窗口的成绩跑力，用于对比。
     pub previous_power: Option<f64>,
     pub best_5k: Option<PerformanceEffort>,
@@ -125,12 +128,36 @@ impl Database {
         )?);
         let power = composite_power(&current, today);
         let previous_power = composite_power(&previous, previous_end);
+        let current_hr_power = self.latest_current_power_ending(today)?;
+        let prediction_power = effective_prediction_power(current_hr_power, power);
         let exponent = confirmed_riegel_exponent(&current);
-        let predictions = build_predictions(power, &current, exponent, today);
-        let confidence = overall_confidence(&current, today).to_string();
+        let taper = self.taper_reference(today).ok();
+        let review_from = today - Duration::days(89);
+        let median_decoupling_pct = self
+            .running_review(review_from, today)
+            .ok()
+            .and_then(|review| review.median_decoupling_pct);
+        let efforts_longest_m = current
+            .iter()
+            .map(|effort| effort.distance_m)
+            .fold(0.0_f64, f64::max);
+        let longest_run_m = self
+            .longest_run_meters_between(current_start, today)?
+            .max(efforts_longest_m);
+        let kinematics = PredictionKinematics {
+            base_exponent: exponent.unwrap_or(RIEGEL_DEFAULT_EXPONENT),
+            median_decoupling_pct,
+            weekly_km: taper
+                .and_then(|t| t.baseline_weekly_meters)
+                .map(|m| m / 1000.0),
+            longest_run_m,
+        };
+        let predictions = build_predictions(prediction_power, &current, kinematics, today);
+        let confidence = overall_confidence(&current, current_hr_power, today).to_string();
         Ok(PerformanceSummary {
             window_days: PERFORMANCE_WINDOW_DAYS,
             power,
+            prediction_power,
             previous_power,
             best_5k: find_distance(&current, PERFORMANCE_DISTANCE_5K_M),
             best_10k: find_distance(&current, PERFORMANCE_DISTANCE_10K_M),
@@ -322,6 +349,20 @@ impl Database {
         Ok(efforts)
     }
 
+    fn latest_current_power_ending(&self, end: NaiveDate) -> Result<Option<f64>> {
+        let start = (end - Duration::days(CURRENT_POWER_WINDOW_DAYS as i64 - 1)).to_string();
+        self.conn
+            .query_row(
+                "SELECT current_power FROM daily_performance
+                 WHERE date BETWEEN ?1 AND ?2 AND current_power IS NOT NULL
+                 ORDER BY date DESC LIMIT 1",
+                params![start, end.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
     fn race_efforts(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<PerformanceEffort>> {
         let mut statement = self.conn.prepare(
             "SELECT id, name, race_date, distance_m, result_seconds
@@ -397,6 +438,25 @@ impl Database {
             });
         }
         Ok(workouts)
+    }
+
+    fn longest_run_meters_between(&self, start: NaiveDate, end: NaiveDate) -> Result<f64> {
+        let (from, to) = (start.to_string(), end.to_string());
+        let (lower, upper) = super::utc_bounds_or_unbounded(&from, &to);
+        let meters: Option<f64> = self.conn.query_row(
+            "SELECT MAX(distance_meters) FROM workouts_visible w
+             WHERE start_time >= ?3 AND start_time < ?4
+               AND date(start_time, 'localtime') BETWEEN ?1 AND ?2
+               AND COALESCE(workout_type_override, workout_type) IN ('run', 'treadmill', 'trail_running')
+               AND NOT EXISTS (
+                   SELECT 1 FROM workout_local_state s
+                   WHERE s.workout_id = w.workout_id
+                     AND s.exclude_from_performance = 1)
+               AND distance_meters > 0",
+            params![from, to, lower, upper],
+            |row| row.get(0),
+        )?;
+        Ok(meters.filter(|m| m.is_finite() && *m > 0.0).unwrap_or(0.0))
     }
 }
 
@@ -518,103 +578,51 @@ pub(super) fn composite_power(efforts: &[PerformanceEffort], reference: NaiveDat
 }
 
 fn build_predictions(
-    power: Option<f64>,
+    prediction_power: Option<f64>,
     efforts: &[PerformanceEffort],
-    exponent: Option<f64>,
+    kinematics: PredictionKinematics,
     today: NaiveDate,
 ) -> Vec<PerformancePrediction> {
-    let exponent = exponent.unwrap_or(RIEGEL_DEFAULT_EXPONENT);
+    let Some(pred_power) = prediction_power else {
+        return Vec::new();
+    };
+    let effective_exponent = prediction_endurance_exponent(kinematics);
+    let source = if !efforts.is_empty() {
+        "power"
+    } else {
+        "model"
+    };
     let mut predictions = Vec::new();
     for target in RACE_DISTANCES_M {
-        let target_effort = efforts
-            .iter()
-            .filter(|effort| (effort.distance_m - target).abs() <= target * 0.01)
-            .min_by_key(|effort| effort.duration_seconds);
-        let target_days = target_effort.and_then(|effort| days_ago(&effort.date, today));
-        let use_target = target_effort.filter(|effort| {
-            let days = target_days.unwrap_or(i64::MAX);
-            (effort.method == "race" && days <= PERFORMANCE_WINDOW_DAYS)
-                || (effort.method != "race" && days <= 90)
-        });
-        let (seconds, source, confidence, model_spread, extrapolation) =
-            if let Some(effort) = use_target {
-                let days = target_days.unwrap_or(i64::MAX);
-                let confidence = if effort.method == "race" {
-                    if days <= 90 {
-                        "high"
-                    } else {
-                        "medium"
-                    }
-                } else if days <= 45 {
-                    "medium"
-                } else {
-                    "low"
-                };
-                (
-                    effort.duration_seconds as f64,
-                    if effort.method == "race" {
-                        "race"
-                    } else {
-                        "recent"
-                    },
-                    confidence,
-                    0.0,
-                    0.0,
-                )
-            } else {
-                let daniels = power.and_then(|power| predict_time(target, power));
-                // 半马、全马最容易因为只拿 5K/10K 成绩外推而偏快，用 Riegel
-                // 从最接近的长距离成绩再算一遍，取较慢的那个。
-                let riegel = if target >= 21_000.0 {
-                    efforts
-                        .iter()
-                        .filter(|effort| effort.distance_m <= target * 1.02)
-                        .max_by(|left, right| {
-                            left.distance_m
-                                .partial_cmp(&right.distance_m)
-                                .unwrap_or(std::cmp::Ordering::Equal)
-                        })
-                        .and_then(|anchor| {
-                            riegel_time(
-                                anchor.distance_m,
-                                anchor.duration_seconds as f64,
-                                target,
-                                exponent,
-                            )
-                        })
-                } else {
-                    None
-                };
-                let seconds = match (daniels, riegel) {
-                    (Some(daniels), Some(riegel)) => daniels.max(riegel),
-                    (Some(daniels), None) => daniels,
-                    (None, Some(riegel)) => riegel,
-                    (None, None) => continue,
-                };
-                let spread = match (daniels, riegel) {
-                    (Some(daniels), Some(riegel)) if seconds > 0.0 => {
-                        ((daniels - riegel).abs() / seconds).min(0.25)
-                    }
-                    _ => 0.0,
-                };
-                let longest = efforts
-                    .iter()
-                    .map(|effort| effort.distance_m)
-                    .fold(0.0_f64, f64::max);
-                let extrapolation = if longest > 0.0 && target / longest >= 1.5 {
-                    0.02
-                } else {
-                    0.0
-                };
-                (
-                    seconds,
-                    "model",
-                    model_confidence(target, efforts, today),
-                    spread,
-                    extrapolation,
-                )
-            };
-        let band = prediction_band(confidence, source, model_spread, extrapolation);
+        let Some(daniels) = predict_time(target, pred_power) else {
+            continue;
+        };
+        let Some(seconds) = predict_distance_with_kinematics(target, pred_power, kinematics) else {
+            continue;
+        };
+        let spread = if seconds > 0.0 && target > 10_500.0 {
+            let pure_riegel = predict_time(10_000.0, pred_power)
+                .map(|t10| t10 * (target / 10_000.0).powf(effective_exponent))
+                .unwrap_or(seconds);
+            ((daniels - pure_riegel).abs() / seconds).min(0.25)
+        } else {
+            0.0
+        };
+        let longest = kinematics.longest_run_m.max(
+            efforts
+                .iter()
+                .map(|effort| effort.distance_m)
+                .fold(0.0_f64, f64::max),
+        );
+        let extrapolation = if longest <= 0.0 {
+            0.025
+        } else if target / longest >= 1.5 {
+            0.02
+        } else {
+            0.0
+        };
+        let confidence = model_confidence(target, efforts, today);
+        let band = prediction_band(confidence, source, spread, extrapolation);
         let low_seconds = (seconds * (1.0 - band)).round() as i64;
         let high_seconds = (seconds * (1.0 + band)).round() as i64;
         predictions.push(PerformancePrediction {
@@ -660,9 +668,17 @@ fn confirmed_riegel_exponent(efforts: &[PerformanceEffort]) -> Option<f64> {
     })
 }
 
-fn overall_confidence(efforts: &[PerformanceEffort], today: NaiveDate) -> &'static str {
+fn overall_confidence(
+    efforts: &[PerformanceEffort],
+    current_power: Option<f64>,
+    today: NaiveDate,
+) -> &'static str {
     if efforts.is_empty() {
-        return "low";
+        return if current_power.is_some() {
+            "medium"
+        } else {
+            "low"
+        };
     }
     let newest = efforts
         .iter()
@@ -818,20 +834,17 @@ fn predicted_seconds_for(
         return None;
     }
     let best = select_best_efforts(prior);
-    if RACE_DISTANCES_M
-        .iter()
-        .any(|distance| (distance - target).abs() < 1.0)
-    {
-        let power = composite_power(&best, at);
-        let exponent = confirmed_riegel_exponent(&best);
-        build_predictions(power, &best, exponent, at)
-            .into_iter()
-            .find(|prediction| (prediction.distance_m - target).abs() < 1.0)
-            .map(|prediction| prediction.time_seconds)
-    } else {
-        let power = composite_power(&best, at)?;
-        predict_time(target, power).map(|seconds| seconds.round() as i64)
-    }
+    let power = composite_power(&best, at)?;
+    let kinematics = PredictionKinematics {
+        base_exponent: confirmed_riegel_exponent(&best).unwrap_or(RIEGEL_DEFAULT_EXPONENT),
+        longest_run_m: best
+            .iter()
+            .map(|effort| effort.distance_m)
+            .fold(0.0_f64, f64::max),
+        ..PredictionKinematics::default()
+    };
+    predict_distance_with_kinematics(target, power, kinematics)
+        .map(|seconds| seconds.round() as i64)
 }
 
 fn summarize_backtest_errors(distance_m: f64, errors: &[f64]) -> BacktestRow {

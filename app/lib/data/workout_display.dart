@@ -9,6 +9,16 @@ bool isRunningWorkoutType(String type) =>
     type == 'trail_run' ||
     type == 'treadmill';
 
+String paceZoneLabel(AppLocalizations l10n, String key) => switch (key) {
+  'easy' => l10n.paceZoneEasy,
+  'marathon' => l10n.paceZoneMarathon,
+  'threshold' => l10n.paceZoneThreshold,
+  'anaerobic' => l10n.paceZoneAnaerobic,
+  'interval' => l10n.paceZoneInterval,
+  'repetition' => l10n.paceZoneRepetition,
+  _ => key,
+};
+
 /// 运动类型在界面上的名字。用户给未知编号起的名字优先。
 String workoutTypeLabel(
   AppLocalizations l10n,
@@ -51,3 +61,14 @@ Color workoutTypeColor(BuildContext context, String type) => switch (type) {
   'strength' || 'strength_training' => AppPalette.cadence(context),
   _ => AppPalette.power(context),
 };
+
+String weekdayShortLabel(AppLocalizations l10n, int weekday) =>
+    switch (weekday) {
+      DateTime.monday => l10n.weekdayMon,
+      DateTime.tuesday => l10n.weekdayTue,
+      DateTime.wednesday => l10n.weekdayWed,
+      DateTime.thursday => l10n.weekdayThu,
+      DateTime.friday => l10n.weekdayFri,
+      DateTime.saturday => l10n.weekdaySat,
+      _ => l10n.weekdaySun,
+    };

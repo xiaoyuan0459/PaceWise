@@ -3,7 +3,9 @@ import 'package:pacebridge/data/bridge.dart';
 import 'package:pacebridge/src/rust/api/app.dart' as rust;
 
 /// 高级数据连接状态；未就绪时返回 null。
-final advancedStatusProvider = FutureProvider<rust.AdvancedStatusDto?>((ref) async {
+final advancedStatusProvider = FutureProvider<rust.AdvancedStatusDto?>((
+  ref,
+) async {
   return bridgeCall(() => rust.advancedStatus());
 });
 
@@ -28,7 +30,10 @@ Future<void> disconnectAdvanced() async {
 String _json(List<Map<String, String>> pairs) {
   final items = pairs
       .where((pair) => pair['name']?.isNotEmpty ?? false)
-      .map((pair) => '{"name":${_quote(pair['name']!)},"value":${_quote(pair['value'] ?? '')}}')
+      .map(
+        (pair) =>
+            '{"name":${_quote(pair['name']!)},"value":${_quote(pair['value'] ?? '')}}',
+      )
       .join(',');
   return '[$items]';
 }
