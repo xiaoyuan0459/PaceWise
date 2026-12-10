@@ -142,16 +142,21 @@ jobs:
       - name: Set up Rust
         run: rustup toolchain install
 
-      - name: Build Flutter and the local MCP executable
+      - name: Build Flutter for Windows
         working-directory: app
         shell: pwsh
+        env:
+          # The pinned WebView2 plugin still uses MSVC's experimental coroutine header.
+          CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: |
           flutter pub get --enforce-lockfile
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter build windows --release --no-pub
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --manifest-path ../src-tauri/Cargo.toml --release --locked -p zeppbridge-mcp
           exit $LASTEXITCODE
+
+      - name: Build the local MCP executable
+        working-directory: src-tauri
+        run: cargo build --release --locked -p zeppbridge-mcp
 
       - name: Package portable ZIP
         shell: pwsh
